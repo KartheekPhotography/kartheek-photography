@@ -93,7 +93,7 @@ export async function onRequest(context) {
         });
       }
 
-      const sessionHash = hashSessionToken(sessionToken);
+      const sessionHash = await hashSessionToken(sessionToken);
       const session = await env.DB.prepare(
         `SELECT id, email, expires_at, revoked_at FROM auth_sessions WHERE id=?`
       ).bind(sessionHash).first();

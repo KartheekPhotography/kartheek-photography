@@ -12,7 +12,7 @@ export async function onRequestGet({ request, env }) {
     return json(401, { success: false, code: "no_session" });
   }
 
-  const sessionHash = hashSessionToken(sessionToken);
+  const sessionHash = await hashSessionToken(sessionToken);
   const session = await env.DB.prepare(
     `SELECT id, email, created_at, last_seen_at, expires_at, revoked_at
      FROM auth_sessions WHERE id=?`

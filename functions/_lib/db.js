@@ -13,10 +13,14 @@ export function safeJson(value, max = 50000) {
   return s;
 }
 
-export function json(status, data) {
+export function json(status, data, options = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      ...(options.headers || {}),
+    },
   });
 }
 

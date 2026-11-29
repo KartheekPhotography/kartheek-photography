@@ -10,9 +10,9 @@ function getConfig(env) {
   };
 }
 
-function sha256hex(str) {
+async function sha256hex(str) {
   const bytes = new TextEncoder().encode(str);
-  const digest = crypto.subtle.digest("SHA-256", bytes);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -24,16 +24,16 @@ function randomCode() {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
 
-function hashIp(ip) {
-  return sha256hex("ip:" + ip);
+async function hashIp(ip) {
+  return await sha256hex("ip:" + ip);
 }
 
-function hashOtp(code, email, pepper) {
-  return sha256hex(code + email + pepper);
+async function hashOtp(code, email, pepper) {
+  return await sha256hex(code + email + pepper);
 }
 
-function hashSessionToken(token) {
-  return sha256hex("sess:" + token);
+async function hashSessionToken(token) {
+  return await sha256hex("sess:" + token);
 }
 
 function constantTimeEqual(a, b) {

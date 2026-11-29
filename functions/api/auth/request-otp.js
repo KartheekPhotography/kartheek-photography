@@ -14,7 +14,7 @@ import { checkRateLimit, recordAudit, json } from "../../_lib/db.js";
 export async function onRequestPost({ request, env }) {
   const config = getConfig(env);
   const ip = getClientIp(request);
-  const ipHash = hashIp(ip);
+  const ipHash = await hashIp(ip);
 
   // Rate limit: 10 per hour per IP
   const ipRate = await checkRateLimit(env, `req:ip:${ipHash}`, 10, 60 * 60 * 1000);
@@ -39,7 +39,7 @@ export async function onRequestPost({ request, env }) {
   }
 
   // Per-email rate limit: 3 per 15 min
-  const emailHash = hashIp(email);
+  const emailHash = await hashIp(email);
   const emailRate = await checkRateLimit(env, `req:email:${emailHash}`, 3, 15 * 60 * 1000);
   if (!emailRate.allowed) {
     await recordAudit(env, email, "login_send", "auth", null, { rateLimited: true, ip: ipHash });
@@ -56,7 +56,7 @@ export async function onRequestPost({ request, env }) {
   }
 
   const code = randomCode();
-  const codeHash = hashOtp(code, email, config.OTP_PEPPER);
+  const codeHash = await hashOtp(code, email, config.OTP_PEPPER);
   const expiresAt = addMinutesText(config.OTP_TTL_MIN);
   const createdAt = nowText();
 

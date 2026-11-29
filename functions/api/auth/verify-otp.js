@@ -1,7 +1,6 @@
 /* POST /api/auth/verify-otp */
 import {
   getConfig,
-  MAX_OTP_ATTEMPTS,
   hashOtp,
   hashIp,
   hashSessionToken,
@@ -17,7 +16,7 @@ import { checkRateLimit, recordAudit, json } from "../../_lib/db.js";
 export async function onRequestPost({ request, env }) {
   const config = getConfig(env);
   const ip = getClientIp(request);
-  const ipHash = hashIp(ip);
+  const ipHash = await hashIp(ip);
 
   // Rate limit: 10 wrong tries per hour per IP
   const ipRate = await checkRateLimit(env, `enter:ip:${ipHash}`, 10, 60 * 60 * 1000);
@@ -66,7 +65,7 @@ export async function onRequestPost({ request, env }) {
   await env.DB.prepare(`UPDATE auth_otps SET attempts=attempts+1 WHERE id=?`).bind(row.id).run();
 
   // Verify code
-  const providedHash = hashOtp(code, email, config.OTP_PEPPER);
+  const providedHash = await hashOtp(code, email, config.OTP_PEPPER);
   if (!constantTimeEqual(row.code_hash, providedHash)) {
     await recordAudit(env, email, "login_verify", "auth", null, { wrongCode: true, attempts: row.attempts + 1, ip: ipHash });
     return json(401, { success: false, code: "invalid_credentials" });
@@ -77,9 +76,9 @@ export async function onRequestPost({ request, env }) {
 
   // Create session
   const sessionToken = randomToken(32);
-  const sessionHash = hashSessionToken(sessionToken);
+  const sessionHash = await hashSessionToken(sessionToken);
   const expiresAt = addDaysText(config.SESSION_DAYS);
-  const sessionId = crypto.randomUUID();
+  const sessionId = sessionHash;
 
   await env.DB.prepare(
     `INSERT INTO auth_sessions (id, email, created_at, last_seen_at, expires_at, ip_hash, user_agent)
