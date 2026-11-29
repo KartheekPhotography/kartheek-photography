@@ -62,7 +62,7 @@ export async function onRequestGet({ request, env }) {
       qs.quote_ids_json,
       lc.lead_status, lc.next_follow_up, lc.next_contact_date, lc.last_contacted_date,
       lc.follow_up_count, lc.follow_up_notes, lc.booking_value, lc.lost_reason,
-      (SELECT q.quote_total FROM quotes q WHERE q.session_id = qs.session_id ORDER BY q.updated_at DESC LIMIT 1) as latest_quotation_value,
+      (SELECT CAST(json_extract(q.quote_json, '$.total') AS REAL) FROM quotes q WHERE q.session_id = qs.session_id ORDER BY q.updated_at DESC LIMIT 1) as latest_quotation_value,
       (SELECT q.event_date FROM quotes q WHERE q.session_id = qs.session_id ORDER BY q.updated_at DESC LIMIT 1) as event_date
     FROM quote_sessions qs
     LEFT JOIN lead_crm lc ON qs.session_id = lc.session_id
