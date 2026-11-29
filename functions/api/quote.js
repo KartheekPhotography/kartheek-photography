@@ -2,6 +2,8 @@ const json = (status, data) => new Response(JSON.stringify(data), {
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
 });
 const asText = (v, max = 2000) => String(v ?? "").trim().slice(0, max);
+const FAR_FUTURE = '9999-12-31 00:00:00';
+
 async function hashToken(token) {
   const bytes = new TextEncoder().encode(token);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -14,6 +16,12 @@ function safeJson(value, max = 50000) {
 }
 function deadlineMs() { return Date.now() + 10 * 60 * 1000; }
 
+function isValidEmail(v) {
+  const EMAIL_RE = /^(?!\.)(?!.*\.\.)[a-z0-9._%+-]{1,64}(?<!\.)@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/;
+  v = String(v || '').trim().toLowerCase();
+  return v.length <= 254 && EMAIL_RE.test(v);
+}
+
 export async function onRequestPost({ request, env }) {
   if (!env.DB) return json(503, { success: false, code: "d1_not_configured", message: "Quotation storage is not connected yet." });
   try {
@@ -23,6 +31,7 @@ export async function onRequestPost({ request, env }) {
     const name = asText(client.name, 120);
     const phone = asText(client.phone, 30);
     const city = asText(client.city, 160);
+    const email = asText(client.email, 254).toLowerCase();
     const eventDate = asText(body.eventDate, 30);
     const comments = asText(body.comments, 3000);
     const sessionId = asText(body.sessionId, 80);
@@ -31,6 +40,9 @@ export async function onRequestPost({ request, env }) {
     }
     if (!name || !phone || !city || !eventDate) {
       return json(400, { success: false, code: "invalid_customer", message: "Please provide your name, contact number, location and event date." });
+    }
+    if (email && !isValidEmail(email)) {
+      return json(400, { success: false, code: "invalid_email", message: "Please enter a valid email address, for example name@gmail.com." });
     }
     if (!body.selection || !body.quote || !Array.isArray(body.quote.lines) || !Number.isFinite(body.quote.total)) {
       return json(400, { success: false, code: "invalid_quote", message: "Quotation details are incomplete." });
@@ -44,24 +56,24 @@ export async function onRequestPost({ request, env }) {
       const token = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("");
       const tokenHash = await hashToken(token);
       await env.DB.prepare(`INSERT INTO quotes
-        (id, access_token_hash, session_id, customer_name, customer_phone, event_location, event_date, comments,
+        (id, access_token_hash, session_id, customer_name, customer_phone, customer_email, event_location, event_date, comments,
          selection_json, quote_json, revision, status, created_at, updated_at, expires_at, last_activity_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'generated', ?, ?, datetime('now', '+90 days'), ?)`)
-        .bind(id, tokenHash, sessionId, name, phone, city, eventDate, comments, selectionJson, quoteJson, now, now, now).run();
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'generated', ?, ?, ?, ?)`)
+        .bind(id, tokenHash, sessionId, name, phone, email || null, city, eventDate, comments, selectionJson, quoteJson, now, now, FAR_FUTURE, now).run();
       await env.DB.prepare(`INSERT INTO quote_revisions (quote_id, revision, selection_json, quote_json, created_at) VALUES (?, 1, ?, ?, ?)`)
         .bind(id, selectionJson, quoteJson, now).run();
       await env.DB.prepare(`INSERT INTO quote_sessions
-        (session_id, customer_name, customer_phone, event_location, first_seen_at, last_activity_at,
+        (session_id, customer_name, customer_phone, customer_email, event_location, first_seen_at, last_activity_at,
          quote_count, build_count, quote_ids_json, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?)
         ON CONFLICT(session_id) DO UPDATE SET customer_name=excluded.customer_name,
-          customer_phone=excluded.customer_phone, event_location=excluded.event_location,
+          customer_phone=excluded.customer_phone, customer_email=excluded.customer_email, event_location=excluded.event_location,
           last_activity_at=excluded.last_activity_at, quote_count=quote_sessions.quote_count+1,
           build_count=quote_sessions.build_count+1,
           quote_ids_json=CASE WHEN EXISTS (SELECT 1 FROM json_each(quote_sessions.quote_ids_json) WHERE value=?)
             THEN quote_sessions.quote_ids_json ELSE json_insert(quote_sessions.quote_ids_json, '$[#]', ?) END,
           updated_at=excluded.updated_at`)
-        .bind(sessionId, name, phone, city, now, now, JSON.stringify([id]), now, id, id).run();
+        .bind(sessionId, name, phone, email || null, city, now, now, JSON.stringify([id]), now, id, id).run();
       await env.DB.prepare(`INSERT INTO quote_session_events (session_id, quote_id, event_type, revision, amount, created_at)
         VALUES (?, ?, 'build', 1, ?, ?)`).bind(sessionId, id, Math.round(body.quote.total), now).run();
       return json(200, { success: true, id, token, sessionId, revision: 1, status: "generated", inactivityDeadline: deadlineMs() });
@@ -72,7 +84,7 @@ export async function onRequestPost({ request, env }) {
     if (!id || !token) return json(400, { success: false, code: "missing_access" });
     const tokenHash = await hashToken(token);
     const existing = await env.DB.prepare(`SELECT id, access_token_hash, session_id, revision, status,
-        customer_name, customer_phone, event_location, event_date, comments,
+        customer_name, customer_phone, customer_email, event_location, event_date, comments,
         selection_json, quote_json, inactivity_email_sent_at
       FROM quotes WHERE id = ? AND expires_at > datetime('now')`)
       .bind(id).first();
@@ -82,6 +94,7 @@ export async function onRequestPost({ request, env }) {
     const changed =
       existing.customer_name !== name ||
       existing.customer_phone !== phone ||
+      existing.customer_email !== (email || null) ||
       existing.event_location !== city ||
       existing.event_date !== eventDate ||
       (existing.comments || "") !== comments ||
@@ -93,29 +106,27 @@ export async function onRequestPost({ request, env }) {
 
     if (changed) {
       revision += 1;
-      await env.DB.prepare(`UPDATE quotes SET customer_name=?, customer_phone=?, event_location=?, event_date=?, comments=?,
+      await env.DB.prepare(`UPDATE quotes SET customer_name=?, customer_phone=?, customer_email=?, event_location=?, event_date=?, comments=?,
           selection_json=?, quote_json=?, revision=?, status=?, updated_at=?, last_activity_at=?,
-          expires_at=datetime('now', '+90 days'),
-          inactivity_email_claimed_at=CASE WHEN inactivity_email_sent_at IS NULL THEN NULL ELSE inactivity_email_claimed_at END,
+          expires_at=?, inactivity_email_claimed_at=CASE WHEN inactivity_email_sent_at IS NULL THEN NULL ELSE inactivity_email_claimed_at END,
           second_email_claimed_at=CASE WHEN second_email_sent_at IS NULL THEN NULL ELSE second_email_claimed_at END
         WHERE id=?`)
-        .bind(name, phone, city, eventDate, comments, selectionJson, quoteJson, revision, status, now, now, id).run();
+        .bind(name, phone, email || null, city, eventDate, comments, selectionJson, quoteJson, revision, status, now, now, FAR_FUTURE, id).run();
       await env.DB.prepare(`INSERT INTO quote_revisions (quote_id, revision, selection_json, quote_json, created_at) VALUES (?, ?, ?, ?, ?)`)
         .bind(id, revision, selectionJson, quoteJson, now).run();
     } else {
       // A successful Build resets inactivity even when the selection did not change.
       await env.DB.prepare(`UPDATE quotes SET status=?, updated_at=?, last_activity_at=?,
-          expires_at=datetime('now', '+90 days'),
-          inactivity_email_claimed_at=CASE WHEN inactivity_email_sent_at IS NULL THEN NULL ELSE inactivity_email_claimed_at END,
+          expires_at=?, inactivity_email_claimed_at=CASE WHEN inactivity_email_sent_at IS NULL THEN NULL ELSE inactivity_email_claimed_at END,
           second_email_claimed_at=CASE WHEN second_email_sent_at IS NULL THEN NULL ELSE second_email_claimed_at END
         WHERE id=?`)
-        .bind(status, now, now, id).run();
+        .bind(status, now, now, FAR_FUTURE, id).run();
     }
 
-    await env.DB.prepare(`UPDATE quote_sessions SET customer_name=?, customer_phone=?, event_location=?,
+    await env.DB.prepare(`UPDATE quote_sessions SET customer_name=?, customer_phone=?, customer_email=?, event_location=?,
         last_activity_at=?, build_count=build_count+?, download_count=download_count+?,
         updated_at=? WHERE session_id=?`)
-      .bind(name, phone, city, now, action === "save" ? 1 : 0, action === "submit" ? 1 : 0, now, sessionId).run();
+      .bind(name, phone, email || null, city, now, action === "save" ? 1 : 0, action === "submit" ? 1 : 0, now, sessionId).run();
     await env.DB.prepare(`INSERT INTO quote_session_events (session_id, quote_id, event_type, revision, amount, created_at)
       VALUES (?, ?, ?, ?, ?, ?)`)
       .bind(sessionId, id, action === "submit" ? "download" : "build", revision, Math.round(body.quote.total), now).run();

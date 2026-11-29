@@ -6,7 +6,7 @@
   const CFG = window.QUOTE_CONFIG, Pricing = window.QuotePricing, PDF = window.QuotePDF;
   const BASE = (document.currentScript && document.currentScript.src) || new URL('js/quote-form.js', location.href).href;
   const $ = s => document.querySelector(s);
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": ''' })[c]);
 
   const saveStatus = $('#saveStatus');
   const F = $('#enqForm'), evBox = $('#evBox'), panelsBox = $('#panels'), sendBtn = $('#send'), errBox = $('#err');
@@ -79,13 +79,14 @@
   }
   /* "raghavi reddy" -> "Raghavi Reddy" (first letter of each word; the rest is left as typed) */
   const titleCase = s => s.trim().replace(/\s+/g, ' ').replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase());
-  const getClient = () => ({ name: titleCase($('#name').value), phone: $('#phone').value.trim(), city: titleCase($('#city').value) });
+  const getClient = () => ({ name: titleCase($('#name').value), phone: $('#phone').value.trim(), email: $('#email').value.trim().toLowerCase(), city: titleCase($('#city').value) });
   // Restrict personal details at input time, and validate again before building.
-  const nameInput = $('#name'), cityInput = $('#city'), phoneInput = $('#phone');
+  const nameInput = $('#name'), cityInput = $('#city'), phoneInput = $('#phone'), emailInput = $('#email');
   const cleanName = value => value.replace(/[^\p{L}\p{M} .’'-]/gu, '').replace(/\s{2,}/g, ' ');
   nameInput.addEventListener('input', () => { const v=cleanName(nameInput.value); if(v!==nameInput.value) nameInput.value=v; });
   cityInput.addEventListener('input', () => { const v=cleanName(cityInput.value).replace(/[^\p{L}\p{M} .,’'-]/gu, ''); if(v!==cityInput.value) cityInput.value=v; });
   phoneInput.addEventListener('input', () => { phoneInput.value=phoneInput.value.replace(/\D/g, '').slice(0,10); });
+  emailInput.addEventListener('input', () => { emailInput.value=emailInput.value.trim().toLowerCase(); });
   // Expand the Instagram QR in a matching site modal.
   const qrModal=$('#qrModal'), qrOpen=$('#qrOpen'), qrClose=$('#qrClose');
   const openQr=()=>{ qrModal.hidden=false; qrModal.classList.add('open'); document.documentElement.style.overflow='hidden'; qrModal.querySelector('.qbox').focus(); };
@@ -402,7 +403,7 @@
   async function sendEmail(job, emailType = 'first') {
     const fd = new FormData();
     fd.append('email_type', emailType);
-    fd.append('name', job.client.name); fd.append('phone', job.client.phone); fd.append('city', job.client.city);
+    fd.append('name', job.client.name); fd.append('phone', job.client.phone); fd.append('email', job.client.email); fd.append('city', job.client.city);
     if ($('#date').value) fd.append('date', $('#date').value);
     if ($('#comments').value.trim()) fd.append('comments', $('#comments').value.trim());
     fd.append('consent', $('#consent').checked ? 'Agreed' : '');

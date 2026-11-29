@@ -15,13 +15,13 @@ export async function onRequestGet({ request, env }) {
 
   try {
     const [sessions, quotes, events] = await Promise.all([
-      env.DB.prepare(`SELECT session_id, customer_name, customer_phone, event_location,
+      env.DB.prepare(`SELECT session_id, customer_name, customer_phone, customer_email, event_location,
           first_seen_at, last_activity_at, quote_count, build_count, download_count,
           inactivity_count, quote_ids_json, created_at, updated_at
         FROM quote_sessions
         WHERE last_activity_at > datetime('now', '-90 days')
         ORDER BY last_activity_at DESC LIMIT 5000`).all(),
-      env.DB.prepare(`SELECT id, session_id, customer_name, customer_phone, event_location,
+      env.DB.prepare(`SELECT id, session_id, customer_name, customer_phone, customer_email, event_location,
           event_date, comments, revision, status, created_at, updated_at, expires_at, quote_json
         FROM quotes
         WHERE expires_at > datetime('now')
@@ -40,6 +40,7 @@ export async function onRequestGet({ request, env }) {
         session_id: row.session_id || "",
         customer_name: row.customer_name,
         customer_phone: row.customer_phone,
+        customer_email: row.customer_email,
         event_location: row.event_location,
         event_date: row.event_date,
         comments: row.comments || "",
@@ -56,7 +57,7 @@ export async function onRequestGet({ request, env }) {
     return json(200, {
       success: true,
       generated_at: new Date().toISOString(),
-      retention_days: 90,
+      retention_days: 999999, // effectively infinite now
       sessions: sessions.results || [],
       quotes: quoteRows,
       events: events.results || []

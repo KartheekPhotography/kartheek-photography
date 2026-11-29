@@ -1,5 +1,5 @@
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  "&": "&", "<": "<", ">": ">", '"': """, "'": "'"
 }[c]));
 const inr = value => Math.round(Number(value) || 0).toLocaleString("en-IN");
 function base64(bytes) {
@@ -20,6 +20,7 @@ async function sendInactivityEmail(row, env) {
   const rows = (quote.lines || []).slice(0, 40).map(line => `
     <tr><td style="padding:10px 0;border-bottom:1px solid #eee6da;color:#2b2622">${escapeHtml(line.name)}</td>
     <td style="padding:10px 0;border-bottom:1px solid #eee6da;text-align:right;color:#2b2622;white-space:nowrap">₹${inr(line.amount)}</td></tr>`).join("");
+  const customerEmail = row.customer_email ? escapeHtml(row.customer_email) : "Not provided";
   const html = `<!doctype html><html><body style="margin:0;background:#f4efe8;padding:28px 12px;font-family:Arial,sans-serif">
     <table role="presentation" style="max-width:600px;width:100%;margin:auto;background:#fff;border-radius:12px;overflow:hidden">
       <tr><td style="background:#1f1b18;padding:30px;text-align:center;color:#c9a46a;font-size:11px;letter-spacing:3px;text-transform:uppercase">Kartheek Photography
@@ -32,7 +33,7 @@ async function sendInactivityEmail(row, env) {
         Quote reference: ${escapeHtml(row.id)} · Revision ${row.revision}</p>
         <table role="presentation" width="100%" style="border-collapse:collapse">${rows}</table>
         <p style="margin-top:18px;padding:14px 16px;background:#faf7f2;color:#9a6b2f;font-weight:bold">Total: ₹${inr(quote.total)}</p>
-        <p style="font-size:13px;color:#81766a">Customer: ${escapeHtml(customerName)}<br>Mobile: ${escapeHtml(row.customer_phone)}<br>Location: ${escapeHtml(row.event_location)}<br>Event date: ${escapeHtml(row.event_date)}</p>
+        <p style="font-size:13px;color:#81766a">Customer: ${escapeHtml(customerName)}<br>Mobile: ${escapeHtml(row.customer_phone)}<br>Email: ${customerEmail}<br>Location: ${escapeHtml(row.event_location)}<br>Event date: ${escapeHtml(row.event_date)}</p>
       </td></tr>
       <tr><td style="background:#faf7f2;padding:18px;text-align:center;color:#9a8f80;font-size:12px">Automated 10-minute quotation inactivity follow-up · kartheekphotography.com</td></tr>
     </table></body></html>`;
@@ -77,7 +78,7 @@ async function processInactivity(env) {
     if (!(claimed.meta?.changes > 0)) continue;
 
     try {
-      const row = await env.DB.prepare(`SELECT id, session_id, customer_name, customer_phone, event_location, event_date,
+      const row = await env.DB.prepare(`SELECT id, session_id, customer_name, customer_phone, customer_email, event_location, event_date,
           quote_json, revision, last_activity_at, first_email_sent_at, second_email_claimed_at, second_email_sent_at, status
         FROM quotes WHERE id=?`).bind(candidate.id).first();
       // Re-check after claiming. A successful rebuild resets the claim and the 10-minute clock.
@@ -90,8 +91,6 @@ async function processInactivity(env) {
       }
 
       // Parse the saved quotation once for the session activity record.
-      // The previous code referenced `quote.total` here even though `quote`
-      // only exists inside sendInactivityEmail(), causing event logging to fail.
       const savedQuote = JSON.parse(row.quote_json || "{}");
       const inactivityAmount = Math.round(Number(savedQuote.total) || 0);
 
@@ -117,29 +116,11 @@ async function processInactivity(env) {
   }
 }
 
+// cleanupExpired is now a no-op (retention removed per D4)
+// Kept for compatibility with cron schedule
 async function cleanupExpired(env) {
-  if (!env.DB) throw new Error("D1 binding DB is missing");
-  const expired = await env.DB.prepare("SELECT id FROM quotes WHERE expires_at <= datetime('now')").all();
-  if (env.QUOTE_PDFS) {
-    for (const row of (expired.results || [])) await env.QUOTE_PDFS.delete(`quotes/${row.id}.pdf`);
-  }
-  await env.DB.prepare(`DELETE FROM quote_revisions WHERE quote_id IN
-    (SELECT id FROM quotes WHERE expires_at <= datetime('now'))`).run();
-  const result = await env.DB.prepare("DELETE FROM quotes WHERE expires_at <= datetime('now')").run();
-
-  // Retain each CRM session for 90 days after its latest customer activity.
-  // Delete its event history first so cleanup does not depend on FK cascade settings.
-  const expiredSessions = await env.DB.prepare(`DELETE FROM quote_session_events
-    WHERE session_id IN (
-      SELECT session_id FROM quote_sessions
-      WHERE last_activity_at <= datetime('now', '-90 days')
-    )`).run();
-  const expiredSessionSummaries = await env.DB.prepare(`DELETE FROM quote_sessions
-    WHERE last_activity_at <= datetime('now', '-90 days')`).run();
-
-  console.log(`90-day cleanup completed; deleted ${result.meta?.changes ?? 0} quotes, ` +
-    `${expiredSessionSummaries.meta?.changes ?? 0} CRM sessions and ` +
-    `${expiredSessions.meta?.changes ?? 0} session events`);
+  console.log("cleanupExpired: retention removed (D4), no action taken");
+  return;
 }
 
 export default {

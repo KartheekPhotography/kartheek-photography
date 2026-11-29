@@ -1,0 +1,120 @@
+/* Middleware: host routing, security headers, CRM session check */
+import { getConfig, hashSessionToken } from "./_lib/auth.js";
+
+const CRM_HOST = "crm.kartheekphotography.com";
+const PUBLIC_HOST = "kartheekphotography.com";
+
+const BLOCKED_PATHS = [
+  "/migrations/",
+  "/cleanup-worker.js",
+  "/google-apps-script/",
+  "/tests/",
+  "/.wrangler/",
+  "/wrangler.toml",
+  "/wrangler.",
+  "/README.md",
+  "/src/",
+];
+
+function isBlockedPath(path) {
+  return BLOCKED_PATHS.some(p => path.startsWith(p));
+}
+
+function securityHeaders(headers, isCrmHost) {
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Referrer-Policy", "no-referrer");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (isCrmHost) {
+    headers.set("X-Robots-Tag", "noindex");
+    headers.set("Cache-Control", "no-store, private");
+  }
+  headers.set("Content-Security-Policy",
+    "default-src 'self'; " +
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+    "font-src 'self' https://fonts.gstatic.com; " +
+    "img-src 'self' data: https://images.kartheekphotography.com; " +
+    "connect-src 'self' https://api.resend.com;"
+  );
+}
+
+export async function onRequest(context) {
+  const { request, next, env } = context;
+  const config = getConfig(env);
+  const url = new URL(request.url);
+  const host = url.hostname;
+  const path = url.pathname;
+  const isCrmHost = host === CRM_HOST;
+  const isPublicHost = host === PUBLIC_HOST || host.endsWith(".pages.dev") || host.includes("kartheek-photography.pages.dev");
+
+  const response = await next();
+  const headers = new Headers(response.headers);
+  securityHeaders(headers, isCrmHost);
+
+  // Block repo internals on both hosts
+  if (isBlockedPath(path)) {
+    return new Response("Not Found", { status: 404, headers });
+  }
+
+  // CRM host routing
+  if (isCrmHost) {
+    // Allow CRM routes
+    const allowedPrefixes = ["/crm/", "/api/auth/", "/api/crm/", "/_static/", "/favicon", "/logo", "/assets/"];
+    const isAllowed = allowedPrefixes.some(p => path.startsWith(p)) || path === "/";
+
+    if (!isAllowed) {
+      return new Response("Not Found", { status: 404, headers });
+    }
+
+    // Serve CRM SPA for non-API, non-static paths
+    if (path === "/" || (path.startsWith("/crm") && !path.startsWith("/api/") && !path.includes("."))) {
+      // Rewrite to crm/index.html - handled by Pages routing
+    }
+
+    // Session check for /api/crm/*
+    if (path.startsWith("/api/crm/")) {
+      const cookieHeader = request.headers.get("Cookie") || "";
+      const match = cookieHeader.match(new RegExp(`${config.SESSION_COOKIE}=([^;]+)`));
+      const sessionToken = match ? match[1] : null;
+
+      if (!sessionToken) {
+        return new Response(JSON.stringify({ success: false, code: "unauthenticated" }), {
+          status: 401, headers: { ...Object.fromEntries(headers), "Content-Type": "application/json" },
+        });
+      }
+
+      const sessionHash = hashSessionToken(sessionToken);
+      const session = await env.DB.prepare(
+        `SELECT id, email, expires_at, revoked_at FROM auth_sessions WHERE id=?`
+      ).bind(sessionHash).first();
+
+      if (!session || session.revoked_at || new Date(session.expires_at.replace(" ", "T") + "Z").getTime() <= Date.now()) {
+        return new Response(JSON.stringify({ success: false, code: "session_expired" }), {
+          status: 401, headers: { ...Object.fromEntries(headers), "Content-Type": "application/json" },
+        });
+      }
+
+      // CSRF check for state-changing methods
+      if (["POST", "PATCH", "PUT", "DELETE"].includes(request.method)) {
+        const crmHeader = request.headers.get("X-CRM");
+        const origin = request.headers.get("Origin");
+        if (!crmHeader || origin !== `https://${CRM_HOST}`) {
+          return new Response(JSON.stringify({ success: false, code: "csrf_failed" }), {
+            status: 403, headers: { ...Object.fromEntries(headers), "Content-Type": "application/json" },
+          });
+        }
+      }
+    }
+  }
+
+  // Public host: block CRM paths
+  if (isPublicHost) {
+    const blockedPrefixes = ["/crm", "/api/crm", "/api/auth"];
+    if (blockedPrefixes.some(p => path.startsWith(p))) {
+      return new Response("Not Found", { status: 404, headers });
+    }
+  }
+
+  return new Response(response.body, { status: response.status, headers });
+}

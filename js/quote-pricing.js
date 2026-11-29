@@ -92,6 +92,13 @@
     };
   }
 
+  /* Email validation - exported for client and server use */
+  function isValidEmail(v) {
+    const EMAIL_RE = /^(?!\.)(?!.*\.\.)[a-z0-9._%+-]{1,64}(?<!\.)@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/;
+    v = String(v || '').trim().toLowerCase();
+    return v.length <= 254 && EMAIL_RE.test(v);
+  }
+
   /* Validation (spec 3.4). Returns a list of messages; empty = valid. */
   function validate(client, sel) {
     const errs = [];
@@ -101,6 +108,8 @@
     else if (!/^\d{10}$/.test(String(client.phone).trim())) errs.push({ field: 'phone', msg: 'Please enter exactly 10 digits for your mobile number.' });
     if (!String(client.city || '').trim()) errs.push({ field: 'city', msg: 'Please enter your city or venue.' });
     else if (!/^[\p{L}\p{M}][\p{L}\p{M} .,’'-]*$/u.test(String(client.city).trim())) errs.push({ field: 'city', msg: 'Please enter the city or venue using letters only.' });
+    if (!String(client.email || '').trim()) errs.push({ field: 'email', msg: 'Please enter your email address.' });
+    else if (!isValidEmail(client.email)) errs.push({ field: 'email', msg: 'Please enter a valid email address, for example name@gmail.com.' });
     if (!Object.keys(sel).length) errs.push({ field: 'events', msg: 'Please include at least one event to build your quotation.' });
     for (const ev of CFG.EVENTS) {
       const s = sel[ev.key];
@@ -115,7 +124,7 @@
     return errs;
   }
 
-  const api = { formatINR, installmentsFor, buildLines, termsFor, priceQuote, validate };
+  const api = { formatINR, installmentsFor, buildLines, termsFor, priceQuote, validate, isValidEmail };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.QuotePricing = api;
 })(typeof window !== 'undefined' ? window : globalThis);

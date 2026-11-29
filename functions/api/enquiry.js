@@ -39,8 +39,8 @@ export async function onRequestPost({ request, env }) {
       }
     }
 
-    // Validate required fields
-    const requiredFields = ["name", "city", "phone", "date"];
+    // Validate required fields (now includes email)
+    const requiredFields = ["name", "city", "phone", "date", "email"];
 
     for (const field of requiredFields) {
       if (!details[field]) {
@@ -49,6 +49,16 @@ export async function onRequestPost({ request, env }) {
           message: `Please provide ${field}.`,
         });
       }
+    }
+
+    // Email validation
+    const email = String(details.email || "").trim().toLowerCase();
+    const EMAIL_RE = /^(?!\.)(?!.*\.\.)[a-z0-9._%+-]{1,64}(?<!\.)@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/;
+    if (email.length > 254 || !EMAIL_RE.test(email)) {
+      return response(400, {
+        success: false,
+        message: "Please enter a valid email address, for example name@gmail.com.",
+      });
     }
 
     if (!formData.has("consent")) {
@@ -89,11 +99,11 @@ export async function onRequestPost({ request, env }) {
     // Escape values before inserting them into HTML
     const escapeHtml = (value) =>
       String(value).replace(/[&<>"']/g, (char) => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
+        "&": "&",
+        "<": "<",
+        ">": ">",
+        '"': """",
+        "'": "'",
       })[char]);
 
     // ---------- Email presentation helpers ----------
@@ -123,7 +133,7 @@ export async function onRequestPost({ request, env }) {
     const rows = Object.entries(details)
       .filter(([key]) => key !== "consent")
       .sort(([a], [b]) => {
-        const order = ["name", "phone", "city", "date", "comments"];
+        const order = ["name", "phone", "email", "city", "date", "comments"];
         const ia = order.indexOf(a), ib = order.indexOf(b);
         return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
       })
@@ -192,11 +202,11 @@ export async function onRequestPost({ request, env }) {
       : "";
 
     // Reply button only appears if the form collects an email field
-    const replyButton = details.email
+    const replyButton = email
       ? `
           <tr>
             <td align="center" style="padding:0 36px 36px;">
-              <a href="mailto:${escapeHtml(details.email)}?subject=${encodeURIComponent("Re: Your wedding photography enquiry")}"
+              <a href="mailto:${escapeHtml(email)}?subject=${encodeURIComponent("Re: Your wedding photography enquiry")}"
                  style="display:inline-block;background:#c9a46a;color:#1f1b18;text-decoration:none;font-family:Arial,sans-serif;font-size:14px;font-weight:bold;letter-spacing:.5px;padding:14px 32px;border-radius:999px;">
                 Reply to ${safeName}
               </a>
@@ -291,8 +301,7 @@ export async function onRequestPost({ request, env }) {
       </td>
     </tr>
   </table>
-</body>
-</html>`;
+</body></html>`;
 
     // Build the Resend payload
     const emailPayload = {
@@ -309,8 +318,8 @@ export async function onRequestPost({ request, env }) {
     };
 
     // If the form collects an email, replies go straight to the client
-    if (details.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email)) {
-      emailPayload.reply_to = details.email;
+    if (email) {
+      emailPayload.reply_to = email;
     }
 
     // Send enquiry email through Resend
