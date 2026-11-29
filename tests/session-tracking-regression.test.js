@@ -1,0 +1,26 @@
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const root = path.join(__dirname, '..');
+const read = p => fs.readFileSync(path.join(root, p), 'utf8');
+const worker = read('cleanup-worker.js');
+const api = read('functions/api/quote.js');
+const form = read('js/quote-form.js');
+
+assert(/const savedQuote = JSON\.parse\(row\.quote_json \|\| "\{\}"\)/.test(worker), 'Worker reads saved quote JSON before recording inactivity event');
+assert(/const inactivityAmount = Math\.round\(Number\(savedQuote\.total\) \|\| 0\)/.test(worker), 'Worker derives a safe inactivity amount');
+assert(/\.bind\(row\.session_id, row\.id, row\.revision, inactivityAmount, sentAt\)/.test(worker), 'Inactivity event stores the derived amount');
+assert(!/Math\.round\(quote\.total \|\| 0\)/.test(worker), 'Worker no longer references out-of-scope quote variable');
+assert(/const subject = `Quotation Inactive –/.test(worker), 'Inactivity email has a distinct subject');
+assert(/INSERT INTO quote_sessions/.test(api), 'New quotes create or update a session summary');
+assert(/INSERT INTO quote_session_events/.test(api), 'Build and download actions are logged');
+assert(/action === "submit" \? "download" : "build"/.test(api), 'Build and Download activity types are selected correctly');
+assert(/UPDATE quote_sessions SET inactivity_count=inactivity_count\+1/.test(worker), 'Inactivity increments the session summary');
+assert(/VALUES \(\?, \?, 'inactive', \?, \?, \?\)/.test(worker), 'Inactivity event is recorded');
+assert(/DELETE FROM quote_session_events[\s\S]*last_activity_at <= datetime\('now', '-90 days'\)/.test(worker), 'Expired session event history is deleted after 90 days of inactivity');
+assert(/DELETE FROM quote_sessions[\s\S]*last_activity_at <= datetime\('now', '-90 days'\)/.test(worker), 'Expired CRM session summaries are deleted after 90 days of inactivity');
+assert(/const SESSION_STORAGE_KEY = 'kp_quote_session_v1'/.test(form), 'Session reference uses stable browser storage key');
+assert(/saved\.expiresAt = now \+ 24 \* 60 \* 60 \* 1000/.test(form), 'Session uses rolling 24-hour expiry');
+const reset = form.slice(form.indexOf('function resetQuotationForm()'), form.indexOf("qb.addEventListener('keydown'"));
+assert(!/localStorage\.removeItem\(SESSION_STORAGE_KEY/.test(reset), 'Form reset preserves the session reference');
+console.log('PASS 13 session tracking regression checks');

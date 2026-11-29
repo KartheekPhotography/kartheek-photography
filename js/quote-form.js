@@ -95,6 +95,27 @@
   addEventListener('keydown',e=>{if(e.key==='Escape'&&qrModal.classList.contains('open'))closeQr();});
 
   let savedQuote = null, leadEmailSent = false;
+
+  // One rolling 24-hour session reference across multiple quotations and form resets.
+  const SESSION_STORAGE_KEY = 'kp_quote_session_v1';
+  function getSessionId() {
+    const now = Date.now();
+    try {
+      const saved = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) || 'null');
+      if (saved && typeof saved.id === 'string' && saved.expiresAt > now) {
+        saved.expiresAt = now + 24 * 60 * 60 * 1000;
+        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(saved));
+        return saved.id;
+      }
+      const id = 'SES-' + (crypto.randomUUID ? crypto.randomUUID() : `${now}-${Math.random().toString(36).slice(2)}`);
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ id, expiresAt: now + 24 * 60 * 60 * 1000 }));
+      return id;
+    } catch (_) {
+      // Storage-disabled browsers still retain one ID for this page lifetime.
+      if (!window.__kpQuoteSessionId) window.__kpQuoteSessionId = 'SES-' + (crypto.randomUUID ? crypto.randomUUID() : `${now}-${Math.random().toString(36).slice(2)}`);
+      return window.__kpQuoteSessionId;
+    }
+  }
   const qcount = $('#qcount'), qcountTime = $('#qcountTime');
   const formCountdown = $('#formCountdown'), formCountdownTime = $('#formCountdownTime'), formCountdownLabel = $('#formCountdownLabel');
   let countdownDeadline = 0, countdownInterval = null;
@@ -146,7 +167,7 @@
   }
   async function persistQuote(job, action) {
     const payload = {
-      action, id: savedQuote && savedQuote.id, token: savedQuote && savedQuote.token,
+      action, sessionId: getSessionId(), id: savedQuote && savedQuote.id, token: savedQuote && savedQuote.token,
       client: job.client, eventDate: $('#date').value, comments: $('#comments').value.trim(),
       selection: job.selection, quote: {
         total: job.quote.total, installments: job.quote.installments,
@@ -162,7 +183,7 @@
     }
     if (action === 'create') savedQuote = { id: data.id, token: data.token, revision: data.revision };
     else savedQuote = { ...savedQuote, revision: data.revision, status: data.status };
-    job.quoteId = savedQuote.id; job.revision = savedQuote.revision;
+    job.quoteId = savedQuote.id; job.revision = savedQuote.revision; job.sessionId = data.sessionId || getSessionId();
     return data;
   }
 
@@ -385,7 +406,9 @@
     if ($('#date').value) fd.append('date', $('#date').value);
     if ($('#comments').value.trim()) fd.append('comments', $('#comments').value.trim());
     fd.append('consent', $('#consent').checked ? 'Agreed' : '');
+    if (job.sessionId) fd.append('session_id', job.sessionId);
     if (job.quoteId) fd.append('quote_id', job.quoteId);
+    if (job.revision) fd.append('revision', String(job.revision));
     fd.append('bot-field', F.elements['bot-field'].value);
     fd.append('quote', JSON.stringify({
       total: job.quote.total, installments: job.quote.installments, created: job.createdLabel,
@@ -425,7 +448,7 @@
       building = false; sendBtn.disabled = false; sendBtn.textContent = 'Build Quotation';
       return;
     }
-    job.selection = sel;
+    job.selection = sel; job.sessionId = getSessionId();
     try {
       const firstBuild = !savedQuote;
       const saved = await persistQuote(job, firstBuild ? 'create' : 'save');

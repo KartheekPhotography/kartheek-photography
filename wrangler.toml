@@ -1,0 +1,13 @@
+
+name = "kartheek-photography"
+pages_build_output_dir = "."
+compatibility_date = "2026-11-25"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kartheek-quotes"
+database_id = "9d7fecfe-2ecb-4a9c-bfc0-ca5857bebec7"
+
+[[r2_buckets]]
+binding = "QUOTE_PDFS"
+bucket_name = "kartheek-quote-pdfs"

@@ -87,7 +87,7 @@ The customer can explicitly choose **Submit quotation** in the PDF popup to send
 The mandatory customer fields are now name, mobile, location and event date.
 
 ### 90-day retention
-The `expires_at` value is refreshed to 90 days after every successful save. `cleanup-worker.js` deletes expired quote records and revision rows.
+The `expires_at` value is refreshed to 90 days after every successful save. `cleanup-worker.js` deletes expired quote records, revision rows and their R2 PDF objects. CRM session summaries and their event history are retained for 90 days after the session's latest customer activity; the same daily cleanup removes both the session and its linked events once that period has elapsed.
 Deploy this small scheduled Worker separately using `wrangler.cleanup.toml.example` (copy it to `wrangler.cleanup.toml`, replace the D1 database ID, then run `npx wrangler deploy --config wrangler.cleanup.toml`). It runs daily at 00:17 UTC.
 
 ### Important current scope
@@ -107,7 +107,7 @@ Deploy this small scheduled Worker separately using `wrangler.cleanup.toml.examp
 - Both second-notification paths (explicit submission/download and 10-minute inactivity) use the same subject format: `Final Quotation Submitted - Customer Name - ₹Amount`. The first notification remains `New Quotation - Customer Name - ₹Amount`. The second email heading is `Final Quotation` in both paths; the inactivity body still clearly states that the customer did not explicitly submit and that the attached PDF is the latest saved version. The customer name is normalized once and reused consistently in the second-email subject and body. The `X-Quote-ID` header is included for internal correlation. Gmail labels can be configured separately using the two subject prefixes.
 - The latest PDF is stored privately in the R2 bucket `kartheek-quote-pdfs`; D1 stores the quote data and revision history. The PDF is replaced on every successful Build.
 - A successful explicit Submit marks the quote `submitted`, sends the final email, suppresses inactivity follow-up, closes the quotation popup and resets the form. The popup has no X close control; Edit and successful Submit are its only close paths.
-- The scheduled Worker also retains the existing daily 90-day cleanup and removes the corresponding R2 PDF objects.
+- The scheduled Worker runs the daily 90-day retention cleanup for quotations, revisions, PDFs and CRM session history. A session and all its linked Build, Download/Submit and Inactivity events are removed 90 days after that session's latest customer activity.
 
 #### Additional Cloudflare setup required
 
@@ -132,3 +132,14 @@ This project uses a separate scheduled Worker (`cleanup-worker.js`) in addition 
 5. Test both mutually exclusive second-email paths with separate test quotations: explicit Submit sends the final PDF email; leaving a quote idle sends the inactivity PDF email. Verify the attached PDF is the latest revision and check Resend delivery logs.
 
 The browser countdown closes the quotation preview and clears the local form at ten minutes. It does not delete the saved quotation; the scheduled Worker still processes it.
+
+
+### Session-level CRM tracking (new)
+
+- A rolling 24-hour Session ID is retained in the visitor's browser storage across multiple Build and Submit & Download actions. After 24 hours without activity, a new Session ID is generated.
+- Each quotation keeps its own Quote ID and revision history. Multiple quotation IDs can belong to one Session ID.
+- D1 now maintains one `quote_sessions` row per Session ID and a `quote_session_events` history for each Build, Download/Submit, and Inactivity event. This is the source data for the planned one-row-per-session CRM sheet.
+- Every New Quotation, Quotation Submitted, and Quotation Inactive email includes Session ID, Quote ID and revision in the email body and headers.
+- The inactivity email subject is now `Quotation Inactive - Customer Name - ₹Amount`; explicit submission uses `Quotation Submitted - Customer Name - ₹Amount`.
+- Apply migration `0004_session_tracking.sql` after migrations 0001–0003 before deploying the updated Pages Functions and scheduled Worker.
+- The Google Sheets connection is not configured by this project yet. The D1 session record is ready to be used as the single row source; the sheet sync needs the destination spreadsheet / Apps Script endpoint to be connected separately.

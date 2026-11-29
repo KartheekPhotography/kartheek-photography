@@ -29,7 +29,7 @@ export async function onRequestPost({ request, env }) {
     const details = {};
 
     for (const [key, value] of formData.entries()) {
-      if (["bot-field", "quote", "quotation", "email_type", "quote_id"].includes(key) || value === "") continue;
+      if (["bot-field", "quote", "quotation", "email_type", "quote_id", "session_id", "revision"].includes(key) || value === "") continue;
       if (typeof value !== "string") continue;
 
       if (details[key]) {
@@ -147,6 +147,8 @@ export async function onRequestPost({ request, env }) {
     }
     const isFinal = emailType === "final";
     const quoteId = String(formData.get("quote_id") || "").trim();
+    const sessionId = String(formData.get("session_id") || "").trim();
+    const revision = Math.max(1, Number.parseInt(formData.get("revision") || "1", 10) || 1);
     if (quoteId && env.DB) {
       const sentColumn = isFinal ? "second_email_sent_at" : "first_email_sent_at";
       const claimColumn = isFinal ? "second_email_claimed_at" : "first_email_claimed_at";
@@ -245,6 +247,11 @@ export async function onRequestPost({ request, env }) {
               <p style="margin:0;font-size:15px;line-height:1.6;color:#5a524a;">
                 ${isFinal ? `<strong style="color:#2b2622;">${safeName}</strong> ${emailIntro}` : `<strong style="color:#2b2622;">${safeName}</strong> ${emailIntro}`}
               </p>
+              <p style="margin:14px 0 0;padding:12px 14px;background:#faf7f2;border-radius:8px;font-size:12px;line-height:1.8;color:#81766a;">
+                <strong>Session reference:</strong> ${escapeHtml(sessionId || "Unavailable")}<br>
+                <strong>Quote reference:</strong> ${escapeHtml(quoteId || "Unavailable")}<br>
+                <strong>Revision:</strong> ${revision}
+              </p>
             </td>
           </tr>
 
@@ -291,9 +298,13 @@ export async function onRequestPost({ request, env }) {
     const emailPayload = {
       from: "Kartheek Photography <enquiries@kartheekphotography.com>",
       to: ["kartheekphotography.kp@gmail.com"],
-      subject: `${isFinal ? "Final Quotation Submitted" : "New Quotation"} - ${customerName.replace(/[\r\n]+/g, " ")} - ₹${inr(quote.total)}`,
+      subject: `${isFinal ? "Quotation Submitted" : "New Quotation"} - ${customerName.replace(/[\r\n]+/g, " ")} - ₹${inr(quote.total)}`,
       html: emailHtml,
-      headers: quoteId ? { "X-Quote-ID": quoteId } : undefined,
+      headers: {
+        ...(quoteId ? { "X-Quote-ID": quoteId } : {}),
+        ...(sessionId ? { "X-Session-ID": sessionId } : {}),
+        "X-Quote-Revision": String(revision)
+      },
       attachments: [{ filename: fileName, content: pdfBase64 }],
     };
 

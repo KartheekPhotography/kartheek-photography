@@ -25,6 +25,10 @@ export async function onRequestPost({ request, env }) {
     const city = asText(client.city, 160);
     const eventDate = asText(body.eventDate, 30);
     const comments = asText(body.comments, 3000);
+    const sessionId = asText(body.sessionId, 80);
+    if (!/^[A-Za-z0-9_-]{8,80}$/.test(sessionId)) {
+      return json(400, { success: false, code: "invalid_session", message: "Session reference is missing. Please refresh and try again." });
+    }
     if (!name || !phone || !city || !eventDate) {
       return json(400, { success: false, code: "invalid_customer", message: "Please provide your name, contact number, location and event date." });
     }
@@ -40,25 +44,40 @@ export async function onRequestPost({ request, env }) {
       const token = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("");
       const tokenHash = await hashToken(token);
       await env.DB.prepare(`INSERT INTO quotes
-        (id, access_token_hash, customer_name, customer_phone, event_location, event_date, comments,
+        (id, access_token_hash, session_id, customer_name, customer_phone, event_location, event_date, comments,
          selection_json, quote_json, revision, status, created_at, updated_at, expires_at, last_activity_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'generated', ?, ?, datetime('now', '+90 days'), ?)`)
-        .bind(id, tokenHash, name, phone, city, eventDate, comments, selectionJson, quoteJson, now, now, now).run();
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'generated', ?, ?, datetime('now', '+90 days'), ?)`)
+        .bind(id, tokenHash, sessionId, name, phone, city, eventDate, comments, selectionJson, quoteJson, now, now, now).run();
       await env.DB.prepare(`INSERT INTO quote_revisions (quote_id, revision, selection_json, quote_json, created_at) VALUES (?, 1, ?, ?, ?)`)
         .bind(id, selectionJson, quoteJson, now).run();
-      return json(200, { success: true, id, token, revision: 1, status: "generated", inactivityDeadline: deadlineMs() });
+      await env.DB.prepare(`INSERT INTO quote_sessions
+        (session_id, customer_name, customer_phone, event_location, first_seen_at, last_activity_at,
+         quote_count, build_count, quote_ids_json, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?, ?)
+        ON CONFLICT(session_id) DO UPDATE SET customer_name=excluded.customer_name,
+          customer_phone=excluded.customer_phone, event_location=excluded.event_location,
+          last_activity_at=excluded.last_activity_at, quote_count=quote_sessions.quote_count+1,
+          build_count=quote_sessions.build_count+1,
+          quote_ids_json=CASE WHEN EXISTS (SELECT 1 FROM json_each(quote_sessions.quote_ids_json) WHERE value=?)
+            THEN quote_sessions.quote_ids_json ELSE json_insert(quote_sessions.quote_ids_json, '$[#]', ?) END,
+          updated_at=excluded.updated_at`)
+        .bind(sessionId, name, phone, city, now, now, JSON.stringify([id]), now, id, id).run();
+      await env.DB.prepare(`INSERT INTO quote_session_events (session_id, quote_id, event_type, revision, amount, created_at)
+        VALUES (?, ?, 'build', 1, ?, ?)`).bind(sessionId, id, Math.round(body.quote.total), now).run();
+      return json(200, { success: true, id, token, sessionId, revision: 1, status: "generated", inactivityDeadline: deadlineMs() });
     }
 
     if (!["save", "submit"].includes(action)) return json(400, { success: false, code: "invalid_action" });
     const id = asText(body.id, 80), token = asText(body.token, 128);
     if (!id || !token) return json(400, { success: false, code: "missing_access" });
     const tokenHash = await hashToken(token);
-    const existing = await env.DB.prepare(`SELECT id, access_token_hash, revision, status,
+    const existing = await env.DB.prepare(`SELECT id, access_token_hash, session_id, revision, status,
         customer_name, customer_phone, event_location, event_date, comments,
         selection_json, quote_json, inactivity_email_sent_at
       FROM quotes WHERE id = ? AND expires_at > datetime('now')`)
       .bind(id).first();
     if (!existing || existing.access_token_hash !== tokenHash) return json(404, { success: false, code: "quote_not_found" });
+    if (existing.session_id !== sessionId) return json(409, { success: false, code: "session_mismatch", message: "This quotation belongs to a different browser session." });
 
     const changed =
       existing.customer_name !== name ||
@@ -93,8 +112,16 @@ export async function onRequestPost({ request, env }) {
         .bind(status, now, now, id).run();
     }
 
+    await env.DB.prepare(`UPDATE quote_sessions SET customer_name=?, customer_phone=?, event_location=?,
+        last_activity_at=?, build_count=build_count+?, download_count=download_count+?,
+        updated_at=? WHERE session_id=?`)
+      .bind(name, phone, city, now, action === "save" ? 1 : 0, action === "submit" ? 1 : 0, now, sessionId).run();
+    await env.DB.prepare(`INSERT INTO quote_session_events (session_id, quote_id, event_type, revision, amount, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)`)
+      .bind(sessionId, id, action === "submit" ? "download" : "build", revision, Math.round(body.quote.total), now).run();
+
     return json(200, {
-      success: true, id, revision, status, unchanged: !changed,
+      success: true, id, sessionId, revision, status, unchanged: !changed,
       inactivityDeadline: action === "submit" ? null : deadlineMs()
     });
   } catch (error) {
