@@ -81,8 +81,8 @@ const CATS = [
    IMAGE LOADING
    ========================================================= */
 
-const EXT = ['jpg', 'jpeg', 'png', 'webp'];
-
+// Photography assets in R2 are standardised to WebP. Probe only that
+// format, and check a small batch in parallel to avoid serial network waits.
 const probe = url => new Promise(resolve => {
   const img = new Image();
 
@@ -94,23 +94,25 @@ const probe = url => new Promise(resolve => {
 
 async function findImages(folder) {
   const out = [];
+  const batchSize = 6;
 
-  for (let n = 1; n <= 60; n++) {
-    const nn = String(n).padStart(2, '0');
-    let found = null;
+  for (let start = 1; start <= 60; start += batchSize) {
+    const batch = Array.from(
+      { length: Math.min(batchSize, 61 - start) },
+      (_, offset) => start + offset
+    );
 
-    for (const ext of EXT) {
-      const url = imageUrl(`${folder}/${nn}.${ext}`);
+    const results = await Promise.all(batch.map(async number => {
+      const nn = String(number).padStart(2, '0');
+      const url = imageUrl(`${folder}/${nn}.webp`);
+      return { number, url, exists: await probe(url) };
+    }));
 
-      if (await probe(url)) {
-        found = url;
-        break;
-      }
+    // Preserve the existing numbered, gap-terminated gallery convention.
+    for (const result of results) {
+      if (!result.exists) return out;
+      out.push(result.url);
     }
-
-    if (!found) break;
-
-    out.push(found);
   }
 
   return out;
@@ -249,7 +251,7 @@ function carousel(root, urls, options = {}) {
           if (destroyed) return;
 
           go(0, true);
-          setTimeout(play, options.delay || 0);
+          play();
         });
       });
     };
@@ -461,6 +463,7 @@ function rail(root) {
    ========================================================= */
 
 let stops = [];
+let albumObservers = [];
 
 $('#tabs').innerHTML = CATS.map((category, i) => `
   <button class="chip${i ? '' : ' on'}" data-i="${i}">
@@ -471,6 +474,8 @@ $('#tabs').innerHTML = CATS.map((category, i) => `
 function showCat(i) {
   stops.forEach(stop => stop());
   stops = [];
+  albumObservers.forEach(observer => observer.disconnect());
+  albumObservers = [];
 
   const category = CATS[i];
 
@@ -488,24 +493,43 @@ function showCat(i) {
       `src/gallery/${category.id}/carousel-${k + 1}`;
 
     const element = $('#sc' + k);
+    let requested = false;
+    let albumObserver;
 
-    findImages(folder).then(urls => {
-      if (!document.body.contains(element)) return;
+    const loadAlbum = () => {
+      if (requested || !document.body.contains(element)) return;
+      requested = true;
+      if (albumObserver) albumObserver.disconnect();
 
-      if (!urls.length) {
-        element.innerHTML =
-          '<p class="empty">No images available.</p>';
-        return;
-      }
+      findImages(folder).then(urls => {
+        if (!document.body.contains(element)) return;
 
-      stops.push(
-        carousel(element, urls, {
-          interval: 4200,
-          delay: k * 1300,
-          open: openLB
-        })
-      );
-    });
+        if (!urls.length) {
+          element.innerHTML =
+            '<p class="empty">No images available.</p>';
+          return;
+        }
+
+        stops.push(
+          carousel(element, urls, {
+            interval: 4200,
+            open: openLB
+          })
+        );
+      });
+    };
+
+    // Discover images only for albums approaching the viewport. This avoids
+    // probing every album in a category as soon as its tab is selected.
+    if ('IntersectionObserver' in window) {
+      albumObserver = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) loadAlbum();
+      }, { rootMargin: '350px 0px' });
+      albumObserver.observe(element);
+      albumObservers.push(albumObserver);
+    } else {
+      loadAlbum();
+    }
   });
 }
 
@@ -650,9 +674,7 @@ function thumbList(category, video, i) {
   return [
     ...(video.thumb ? [video.thumb] : []),
 
-    ...['jpg', 'jpeg', 'png', 'webp'].map(ext =>
-      imageUrl(`src/films/${category.folder}/${number}.${ext}`)
-    ),
+    imageUrl(`src/films/${category.folder}/${number}.webp`),
 
     `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`,
     `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
