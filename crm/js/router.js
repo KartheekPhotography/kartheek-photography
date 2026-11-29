@@ -6,6 +6,7 @@
 import { api } from './api.js';
 import { Components } from './components.js';
 import { formatINR, formatDate, escapeHtml } from './utils.js';
+import { WorkspacePages } from './sheets-crm.js';
 
 const INR = formatINR;
 
@@ -590,9 +591,11 @@ const ClientDetail = {
 
 // Router object
 export const Router = {
-  dashboard: Dashboard,
-  leads: Leads,
   ...placeholderPages,
+  ...WorkspacePages,
+  // Retain legacy deep links without exposing unfinished modules in the main navigation.
+  leads: WorkspacePages.customers,
+  clients: WorkspacePages.customers,
 };
 
 // Handle dynamic routes

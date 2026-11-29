@@ -1,0 +1,42 @@
+Kartheek Photography CRM - Google Sheets UI recreation
+
+Starting point: Kartheek_Photography_CRM_Leads_API_Fix_v7.zip
+
+Implemented:
+- Replaced the main CRM navigation with Overview, Pipeline, Customers, Quotations, Activity.
+- Added the Google-Sheets-style dashboard layout and gold/dark visual language.
+- Added a D1 workspace read endpoint that aggregates quote sessions, quotes and activity.
+- Added customer CRM search, status/date filters, edit drawer, lead status updates and delete action.
+- Added pipeline drag-and-drop status updates and mobile card editing.
+- Restyled the OTP login page to use the same brand typography, logo sizing, dark surfaces and gold action color.
+- Added the dynamic /api/crm/leads/:sessionId route so PATCH/DELETE actions reach the existing handlers.
+- Made lead CRM rows initialize on first edit when no manual lead row exists yet.
+
+Files changed/added:
+- crm/index.html
+- crm/css/crm.css
+- crm/js/router.js
+- crm/js/sheets-crm.js (new)
+- functions/api/crm/workspace.js (new)
+- functions/api/crm/leads.js
+- functions/api/crm/leads/[sessionId].js (new)
+
+Database:
+- No schema migration is required for this UI recreation.
+- Existing quote_sessions, quotes, quote_session_events and lead_crm tables are used.
+- No existing customer, quotation or activity records are intentionally deleted or rewritten.
+
+Validation performed:
+- JavaScript syntax checks passed for CRM and Pages Functions files.
+- Existing CRM sync test passed.
+- The full pre-existing test suite has unrelated existing failures in acceptance, quote lifecycle and session-retention tests; Playwright UI test could not run because Playwright is not installed in this environment.
+
+Deployment:
+1. Extract this ZIP.
+2. Replace the repository project files with the contents of the Project folder (do not upload a nested Project folder unless your repo already uses that structure).
+3. Commit and push to the main branch.
+4. Wait for Cloudflare Pages deployment to finish.
+5. Open https://crm.kartheekphotography.com/crm/ and sign in.
+6. Verify Overview, Pipeline, Customers, Quotations and Activity.
+
+The CRM uses the existing D1 binding and existing OTP/authentication flow. Do not change Cloudflare secrets or D1 bindings for this UI update.

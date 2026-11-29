@@ -119,6 +119,8 @@ export async function onRequestPatch({ request, env, params }) {
   values.push(sessionId);
 
   try {
+    // Create the manual CRM row on first edit; quote_sessions remains the source of enquiry data.
+    await env.DB.prepare(`INSERT OR IGNORE INTO lead_crm (session_id, lead_status) VALUES (?, 'New')`).bind(sessionId).run();
     await env.DB.prepare(`UPDATE lead_crm SET ${updates.join(", ")} WHERE session_id = ?`).bind(...values).run();
     await recordAudit(env, "owner", "update_lead", "lead", sessionId, { fields: Object.keys(body) });
     return json(200, { success: true });
