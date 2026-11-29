@@ -22,7 +22,7 @@ export async function onRequestGet({ request, env }) {
         WHERE last_activity_at > datetime('now', '-90 days')
         ORDER BY last_activity_at DESC LIMIT 5000`).all(),
       env.DB.prepare(`SELECT id, session_id, customer_name, customer_phone, event_location,
-          event_date, revision, status, created_at, updated_at, expires_at, quote_json
+          event_date, comments, revision, status, created_at, updated_at, expires_at, quote_json
         FROM quotes
         WHERE expires_at > datetime('now')
         ORDER BY updated_at DESC LIMIT 10000`).all(),
@@ -42,6 +42,7 @@ export async function onRequestGet({ request, env }) {
         customer_phone: row.customer_phone,
         event_location: row.event_location,
         event_date: row.event_date,
+        comments: row.comments || "",
         revision: row.revision,
         status: row.status,
         created_at: row.created_at,

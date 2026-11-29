@@ -15,7 +15,8 @@ const CRM = {
     'Session ID', 'Customer Name', 'Phone', 'Location', 'First Seen', 'Last Activity',
     'Quotation Count', 'Build Count', 'Download / Submit Count', 'Inactivity Count',
     'Quotation IDs', 'Latest Quotation Status', 'Latest Quotation Date', 'Latest Quotation Value',
-    'Lead Status', 'Next Follow-up', 'Follow-up Notes', 'Booking Value', 'Lost Reason'
+    'Lead Status', 'Next Follow-up', 'Follow-up Notes', 'Booking Value', 'Lost Reason',
+    'Event Date', 'Version Count', 'Comments', 'Follow-up Count', 'Last Contacted Date', 'Next Contact Date'
   ],
   quoteHeaders: [
     'Quote ID', 'Session ID', 'Customer Name', 'Phone', 'Location', 'Event Date',
@@ -87,6 +88,13 @@ function syncCRM() {
       if (!previous || String(q.updated_at) > String(previous.updated_at)) latestQuoteBySession.set(key, q);
     });
 
+    const versionCountBySession = new Map();
+    (payload.quotes || []).forEach(q => {
+      const key = String(q.session_id || '');
+      if (!key) return;
+      versionCountBySession.set(key, (versionCountBySession.get(key) || 0) + Math.max(1, Number(q.revision || 1)));
+    });
+
     const customerRows = [CRM.customerHeaders];
     (payload.sessions || []).forEach(s => {
       const previous = oldById.get(String(s.session_id)) || [];
@@ -96,7 +104,9 @@ function syncCRM() {
         s.last_activity_at, Number(s.quote_count || 0), Number(s.build_count || 0),
         Number(s.download_count || 0), Number(s.inactivity_count || 0),
         parseIds_(s.quote_ids_json), q.status || '', q.event_date || '', q.quote_total || '',
-        previous[14] || 'New', previous[15] || '', previous[16] || '', previous[17] || '', previous[18] || ''
+        previous[14] || 'New', previous[15] || '', previous[16] || '', previous[17] || '', previous[18] || '',
+        q.event_date || '', versionCountBySession.get(String(s.session_id)) || 0, q.comments || '',
+        previous[22] === 0 ? 0 : (previous[22] || ''), previous[23] || '', previous[24] || ''
       ]);
     });
     replaceData_(customerSheet, customerRows);
@@ -245,8 +255,41 @@ function updateDashboard_(ss, payload, customerRows) {
     ['Notes', 'Leads are grouped by their First Seen date. Submitted quotations are grouped by their latest Updated At date.', '', ''],
     ['', 'Booked leads are based on current Lead Status for enquiries received in each period; this is not the date the booking was confirmed.', '', ''],
     ['', 'Booking Value is taken from the manually maintained Customer CRM field.', '', ''],
-    ['', 'Overall totals reflect records currently returned by D1 and are subject to the 90-day retention policy.', '', '']
+    ['', 'Overall totals reflect records currently returned by D1 and are subject to the 90-day retention policy.', '', ''],
+    ['', '', '', ''],
+    ['FOLLOW-UPS DUE TODAY', '', '', ''],
+    ['Quotation ID', 'Customer Name', 'Next Contact Date', 'Lead Status']
   );
+
+  const todayFollowUps = (customerRows || [])
+    .filter(row => {
+      const nextDate = row[24];
+      return nextDate && dateKey_(nextDate, tz, 'yyyy-MM-dd') === todayKey;
+    })
+    .sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+  todayFollowUps.forEach(row => {
+    const ids = String(row[10] || '').split(',').map(id => id.trim()).filter(Boolean);
+    rows.push([ids[ids.length - 1] || '', row[1] || '', row[24], row[14] || 'New']);
+  });
+  if (!todayFollowUps.length) rows.push(['No follow-ups scheduled for today', '', '', '']);
+
+  const overdueFollowUps = (customerRows || [])
+    .filter(row => {
+      const nextDate = row[24];
+      const key = nextDate ? dateKey_(nextDate, tz, 'yyyy-MM-dd') : '';
+      return key && key < todayKey;
+    })
+    .sort((a, b) => String(a[24]).localeCompare(String(b[24])));
+  rows.push(
+    ['', '', '', ''],
+    ['OVERDUE FOLLOW-UPS', '', '', ''],
+    ['Quotation ID', 'Customer Name', 'Next Contact Date', 'Lead Status']
+  );
+  overdueFollowUps.forEach(row => {
+    const ids = String(row[10] || '').split(',').map(id => id.trim()).filter(Boolean);
+    rows.push([ids[ids.length - 1] || '', row[1] || '', row[24], row[14] || 'New']);
+  });
+  if (!overdueFollowUps.length) rows.push(['No overdue follow-ups', '', '', '']);
 
   sh.getRange(1, 1, rows.length, 4).setValues(rows);
   sh.getRange('A1:D1').merge();
@@ -267,7 +310,15 @@ function updateDashboard_(ss, payload, customerRows) {
   sh.setColumnWidth(4, 230);
   sh.setFrozenRows(5);
   sh.setRowHeight(1, 32);
-  sh.getRange('A1:D30').setWrap(true);
+  // Follow-up sections are appended below the fixed performance dashboard.
+  const followUpTitleRow = rows.findIndex(row => row[0] === 'FOLLOW-UPS DUE TODAY') + 1;
+  const overdueTitleRow = rows.findIndex(row => row[0] === 'OVERDUE FOLLOW-UPS') + 1;
+  [followUpTitleRow, overdueTitleRow].filter(Boolean).forEach(r => {
+    sh.getRange(r, 1, 1, 4).merge().setFontWeight('bold').setBackground('#e8e1d8');
+    sh.getRange(r + 1, 1, 1, 4).setFontWeight('bold');
+  });
+  sh.getRange(1, 1, rows.length, 4).setVerticalAlignment('middle').setWrap(true);
+  if (followUpTitleRow) sh.getRange(followUpTitleRow + 2, 3, Math.max(1, rows.length - followUpTitleRow - 1), 1).setNumberFormat('dd-mmm-yyyy');
 }
 
 function dateKey_(value, tz, pattern) {
@@ -300,6 +351,14 @@ function formatCRM_() {
   if (sh.getMaxRows() > 1) sh.getRange(2, 15, sh.getMaxRows() - 1, 1).setDataValidation(statusRule);
   sh.getRange('P2:P').setNumberFormat('dd-mmm-yyyy');
   sh.getRange('R2:R').setNumberFormat('₹#,##0');
+  sh.getRange('T2:T').setNumberFormat('dd-mmm-yyyy');
+  sh.getRange('W2:X').setNumberFormat('dd-mmm-yyyy');
+  if (sh.getMaxRows() > 1) {
+    const dateRule = SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(false).build();
+    sh.getRange(2, 23, sh.getMaxRows() - 1, 2).setDataValidation(dateRule);
+    const countRule = SpreadsheetApp.newDataValidation().requireNumberGreaterThanOrEqualTo(0).setAllowInvalid(false).build();
+    sh.getRange(2, 22, sh.getMaxRows() - 1, 1).setDataValidation(countRule);
+  }
 }
 
 function parseIds_(value) {
