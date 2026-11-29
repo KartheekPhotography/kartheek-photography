@@ -342,7 +342,7 @@ function writePdf(pages) {
     return add(`<< /Type /Page /Parent ${pagesRoot} 0 R /MediaBox [0 0 ${f2(W)} ${f2(H)}] /Resources ${resources} /Contents ${content} 0 R >>`);
   });
   set(pagesRoot, `<< /Type /Pages /Kids [${pageRefs.map(n => n + ' 0 R').join(' ')}] /Count ${pageRefs.length} >>`);
-  const info = add(`<< /Title <FEFF${[...('Invoice - ' + (invoice?.number || 'Quotation')).map(ch => hex4(ch.charCodeAt(0))).join('')}> /Producer (Kartheek Photography) >>`);
+  const info = add(`<< /Title <FEFF${[...('Invoice - ' + (invoice?.number || 'Quotation'))].map(ch => hex4(ch.charCodeAt(0))).join('')}> /Producer (Kartheek Photography) >>`);
   set(catalog, `<< /Type /Catalog /Pages ${pagesRoot} 0 R >>`);
 
   /* serialise */
