@@ -1,5 +1,5 @@
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({
-  "&": "&", "<": "<", ">": ">", '"': """, "'": "'"
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" 
 }[c]));
 const inr = value => Math.round(Number(value) || 0).toLocaleString("en-IN");
 function base64(bytes) {

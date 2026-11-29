@@ -6,7 +6,7 @@
   const CFG = window.QUOTE_CONFIG, Pricing = window.QuotePricing, PDF = window.QuotePDF;
   const BASE = (document.currentScript && document.currentScript.src) || new URL('js/quote-form.js', location.href).href;
   const $ = s => document.querySelector(s);
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": ''' })[c]);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
   const saveStatus = $('#saveStatus');
   const F = $('#enqForm'), evBox = $('#evBox'), panelsBox = $('#panels'), sendBtn = $('#send'), errBox = $('#err');

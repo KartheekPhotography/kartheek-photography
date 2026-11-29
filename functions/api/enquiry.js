@@ -99,11 +99,11 @@ export async function onRequestPost({ request, env }) {
     // Escape values before inserting them into HTML
     const escapeHtml = (value) =>
       String(value).replace(/[&<>"']/g, (char) => ({
-        "&": "&",
-        "<": "<",
-        ">": ">",
-        '"': """",
-        "'": "'",
+        "&": "&amp;", 
+        "<": "&lt;", 
+        ">": "&gt;", 
+        '"': "&quot;", 
+        "'": "&#39;", 
       })[char]);
 
     // ---------- Email presentation helpers ----------
