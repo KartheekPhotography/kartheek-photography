@@ -113,7 +113,7 @@ function syncCRM() {
     ]));
     replaceData_(activitySheet, activityRows);
 
-    updateDashboard_(ss, payload);
+    updateDashboard_(ss, payload, customerRows.slice(1));
     formatCRM_();
     PropertiesService.getDocumentProperties().setProperty('CRM_LAST_SYNC', payload.generated_at || new Date().toISOString());
   } finally {
@@ -145,37 +145,147 @@ function replaceData_(sheet, rows) {
   sheet.autoResizeColumns(1, rows[0].length);
 }
 
-function updateDashboard_(ss, payload) {
+function updateDashboard_(ss, payload, customerRows) {
   const sh = ensureSheet_(ss, CRM.tabs.dashboard, ['Kartheek Photography CRM']);
+  // Rebuild only the Dashboard tab. Customer CRM, Quotations and Activity Log
+  // remain untouched by this function.
+  sh.getRange(1, 1, Math.max(sh.getMaxRows(), 40), Math.max(sh.getMaxColumns(), 4)).breakApart();
   sh.clear();
+
   const sessions = payload.sessions || [];
   const quotes = payload.quotes || [];
   const events = payload.events || [];
-  const submitted = quotes.filter(q => q.status === 'submitted').length;
-  const generated = quotes.filter(q => q.status === 'generated').length;
-  const totalValue = quotes.reduce((sum, q) => sum + (Number(q.quote_total) || 0), 0);
+  const now = new Date();
+  const tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  const todayKey = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  const monthKey = Utilities.formatDate(now, tz, 'yyyy-MM');
+
+  const sessionStatusRows = (customerRows || []).map(row => ({
+    firstSeen: row[4],
+    status: String(row[14] || 'New').trim() || 'New',
+    bookingValue: Number(row[17]) || 0
+  }));
+
+  // A quote may have multiple revisions. Use the latest revision per Quote ID
+  // for value/status totals, while counting each quote only once.
+  const latestByQuoteId = new Map();
+  quotes.forEach(q => {
+    const id = String(q.quote_id || '');
+    if (!id) return;
+    const previous = latestByQuoteId.get(id);
+    if (!previous || Number(q.revision || 0) > Number(previous.revision || 0) ||
+        (Number(q.revision || 0) === Number(previous.revision || 0) && String(q.updated_at || '') > String(previous.updated_at || ''))) {
+      latestByQuoteId.set(id, q);
+    }
+  });
+  const uniqueQuotes = Array.from(latestByQuoteId.values());
+
+  const isToday = value => dateKey_(value, tz, 'yyyy-MM-dd') === todayKey;
+  const isThisMonth = value => dateKey_(value, tz, 'yyyy-MM') === monthKey;
+  const inPeriod = (value, period) => period === 'daily' ? isToday(value) : period === 'monthly' ? isThisMonth(value) : true;
+
+  const periodMetrics = period => {
+    const periodSessions = sessionStatusRows.filter(s => inPeriod(s.firstSeen, period));
+    const periodQuotes = uniqueQuotes.filter(q => inPeriod(q.created_at, period));
+    const periodSubmitted = uniqueQuotes.filter(q => q.status === 'submitted' && inPeriod(q.updated_at || q.created_at, period));
+    const quotedValue = periodQuotes.reduce((sum, q) => sum + (Number(q.quote_total) || 0), 0);
+    const booked = periodSessions.filter(s => s.status.toLowerCase() === 'booked');
+    return {
+      leads: periodSessions.length,
+      quotes: periodQuotes.length,
+      submitted: periodSubmitted.length,
+      quotedValue,
+      booked: booked.length,
+      bookingValue: booked.reduce((sum, s) => sum + s.bookingValue, 0),
+      statuses: periodSessions
+    };
+  };
+
+  const daily = periodMetrics('daily');
+  const monthly = periodMetrics('monthly');
+  const overall = periodMetrics('overall');
+  const periods = [daily, monthly, overall];
   const rows = [
-    ['KARTHEEK PHOTOGRAPHY', 'CRM DASHBOARD'],
-    ['Last synced', payload.generated_at || new Date().toISOString()],
-    ['', ''],
-    ['Metric', 'Current'],
-    ['Customer Sessions', sessions.length],
-    ['Quotation Records', quotes.length],
-    ['Generated Quotations', generated],
-    ['Submitted Quotations', submitted],
-    ['Build Events', events.filter(e => e.event_type === 'build').length],
-    ['Download / Submit Events', events.filter(e => e.event_type === 'download').length],
-    ['Inactivity Events', events.filter(e => e.event_type === 'inactive').length],
-    ['Total Quoted Value (active records)', totalValue],
-    ['Retention', 'Records are synchronised from D1; expired records disappear after the 90-day cleanup.']
+    ['KARTHEEK PHOTOGRAPHY', '', '', ''],
+    ['CRM BUSINESS DASHBOARD', 'Last synced', payload.generated_at || new Date().toISOString(), ''],
+    ['', '', '', ''],
+    ['BUSINESS PERFORMANCE', '', '', ''],
+    ['Metric', 'Today', 'This Month', 'Overall (active records)'],
+    ['New Leads', daily.leads, monthly.leads, overall.leads],
+    ['Quotations Created', daily.quotes, monthly.quotes, overall.quotes],
+    ['Quotations Submitted', daily.submitted, monthly.submitted, overall.submitted],
+    ['Quoted Value', daily.quotedValue, monthly.quotedValue, overall.quotedValue],
+    ['Booked Leads (from period enquiries)', daily.booked, monthly.booked, overall.booked],
+    ['Booking Value (manual CRM values)', daily.bookingValue, monthly.bookingValue, overall.bookingValue],
+    ['', '', '', ''],
+    ['LEAD STATUS BREAKDOWN', '', '', ''],
+    ['Lead Status', 'Today\'s Leads', 'This Month\'s Leads', 'All Active Leads'],
   ];
-  sh.getRange(1, 1, rows.length, 2).setValues(rows);
-  sh.getRange('A1:B1').merge().setFontSize(16).setFontWeight('bold');
-  sh.getRange('A4:B4').setFontWeight('bold');
-  sh.getRange('B12').setNumberFormat('₹#,##0');
-  sh.setColumnWidth(1, 280);
-  sh.setColumnWidth(2, 460);
-  sh.setFrozenRows(4);
+
+  const statuses = ['New', 'Contacted', 'Follow-up', 'Negotiation', 'Booked', 'Lost', 'Not Interested'];
+  statuses.forEach(status => {
+    const count = period => period.statuses.filter(s => s.status.toLowerCase() === status.toLowerCase()).length;
+    rows.push([status, count(daily), count(monthly), count(overall)]);
+  });
+
+  rows.push(
+    ['', '', '', ''],
+    ['ACTIVITY SUMMARY', '', '', ''],
+    ['Activity', 'Today', 'This Month', 'Overall'],
+    ['Build Events', events.filter(e => e.event_type === 'build' && isToday(e.created_at)).length,
+      events.filter(e => e.event_type === 'build' && isThisMonth(e.created_at)).length,
+      events.filter(e => e.event_type === 'build').length],
+    ['Download Events', events.filter(e => e.event_type === 'download' && isToday(e.created_at)).length,
+      events.filter(e => e.event_type === 'download' && isThisMonth(e.created_at)).length,
+      events.filter(e => e.event_type === 'download').length],
+    ['Inactivity Events', events.filter(e => e.event_type === 'inactive' && isToday(e.created_at)).length,
+      events.filter(e => e.event_type === 'inactive' && isThisMonth(e.created_at)).length,
+      events.filter(e => e.event_type === 'inactive').length],
+    ['', '', '', ''],
+    ['Notes', 'Leads are grouped by their First Seen date. Submitted quotations are grouped by their latest Updated At date.', '', ''],
+    ['', 'Booked leads are based on current Lead Status for enquiries received in each period; this is not the date the booking was confirmed.', '', ''],
+    ['', 'Booking Value is taken from the manually maintained Customer CRM field.', '', ''],
+    ['', 'Overall totals reflect records currently returned by D1 and are subject to the 90-day retention policy.', '', '']
+  );
+
+  sh.getRange(1, 1, rows.length, 4).setValues(rows);
+  sh.getRange('A1:D1').merge();
+  sh.getRange('A1').setFontSize(18).setFontWeight('bold');
+  sh.getRange('A2:D2').setFontWeight('bold');
+  sh.getRange('A4:D4').merge().setFontWeight('bold');
+  sh.getRange('A5:D5').setFontWeight('bold').setBackground('#e8e1d8');
+  sh.getRange('A13:D13').merge().setFontWeight('bold');
+  sh.getRange('A14:D14').setFontWeight('bold').setBackground('#e8e1d8');
+  sh.getRange('A23:D23').merge().setFontWeight('bold');
+  sh.getRange('A24:D24').setFontWeight('bold').setBackground('#e8e1d8');
+  sh.getRange('B9:D9').setNumberFormat('₹#,##0');
+  sh.getRange('B11:D11').setNumberFormat('₹#,##0');
+  sh.getRange('A1:D30').setVerticalAlignment('middle');
+  sh.setColumnWidth(1, 300);
+  sh.setColumnWidth(2, 190);
+  sh.setColumnWidth(3, 210);
+  sh.setColumnWidth(4, 230);
+  sh.setFrozenRows(5);
+  sh.setRowHeight(1, 32);
+  sh.getRange('A1:D30').setWrap(true);
+}
+
+function dateKey_(value, tz, pattern) {
+  if (!value) return '';
+  let date;
+  if (value instanceof Date) {
+    date = value;
+  } else {
+    const text = String(value).trim();
+    // D1 CURRENT_TIMESTAMP values have no timezone suffix and are UTC.
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(text)) {
+      date = new Date(text.replace(' ', 'T') + 'Z');
+    } else {
+      date = new Date(text);
+    }
+  }
+  if (isNaN(date.getTime())) return '';
+  return Utilities.formatDate(date, tz, pattern);
 }
 
 function formatCRM_() {
