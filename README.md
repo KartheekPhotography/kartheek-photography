@@ -143,3 +143,12 @@ The browser countdown closes the quotation preview and clears the local form at 
 - The inactivity email subject is now `Quotation Inactive - Customer Name - ₹Amount`; explicit submission uses `Quotation Submitted - Customer Name - ₹Amount`.
 - Apply migration `0004_session_tracking.sql` after migrations 0001–0003 before deploying the updated Pages Functions and scheduled Worker.
 - The Google Sheets connection is not configured by this project yet. The D1 session record is ready to be used as the single row source; the sheet sync needs the destination spreadsheet / Apps Script endpoint to be connected separately.
+
+### Google Sheets CRM sync (new)
+
+- `GET /api/crm-sync` exports active session summaries, non-expired quotation rows and the activity history for active sessions. It is read-only and requires `Authorization: Bearer <CRM_SYNC_TOKEN>`.
+- Configure `CRM_SYNC_TOKEN` as a Cloudflare Pages secret (not a plain-text value in `wrangler.toml`). Generate a long random value and store the same value in the Google Apps Script project property `CRM_API_TOKEN`.
+- The Apps Script source is in `google-apps-script/Code.gs`. Paste it into the destination spreadsheet's Extensions → Apps Script project. Set `CRM_API_URL` to `https://kartheekphotography.com/api/crm-sync`, set `CRM_API_TOKEN`, save, and run `setupCRM()` once while signed in as the spreadsheet owner. Approve the requested permissions.
+- The script creates Dashboard, Customer CRM, Quotations and Activity Log tabs, then installs a five-minute sync trigger. The Customer CRM tab preserves manual lead status, follow-up date, notes, booking value and lost reason when automatic fields refresh. Quotations and Activity Log are source-generated views and are rebuilt on each sync; do not enter manual notes in those tabs.
+- The export includes only records still within the existing 90-day retention window. The daily cleanup in `cleanup-worker.js` remains the system of record for deletion in D1/R2; a subsequent sheet sync removes records that are no longer returned by D1.
+- Test the endpoint with a wrong token (expect HTTP 401) and the correct token (expect JSON with `sessions`, `quotes`, and `events`). Run `node ./tests/crm-sync.test.js` for the local endpoint checks.
