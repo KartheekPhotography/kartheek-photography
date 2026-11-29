@@ -48,13 +48,13 @@ export async function onRequest(context) {
   const isCrmHost = host === CRM_HOST;
   const isPublicHost = host === PUBLIC_HOST || host.endsWith(".pages.dev") || host.includes("kartheek-photography.pages.dev");
 
-  // Route the CRM hostname root to the existing CRM application folder.
-  // Keep the main photography hostname and all existing API/static routes unchanged.
+  // The CRM subdomain must open the CRM application, not the public
+  // photography website at the project root.
   if (isCrmHost && path === "/") {
-    return Response.redirect(new URL("/crm/", request.url), 302);
-  }
-  if (isCrmHost && path === "/crm") {
-    return Response.redirect(new URL("/crm/", request.url), 301);
+    const redirectHeaders = new Headers();
+    securityHeaders(redirectHeaders, true);
+    redirectHeaders.set("Location", new URL("/crm/", url).toString());
+    return new Response(null, { status: 302, headers: redirectHeaders });
   }
 
   const response = await next();
@@ -76,8 +76,10 @@ export async function onRequest(context) {
       return new Response("Not Found", { status: 404, headers });
     }
 
-    // /crm/ is served by the existing static crm/index.html asset.
-    // CRM API and static asset requests continue through Pages normally.
+    // Serve CRM SPA for non-API, non-static paths
+    if (path === "/" || (path.startsWith("/crm") && !path.startsWith("/api/") && !path.includes("."))) {
+      // Rewrite to crm/index.html - handled by Pages routing
+    }
 
     // Session check for /api/crm/*
     if (path.startsWith("/api/crm/")) {
