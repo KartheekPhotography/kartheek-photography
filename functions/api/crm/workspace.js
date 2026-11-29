@@ -22,9 +22,9 @@ export async function onRequestGet({ env }) {
       env.DB.prepare(`SELECT id AS quote_id, session_id, customer_name, customer_phone,
         customer_email, event_location, event_date, comments, revision, status,
         created_at, updated_at, quote_json FROM quotes
-        WHERE expires_at > datetime('now') ORDER BY updated_at DESC LIMIT 10000`).all(),
+        WHERE created_at > datetime('now','-90 days') ORDER BY updated_at DESC LIMIT 10000`).all(),
       env.DB.prepare(`SELECT id, session_id, quote_id, event_type, revision, amount, created_at
-        FROM quote_session_events ORDER BY created_at DESC LIMIT 20000`).all()
+        FROM quote_session_events WHERE created_at > datetime('now','-90 days') ORDER BY created_at DESC LIMIT 20000`).all()
     ]);
 
     const quoteRows = (quotes.results || []).map(q => {

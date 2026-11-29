@@ -152,3 +152,10 @@ The browser countdown closes the quotation preview and clears the local form at 
 - The script creates Dashboard, Customer CRM, Quotations and Activity Log tabs, then installs a five-minute sync trigger. The Customer CRM tab preserves manual lead status, follow-up date, notes, booking value and lost reason when automatic fields refresh. Quotations and Activity Log are source-generated views and are rebuilt on each sync; do not enter manual notes in those tabs.
 - The export includes only records still within the existing 90-day retention window. The daily cleanup in `cleanup-worker.js` remains the system of record for deletion in D1/R2; a subsequent sheet sync removes records that are no longer returned by D1.
 - Test the endpoint with a wrong token (expect HTTP 401) and the correct token (expect JSON with `sessions`, `quotes`, and `events`). Run `node ./tests/crm-sync.test.js` for the local endpoint checks.
+
+
+## CRM UI recreation (v8)
+The authenticated CRM workspace is based on the uploaded Google Apps Script `Dashboard.html`
+reference. The existing Cloudflare OTP authentication and session endpoints are retained.
+Deploy the complete Project folder contents to the existing Pages project; do not upload
+`.wrangler` local state or any `.git` metadata. Existing D1 and R2 bindings/secrets remain unchanged.
