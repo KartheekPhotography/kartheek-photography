@@ -40,17 +40,3 @@ Deployment:
 6. Verify Overview, Pipeline, Customers, Quotations and Activity.
 
 The CRM uses the existing D1 binding and existing OTP/authentication flow. Do not change Cloudflare secrets or D1 bindings for this UI update.
-
-
-Revision v8 - source-faithful Google Sheets CRM port:
-- The uploaded Google Apps Script Dashboard.html is now the visual and interaction master.
-- Reused its original page structure, CSS palette, spacing, 220px sidebar, typography, dashboard layout,
-  pipeline columns, Customers table, custom date picker, and right-side customer editor.
-- The source's Google Apps Script data calls are replaced by the existing authenticated Cloudflare
-  /api/crm/workspace and /api/crm/leads/:sessionId endpoints.
-- Existing OTP login UI and authentication API calls are intentionally retained. The authenticated
-  workspace now mounts the source-derived CRM UI; sign-out still calls the existing logout endpoint.
-- Customer edits are mapped to the existing D1 lead_crm fields. The existing API initializes a
-  lead_crm row on first edit, then persists the editable fields.
-- Uploaded Google Sheets source files are kept under google-sheets-reference/ for traceability.
-- No OTP, session-cookie, rate-limit, email sender, R2, quote generation, or enquiry code was changed.

@@ -7,7 +7,6 @@ import { api } from './api.js';
 import { Router } from './router.js';
 import { Components } from './components.js';
 import { formatINR, formatDate, escapeHtml } from './utils.js';
-import { mountSheetsCRM } from './sheets-crm.js';
 
 // =========================================================
 // STATE
@@ -67,19 +66,14 @@ function render() {
     return;
   }
 
-  // Keep the existing OTP/session authentication flow untouched.
-  // Once authenticated, mount the Google Sheets CRM replica as the workspace UI.
-  app.innerHTML = '<div id="sheetcrm-root"></div>';
-  mountSheetsCRM(
-    document.getElementById('sheetcrm-root'),
-    state.user?.email || '',
-    async () => {
-      try { await api.auth.logout(); } catch (e) { console.warn('Logout request failed', e); }
-      state.user = null;
-      state.currentRoute = 'login';
-      render();
-    }
-  );
+  app.innerHTML = document.getElementById('tpl-main').innerHTML;
+
+  // Render command palette template
+  const cmdTpl = document.getElementById('tpl-cmd-palette');
+  if (cmdTpl) document.body.insertAdjacentHTML('beforeend', cmdTpl.innerHTML);
+
+  setupMainListeners();
+  navigate(state.currentRoute);
 }
 
 async function navigate(route) {
