@@ -43,6 +43,26 @@ export const api = {
   // Auth
   auth: {
     me: () => fetch('/api/auth/me', { credentials: 'include' }).then(r => r.json()),
+    requestOtp: (email) => fetch('/api/auth/request-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ email }),
+    }).then(async r => {
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.message || `HTTP ${r.status}`);
+      return data;
+    }),
+    verifyOtp: (email, code) => fetch('/api/auth/verify-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ email, code }),
+    }).then(async r => {
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.message || `HTTP ${r.status}`);
+      return data;
+    }),
     logout: () => fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).then(r => r.json()),
   },
 

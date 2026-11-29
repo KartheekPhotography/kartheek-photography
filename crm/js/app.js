@@ -44,7 +44,7 @@ async function init() {
 
 async function checkSession() {
   try {
-    const res = await api.get('/api/auth/me');
+    const res = await api.auth.me();
     if (res.success) {
       state.user = { email: res.email };
       state.currentRoute = 'dashboard';
@@ -76,7 +76,7 @@ function render() {
   navigate(state.currentRoute);
 }
 
-function navigate(route) {
+async function navigate(route) {
   state.currentRoute = route;
   const content = document.getElementById('content');
   const pageTitle = document.getElementById('pageTitle');
@@ -93,8 +93,8 @@ function navigate(route) {
   const page = Router[route];
   if (page) {
     pageTitle.textContent = page.title || 'Dashboard';
-    content.innerHTML = page.render(state);
-    page.afterRender?.(state);
+    content.innerHTML = await page.render(state);
+    await page.afterRender?.(state);
   } else {
     content.innerHTML = Components.emptyState('Page not found', `Route "${route}" not implemented yet.`);
   }
@@ -184,7 +184,7 @@ function setupLoginListeners() {
     sendCodeBtn.textContent = 'Sending…';
 
     try {
-      const res = await api.post('/api/auth/request-otp', { email });
+      const res = await api.auth.requestOtp(email);
       if (res.success) {
         showToast('If this email is allowed, a code has been sent.', 'info');
         showCodeStep();
@@ -207,7 +207,7 @@ function setupLoginListeners() {
 
     try {
       const email = document.getElementById('loginEmail').value.trim().toLowerCase();
-      const res = await api.post('/api/auth/verify-otp', { email, code });
+      const res = await api.auth.verifyOtp(email, code);
       if (res.success) {
         state.user = { email };
         state.currentRoute = 'dashboard';
@@ -269,7 +269,7 @@ function setupMainListeners() {
   // Sign out
   const signOut = async () => {
     try {
-      await api.post('/api/auth/logout');
+      await api.auth.logout();
     } catch {}
     state.user = null;
     state.currentRoute = 'login';
@@ -372,3 +372,18 @@ export function showToast(message, type = 'info', duration = 4000) {
 export { state, navigate, formatINR, formatDate, escapeHtml };
 export { api } from './api.js';
 export { Components } from './components.js';
+
+// Start the CRM after the module and its imports have loaded.
+init().catch((error) => {
+  console.error('CRM initialization failed:', error);
+  const root = document.getElementById('app');
+  if (root) {
+    root.innerHTML = `
+      <main class="login-screen">
+        <section class="login-card" role="alert">
+          <h1>CRM could not start</h1>
+          <p class="login-subtitle">Please refresh the page. If the problem continues, contact support.</p>
+        </section>
+      </main>`;
+  }
+});

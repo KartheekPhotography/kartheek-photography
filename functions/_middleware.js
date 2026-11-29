@@ -50,10 +50,10 @@ export async function onRequest(context) {
 
   // The CRM subdomain must open the CRM application, not the public
   // photography website at the project root.
-  if (isCrmHost && path === "/") {
+  if (isCrmHost && (path === "/" || path === "/crm")) {
     const redirectHeaders = new Headers();
     securityHeaders(redirectHeaders, true);
-    redirectHeaders.set("Location", new URL("/crm/", url).toString());
+    redirectHeaders.set("Location", new URL(path === "/" ? "/crm/" : "/crm/", url).toString());
     return new Response(null, { status: 302, headers: redirectHeaders });
   }
 
