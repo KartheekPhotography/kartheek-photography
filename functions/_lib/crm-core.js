@@ -57,7 +57,7 @@ export function bookingMoney(booking, payments, costs) {
   const costOf = (c) => (c.actual_amount === null || c.actual_amount === undefined ? int(c.planned_amount) : int(c.actual_amount));
   const expensesPaid = costs.reduce((s, c) => s + int(c.paid_amount), 0);
   const expensesPending = costs.reduce((s, c) => s + Math.max(0, costOf(c) - int(c.paid_amount)), 0);
-  return { total, paid, due: Math.max(0, total - paid), cost, profit, margin: total > 0 ? Math.round(profit / total * 100) : 0, expensesPaid, expensesPending, profitLeft: paid - expensesPaid };
+  return { total, paid, due: Math.max(0, total - paid), cost, profit, margin: total > 0 ? Math.round(profit / total * 100) : 0, expensesPaid, expensesPending, profitLeft: profit - (paid - expensesPaid) };
 }
 
 export async function audit(env, action, entity, entityId, detail = {}) {

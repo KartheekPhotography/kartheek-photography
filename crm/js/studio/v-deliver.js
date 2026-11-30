@@ -6,7 +6,10 @@ let DF = "open"; const OPEN = new Set();
 const done = (x) => x.status === "delivered";
 register("deliverables", async () => {
   setHead("Customer-wise delivery tracker", "Deliverables");
-  const { bookings } = await api.get("/deliverables");
+  let { bookings } = await api.get("/deliverables");
+  /* Events without any deliverables get the standard ones automatically (adds only; nothing is changed or removed). */
+  const needs = bookings.filter((b) => b.events.some((e) => e.status !== "cancelled" && !b.deliverables.some((d) => d.event_id === e.id)));
+  if (needs.length) { let n = 0; for (const b of needs) { try { n += (await api.post(`/bookings/${b.id}/standard-deliverables`, {})).added || 0; } catch {} } if (n) bookings = (await api.get("/deliverables")).bookings; }
   const rows = bookings.filter((b) => b.deliverables.length || b.events.length);
   const all = rows.flatMap((b) => b.deliverables), dn = all.filter(done).length;
   const list = () => rows.filter((b) => DF === "all" ? true : DF === "done" ? b.deliverables.length && b.deliverables.every(done) : b.deliverables.some((x) => !done(x)) || !b.deliverables.length);

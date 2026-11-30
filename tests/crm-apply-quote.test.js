@@ -36,8 +36,8 @@ r = await call("POST", "bookings", { session_id: "B", mode: "new" }); assert.ok(
 { const d0 = await call("GET", "bookings/" + bk); const c0 = d0.costs[0];
   await call("PATCH", `bookings/${bk}/costs/${c0.id}`, { planned_amount: 10000 });
   const pay = await call("POST", `bookings/${bk}/payments`, { received_on: "2026-12-01", amount: 50000 }); assert.equal(pay.success, true);
-  let d = await call("GET", "bookings/" + bk); assert.equal(d.money.profitLeft, 50000); assert.equal(d.money.expensesPaid, 0);
+  let d = await call("GET", "bookings/" + bk); assert.equal(d.money.profitLeft, d.money.profit - 50000); assert.equal(d.money.expensesPaid, 0);
   await call("PATCH", `bookings/${bk}/costs/${c0.id}`, { paid_amount: 4000, paid_on: "2026-12-02" });
-  d = await call("GET", "bookings/" + bk); assert.equal(d.money.expensesPaid, 4000); assert.equal(d.money.profitLeft, 46000); assert.equal(d.money.expensesPending, 6000);
+  d = await call("GET", "bookings/" + bk); assert.equal(d.money.expensesPaid, 4000); assert.equal(d.money.profitLeft, d.money.profit - 46000); assert.equal(d.money.expensesPending, 6000);
   assert.equal(d.money.profit, d.money.total - d.money.cost); }
 console.log("PASS apply website quote (pending, replace, add, new, same-phone choice)");

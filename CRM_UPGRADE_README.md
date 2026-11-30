@@ -52,6 +52,6 @@ Booking → Payments tab: **Term sheet PDF**, **Email term sheet**, **Apply stan
 
 ## Batch 3
 - **Migration 0011** (`npx.cmd wrangler d1 migrations apply kartheek-quotes --remote`): adds `paid_amount` to expenses.
-- Costs & profit tab: **Profit left = payments received − expenses paid**; "Mark paid" on each cost. Profit itself (total − cost) never changes.
+- Costs & profit tab: **Profit left = profit − (received − expenses paid)**, so it starts equal to Profit and reaches 0 when fully paid; "Mark paid" on each cost. Profit itself (total − cost) never changes.
 - Deliverables are generated per event (see the Deliverables tab → "Add standard deliverables"; Deliverables page → "Fill standard deliverables").
 - Leads on phones: "All details" on each card. Pipeline on phones: "Move" button on each card. OTP screen fits phones.
