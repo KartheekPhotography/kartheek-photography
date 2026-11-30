@@ -270,3 +270,4 @@ h2{font-size:clamp(24px,2.6vw,30px)}.kpi .v{font-size:clamp(28px,3vw,36px)}
 .btn.ico svg{width:15px;height:15px}
 .binrow .t{display:grid;gap:2px}
 .qd .t,.li .t{display:grid;gap:2px}.qd summary::-webkit-details-marker{display:none}.qd[open] summary{margin-bottom:6px}
+.fr{display:flex;align-items:center;gap:12px}.fr b{min-width:20px;text-align:right}
