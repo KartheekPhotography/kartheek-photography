@@ -303,3 +303,25 @@ h2{font-size:clamp(24px,2.6vw,30px)}.kpi .v{font-size:clamp(28px,3vw,36px)}
 .opt span{font-size:13px;line-height:1.45;opacity:.68}
 .opt:hover,.opt:focus-visible{border-color:rgba(232,168,92,.7);background:rgba(232,168,92,.07);outline:none}
 .opt.pri{border-color:rgba(232,168,92,.55);background:rgba(232,168,92,.1)}
+
+/* login: card must shrink to the phone width */
+.login{grid-template-columns:minmax(0,1fr);padding:max(16px,env(safe-area-inset-top)) 16px 16px;overflow-x:hidden}
+.login-card{width:100%;max-width:440px;margin-inline:auto;box-sizing:border-box}
+@media(max-width:480px){.login-card{padding:26px 20px;border-radius:24px}.login-card h1{font-size:32px}.code-inputs{gap:6px}.code-inputs input{height:52px;font-size:22px;border-radius:13px}.login-logo{max-width:170px}}
+
+/* leads on phones: every column is available behind "All details" */
+.more-m{display:none}
+@media (max-width:760px){
+  .tbl tr.r.open td.hide-m{display:flex}
+  .tbl tr.r.open td.hide-m:nth-child(odd){background:rgba(255,255,255,.018)}
+  .tbl td.rowact{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;padding-top:12px;border-top:1px solid var(--hair)}
+  .tbl td.rowact::before{display:none}.tbl td.rowact .more-m{display:inline-flex;flex:1;justify-content:center}
+  .tbl tr.r.open{border-color:rgba(224,169,109,.35)}
+  .tbl td .cp{flex-wrap:wrap;justify-content:flex-end;max-width:70%}.tbl td .mo{word-break:break-all}
+}
+
+/* pipeline: Move button (touch screens cannot drag) */
+.kan .card{position:relative}.kan .card .mv{position:absolute;top:10px;right:10px;padding:6px 12px;font-size:12px;min-height:0}
+.kan .card > b{display:block;padding-right:64px}
+@media (hover:hover) and (pointer:fine){.kan .card .mv{opacity:0;transition:opacity .2s}.kan .card:hover .mv,.kan .card .mv:focus-visible{opacity:1}}
+.stat b.bad{color:var(--bad)}

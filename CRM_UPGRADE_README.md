@@ -49,3 +49,9 @@ Booking → Payments tab: **Term sheet PDF**, **Email term sheet**, **Apply stan
 - **Term sheet Preview** button on the Payments tab; emailed term sheets keep a text record of the stages sent (activity log).
 - **Website fixes**: YouTube thumbnails/videos were blocked by the Content-Security-Policy (now allowed); favicon was blocked by the /src/ rule (now public). Redeploy and hard-refresh.
 - No auto-deletion anywhere; the old 90-day test now asserts there is none.
+
+## Batch 3
+- **Migration 0011** (`npx.cmd wrangler d1 migrations apply kartheek-quotes --remote`): adds `paid_amount` to expenses.
+- Costs & profit tab: **Profit left = payments received − expenses paid**; "Mark paid" on each cost. Profit itself (total − cost) never changes.
+- Deliverables are generated per event (see the Deliverables tab → "Add standard deliverables"; Deliverables page → "Fill standard deliverables").
+- Leads on phones: "All details" on each card. Pipeline on phones: "Move" button on each card. OTP screen fits phones.

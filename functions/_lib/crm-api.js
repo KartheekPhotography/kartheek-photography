@@ -41,7 +41,7 @@ const COLLECTIONS = {
     status: ENUM("planned", "done", "cancelled"), sort_order: I }, required: ["title"] },
   costs: { table: "booking_costs", order: "rowid", fields: {
     component: ENUM("albums", "primary_team", "secondary_team", "travelling", "live", "led_screens", "editing", "other"),
-    label: T(160), planned_amount: I, actual_amount: IN, payee: T(160), paid_on: D, notes: T(500), event_id: T(60) }, required: ["component"] },
+    label: T(160), planned_amount: I, actual_amount: IN, paid_amount: I, payee: T(160), paid_on: D, notes: T(500), event_id: T(60) }, required: ["component"] },
   milestones: { table: "payment_milestones", order: "sort_order, due_date", fields: { label: T(160), due_date: D, amount: I, sort_order: I, terms: T(500) }, required: ["label", "amount"] },
   payments: { table: "payments", order: "received_on, created_at", fields: {
     received_on: D, amount: I, mode: T(40), reference: T(120), note: T(500), milestone_id: T(60), invoice_id: T(60) }, required: ["received_on", "amount"] },
@@ -172,11 +172,25 @@ async function bookingDetail(env, id) {
     termPreview: termStages(milestones.map((m) => ({ label: m.label, terms: m.terms, amount: m.amount })), money.total) };
 }
 
-function defaultDeliverables(lines) {
-  const hasVideo = lines.some((l) => /video|cinematic|film|live/i.test(`${l.name} ${(l.services || []).join(" ")}`));
-  const hasAlbum = lines.some((l) => l.key === "albums" || /album/i.test(l.name));
-  const out = [["photos", "Edited photos"], ...(hasAlbum ? [["album", "Wedding album"]] : []), ...(hasVideo ? [["video", "Cinematic video"]] : []), ["drive", "Drive link shared with client"]];
-  return out;
+/* Standard deliverables for each event of a quotation (kind, title). Albums belong to the whole booking. */
+function deliverablesForLine(l) {
+  const key = String(l.key || ""), name = String(l.name || ""), txt = `${name} ${(l.services || []).join(" ")}`;
+  const P = (t) => ["photos", t], V = (t) => ["video", t];
+  if (key === "prewedding") {
+    const vid = /cinematic video song|save[- ]the[- ]date|cinematic video/i.test(txt), pho = /edited photo|slideshow|magazine|invitation image|photos?\b/i.test(txt.replace(/cinematic video/ig, ""));
+    const wantV = vid, wantP = pho || !vid;
+    return [...(wantP ? [P("Edited photos"), V("Slide show video"), ["other", "Magazine"], P("Wedding invitation image")] : []), ...(wantV ? [V("Cinematic video"), V("Save the date video")] : [])];
+  }
+  if (key === "engagement" || key === "reception") {
+    const ev = key === "engagement" ? "Engagement" : "Reception", four = /\b4\b|four/i.test(name) || /highlights/i.test(txt);
+    return four ? [P("Edited pictures"), V(`${ev} highlights video`), V(`${ev} full video`)] : [V(`${ev} full video`), P("Edited pictures")];
+  }
+  if (["pellikuthuru", "pellikoduku", "vratham"].includes(key)) return [P("Edited pictures")];
+  if (key === "haldi" || key.startsWith("haldi")) return [P("Edited pictures"), V("Haldi video")];
+  if (key === "wedding") return [V("Wedding highlights video"), P("Edited pictures"), V("Full wedding video")];
+  if (key === "mehandi" || key === "sangeeth") return [V("Cinematic video"), P("Edited pictures")];
+  if (key === "albums") { const n = /three|\b3\b/i.test(txt) ? 3 : /two|\b2\b/i.test(txt) ? 2 : 1; return [["album", `${n} ${n > 1 ? "Albums" : "Album"}`]]; }
+  return [];
 }
 
 /* Create booking + client + events + costs + milestones + deliverables from an accepted CRM quotation. */
@@ -197,12 +211,13 @@ async function bookFromQuote(env, quoteId, { title } = {}) {
   const st = [];
   st.push(env.DB.prepare(`INSERT INTO bookings (id, client_id, title, event_type, status, booked_on, final_quote_id, agreed_total, discount_total, created_at, updated_at)
       VALUES (?, ?, ?, 'Wedding', 'booked', ?, ?, ?, ?, ?, ?)`).bind(bookingId, client.id, text(title || client.name + " · Wedding", 160), today, q.id, total, int(q.discount_amount), nowText(), nowText()));
+  const evIds = evLines.map(() => uid());
   evLines.forEach((l, i) => st.push(env.DB.prepare(`INSERT INTO booking_events (id, booking_id, event_key, title, event_date, city, status, sort_order) VALUES (?, ?, ?, ?, ?, ?, 'planned', ?)`)
-    .bind(uid(), bookingId, l.key || "", text(l.name, 160), i === wedIdx ? eventDate : null, client.city || "", i)));
+    .bind(evIds[i], bookingId, l.key || "", text(l.name, 160), i === wedIdx ? eventDate : null, client.city || "", i)));
   COST_COMPONENTS.forEach(([k, label]) => st.push(env.DB.prepare(`INSERT INTO booking_costs (id, booking_id, component, label, planned_amount) VALUES (?, ?, ?, ?, 0)`).bind(uid(), bookingId, k, label)));
   [["Advance", today, a], ["Second payment", eventDate ? addDays(eventDate, -14) : null, b], ["Final payment", eventDate, total - a - b]]
     .forEach(([label, due, amt], i) => st.push(env.DB.prepare(`INSERT INTO payment_milestones (id, booking_id, label, due_date, amount, sort_order) VALUES (?, ?, ?, ?, ?, ?)`).bind(uid(), bookingId, label, due, amt, i)));
-  defaultDeliverables(lines).forEach(([kind, label]) => st.push(env.DB.prepare(`INSERT INTO deliverables (id, booking_id, kind, title, status, updated_at) VALUES (?, ?, ?, ?, 'pending', ?)`).bind(uid(), bookingId, kind, label, nowText())));
+  lines.forEach((l) => { const evId = evLines.indexOf(l) >= 0 ? evIds[evLines.indexOf(l)] : null; deliverablesForLine(l).forEach(([kind, label]) => st.push(env.DB.prepare(`INSERT INTO deliverables (id, booking_id, kind, title, status, event_id, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)`).bind(uid(), bookingId, kind, label, evId, nowText()))); });
   st.push(env.DB.prepare(`UPDATE crm_quotes SET booking_id=?, client_id=?, status='accepted', updated_at=? WHERE id=?`).bind(bookingId, client.id, nowText(), q.id));
   st.push(env.DB.prepare(`UPDATE crm_quotes SET status='superseded', updated_at=? WHERE client_id=? AND id!=? AND status IN ('draft','sent')`).bind(nowText(), client.id, q.id));
   if (client.source_session_id) {
@@ -573,6 +588,31 @@ async function overview(env, range = "all") {
 /* Router                                                              */
 /* ------------------------------------------------------------------ */
 /* Booked means booked: one booking per lead. Idempotent. */
+/* Add any standard deliverables a booking is missing (never removes or changes existing ones). */
+async function ensureDeliverables(env, bookingId) {
+  const b = await one(env, `SELECT final_quote_id FROM bookings WHERE id=?`, bookingId);
+  if (!b) return { added: 0 };
+  const quotes = await all(env, `SELECT lines_json FROM crm_quotes WHERE booking_id=? AND status='accepted' ORDER BY created_at`, bookingId);
+  const lines = [], seen = new Set();
+  for (const q of quotes) { const pl = parse(q.lines_json, {}); for (const l of (Array.isArray(pl) ? pl : pl.lines || [])) { const k = l.key + "|" + l.name; if (!seen.has(k)) { seen.add(k); lines.push(l); } } }
+  if (!lines.length) { const fq = b.final_quote_id ? await one(env, `SELECT lines_json FROM crm_quotes WHERE id=?`, b.final_quote_id) : null; const pl = parse(fq?.lines_json, {}); lines.push(...(Array.isArray(pl) ? pl : pl.lines || [])); }
+  const evs = await all(env, `SELECT id, event_key, title FROM booking_events WHERE booking_id=?`, bookingId);
+  const have = await all(env, `SELECT event_id, title FROM deliverables WHERE booking_id=?`, bookingId);
+  const has = new Set(have.map((d) => (d.event_id || "") + "|" + String(d.title).toLowerCase()));
+  const st = [];
+  for (const l of lines) {
+    const ev = l.key === "albums" ? null : evs.find((e) => (l.key && e.event_key === l.key) || String(e.title).toLowerCase() === String(l.name || "").toLowerCase());
+    if (l.key !== "albums" && !ev) continue;
+    for (const [kind, title] of deliverablesForLine(l)) {
+      const k = (ev?.id || "") + "|" + title.toLowerCase();
+      if (has.has(k)) continue; has.add(k);
+      st.push(env.DB.prepare(`INSERT INTO deliverables (id, booking_id, kind, title, status, event_id, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)`).bind(uid(), bookingId, kind, title, ev?.id || null, nowText()));
+    }
+  }
+  if (st.length) await env.DB.batch(st);
+  return { added: st.length };
+}
+
 /* Apply a website quote to a booking: replace it, add to it, or start a separate booking. Nothing is deleted. */
 async function applyWebsiteQuote(env, bookingId, { wqId = "", sessionId = "", mode = "replace" } = {}) {
   const b = await one(env, `SELECT * FROM bookings WHERE id=?`, bookingId);
@@ -618,6 +658,7 @@ async function applyWebsiteQuote(env, bookingId, { wqId = "", sessionId = "", mo
   });
   await env.DB.batch(st);
   await rebalanceMilestones(env, bookingId, newTotal);
+  await ensureDeliverables(env, bookingId);
   await audit(env, "apply_website_quote", "booking", bookingId, { mode, total: newTotal });
   return ok({ booking_id: bookingId, mode, total: newTotal });
 }
@@ -715,6 +756,7 @@ export async function handle({ request, env, params }) {
         }
       } else if (b === "remind" && m === "POST") return sendReminder(env, id, body);
       else if (b === "apply-quote" && m === "POST") return applyWebsiteQuote(env, id, { wqId: text(body.quote_id, 80), mode: ["replace", "add", "new"].includes(body.mode) ? body.mode : "replace" });
+      else if (b === "standard-deliverables" && m === "POST") { const r = await ensureDeliverables(env, id); await audit(env, "standard_deliverables", "booking", id, r); return ok(r); }
       else if (b === "term-sheet" && m === "GET") { const t = await termSheetBytes(env, id); return t ? pdfResponse(t.bytes, t.filename) : fail(404, "booking_not_found"); }
       else if (b === "term-sheet" && m === "POST") return sendTermSheet(env, id, body);
       else if (b === "standard-schedule" && m === "POST") return applyStandardSchedule(env, id);

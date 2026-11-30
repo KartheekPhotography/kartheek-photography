@@ -53,7 +53,11 @@ export function bookingMoney(booking, payments, costs) {
   const paid = payments.reduce((s, p) => s + int(p.amount), 0);
   const cost = costs.reduce((s, c) => s + (c.actual_amount === null || c.actual_amount === undefined ? int(c.planned_amount) : int(c.actual_amount)), 0);
   const profit = total - cost;
-  return { total, paid, due: Math.max(0, total - paid), cost, profit, margin: total > 0 ? Math.round(profit / total * 100) : 0 };
+  /* Expenses actually paid out, and what is left of the profit after receiving payments and paying expenses. */
+  const costOf = (c) => (c.actual_amount === null || c.actual_amount === undefined ? int(c.planned_amount) : int(c.actual_amount));
+  const expensesPaid = costs.reduce((s, c) => s + int(c.paid_amount), 0);
+  const expensesPending = costs.reduce((s, c) => s + Math.max(0, costOf(c) - int(c.paid_amount)), 0);
+  return { total, paid, due: Math.max(0, total - paid), cost, profit, margin: total > 0 ? Math.round(profit / total * 100) : 0, expensesPaid, expensesPending, profitLeft: paid - expensesPaid };
 }
 
 export async function audit(env, action, entity, entityId, detail = {}) {
