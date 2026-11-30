@@ -153,3 +153,15 @@ export function readForm(root) {
 }
 export function download(blob, name) { const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
 export async function busy(btn, fn) { const t = btn.innerHTML; btn.disabled = true; btn.style.opacity = .6; btn.textContent = "Please wait…"; try { return await fn(); } finally { btn.disabled = false; btn.style.opacity = ""; btn.innerHTML = t; } }
+
+export function areaChart(labels, a, b, names = ["Booked", "Received"]) {
+  const W = 640, H = 230, L = 8, R = 8, T = 16, B = 30, mx = Math.max(...a, ...b, 1) * 1.1, n = labels.length;
+  const X = (i) => L + i * ((W - L - R) / (n - 1)), Y = (v) => T + (H - T - B) * (1 - v / mx);
+  const path = (arr) => { let d = `M${X(0)} ${Y(arr[0])}`; for (let i = 1; i < n; i++) { const cx = (X(i - 1) + X(i)) / 2; d += ` C${cx} ${Y(arr[i - 1])} ${cx} ${Y(arr[i])} ${X(i)} ${Y(arr[i])}`; } return d; };
+  const grid = [0, .25, .5, .75, 1].map((f) => `<line x1="${L}" x2="${W - R}" y1="${T + (H - T - B) * f}" y2="${T + (H - T - B) * f}" stroke="rgba(255,255,255,.06)"/>`).join("");
+  const lab = labels.map((l, i) => (n > 8 && (n - 1 - i) % 2 ? "" : `<text x="${X(i)}" y="${H - 8}" text-anchor="middle" fill="#948f87" font-size="10" font-family="DM Mono,monospace">${l}</text>`)).join("");
+  const dots = (arr, col) => arr.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="3.5" fill="#0a0a0c" stroke="${col}" stroke-width="2"><title>${labels[i]}: ${inr(v)}</title></circle>`).join("");
+  return `<svg class="area" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e0a96d" stop-opacity=".4"/><stop offset="1" stop-color="#e0a96d" stop-opacity="0"/></linearGradient><linearGradient id="gb" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#7f9aa8" stop-opacity=".35"/><stop offset="1" stop-color="#7f9aa8" stop-opacity="0"/></linearGradient></defs>${grid}
+  <path d="${path(a)} L${X(n - 1)} ${H - B} L${X(0)} ${H - B}Z" fill="url(#ga)"/><path class="ln" d="${path(a)}" stroke="#e0a96d"/><path d="${path(b)} L${X(n - 1)} ${H - B} L${X(0)} ${H - B}Z" fill="url(#gb)"/><path class="ln" d="${path(b)}" stroke="#7f9aa8"/>${dots(a, "#e0a96d")}${dots(b, "#7f9aa8")}${lab}</svg>
+  <div class="legend"><span><i style="background:#e0a96d"></i>${names[0]}</span><span><i style="background:#7f9aa8"></i>${names[1]}</span></div>`;
+}

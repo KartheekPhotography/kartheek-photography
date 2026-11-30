@@ -418,8 +418,9 @@ async function sendDriveLink(env, bookingId, body) {
 /* ------------------------------------------------------------------ */
 /* Overview                                                            */
 /* ------------------------------------------------------------------ */
-async function overview(env) {
+async function overview(env, range = "all") {
   const { ymd } = istParts();
+  const since = range === "today" ? ymd : range === "month" ? ymd.slice(0, 8) + "01" : "0000-01-01";
   const in30 = addDays(ymd, 30), in7 = addDays(ymd, 7);
   const [bk, pays, leadsByStatus, upcoming, months, followups, overdue, dvDue, recent, leadCounts] = await Promise.all([
     all(env, `SELECT b.id, b.agreed_total, b.status,
@@ -448,6 +449,21 @@ async function overview(env) {
     all(env, `SELECT at, action, entity, entity_id FROM audit_log ORDER BY id DESC LIMIT 8`),
     one(env, `SELECT COUNT(*) AS total, SUM(CASE WHEN date(first_seen_at) >= date('now','-7 days') THEN 1 ELSE 0 END) AS new7 FROM quote_sessions`),
   ]);
+  const [rng, series, costMix, outstanding, evMonths] = await Promise.all([
+    one(env, `SELECT
+        (SELECT COUNT(*) FROM quote_sessions WHERE substr(first_seen_at,1,10) >= ?) AS leads,
+        (SELECT COUNT(*) FROM crm_quotes WHERE sent_at IS NOT NULL AND substr(sent_at,1,10) >= ?) AS quotes_sent,
+        (SELECT COUNT(*) FROM bookings WHERE status!='cancelled' AND booked_on >= ?) AS booked_n,
+        (SELECT COALESCE(SUM(agreed_total),0) FROM bookings WHERE status!='cancelled' AND booked_on >= ?) AS booked_v,
+        (SELECT COALESCE(SUM(amount),0) FROM payments WHERE received_on >= ?) AS received,
+        (SELECT COUNT(*) FROM invoices WHERE issued_on >= ? AND status!='void') AS invoices_n`, since, since, since, since, since, since),
+    all(env, `SELECT m.month, COALESCE((SELECT SUM(agreed_total) FROM bookings b WHERE b.status!='cancelled' AND substr(b.booked_on,1,7)=m.month),0) AS booked,
+        COALESCE((SELECT SUM(amount) FROM payments p WHERE substr(p.received_on,1,7)=m.month),0) AS received
+      FROM (SELECT strftime('%Y-%m', date('now','start of month','-'||n||' months')) AS month FROM (SELECT 0 n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9 UNION SELECT 10 UNION SELECT 11)) m ORDER BY m.month`),
+    all(env, `SELECT k.component, SUM(COALESCE(k.actual_amount,k.planned_amount)) AS total FROM booking_costs k JOIN bookings b ON b.id=k.booking_id WHERE b.status!='cancelled' GROUP BY k.component HAVING total>0 ORDER BY total DESC`),
+    all(env, `SELECT b.id, c.name AS client_name, b.agreed_total AS total, (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.booking_id=b.id) AS paid FROM bookings b JOIN clients c ON c.id=b.client_id WHERE b.status!='cancelled' ORDER BY (b.agreed_total - (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.booking_id=b.id)) DESC LIMIT 6`),
+    all(env, `SELECT substr(e.event_date,1,7) AS month, COUNT(*) AS n FROM booking_events e JOIN bookings b ON b.id=e.booking_id WHERE e.event_date >= ? AND e.status!='cancelled' AND b.status!='cancelled' GROUP BY substr(e.event_date,1,7) ORDER BY month LIMIT 6`, ymd),
+  ]);
   const booked = bk.reduce((s, b) => s + b.agreed_total, 0), received = bk.reduce((s, b) => s + b.paid, 0), cost = bk.reduce((s, b) => s + b.cost, 0);
   const dueMilestones = overdue.map((m) => { const leftover = Math.max(0, m.paid - m.before_amt); const due = Math.max(0, m.amount - leftover);
     return { id: m.id, label: m.label, due_date: m.due_date, amount: m.amount, due, booking_id: m.booking_id, title: m.title, client_name: m.client_name, overdue: m.due_date < ymd }; }).filter((m) => m.due > 0);
@@ -456,6 +472,7 @@ async function overview(env) {
     today: ymd,
     kpis: { bookings: bk.length, booked_value: booked, received, pending: Math.max(0, booked - received), cost, profit: booked - cost, margin: booked ? Math.round((booked - cost) / booked * 100) : 0,
       received_this_month: pays?.total || 0, leads_total: leadCounts?.total || 0, leads_new_7d: leadCounts?.new7 || 0, events_30d: upcoming30 },
+    range: { key: range, ...rng }, series, cost_mix: costMix, outstanding: outstanding.filter((o) => o.total - o.paid > 0), events_by_month: evMonths,
     pipeline: leadsByStatus, upcoming, months, followups, due_milestones: dueMilestones, deliverables_due: dvDue,
     recent,
   });
@@ -472,7 +489,7 @@ export async function handle({ request, env, params }) {
   if (["POST", "PATCH", "PUT"].includes(m)) { try { body = await request.json(); } catch { body = {}; } }
   const [a, id, b, cid] = seg;
   try {
-    if (a === "overview" && m === "GET") return overview(env);
+    if (a === "overview" && m === "GET") return overview(env, new URL(request.url).searchParams.get("range") || "all");
     if (a === "settings") {
       if (m === "GET") return ok({ settings: await getSettings(env) });
       if (m === "PUT" || m === "PATCH") {

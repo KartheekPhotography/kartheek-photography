@@ -62,7 +62,7 @@ export function renderLogin(root, onDone) {
 export function renderShell(root) {
   const nav = ROUTES.map((r) => `<a class="nav" href="#/${r.id}" data-r="${r.id}">${ic(r.icon)}<span>${r.label}</span></a>`).join("");
   const mob = MOBILE.map((id) => { const r = ROUTES.find((x) => x.id === id); return `<a href="#/${id}" data-r="${id}">${ic(r.icon)}${r.label}</a>`; }).join("") + `<button id="more" type="button">${ic("more")}More</button>`;
-  root.innerHTML = `<div class="shell"><aside class="side"><a class="brand" href="#/overview"><img src="${LOGO}" alt="Kartheek Photography" onerror="this.outerHTML='<b>Kartheek</b>'"></a>${nav}<div class="grow"></div><div class="sync"><i></i><span>Live · D1</span></div><button class="nav" id="out" type="button">${ic("out")}<span>Sign out</span></button></aside>
+  root.innerHTML = `<div class="shell"><aside class="side"><a class="brand" href="#/overview"><img src="${LOGO}" alt="Kartheek Photography" onerror="this.outerHTML='<b>Kartheek</b>'"></a>${nav}<div class="grow"></div><button class="nav" id="out" type="button">${ic("out")}<span>Sign out</span></button></aside>
   <div class="main"><header class="top"><div class="ttl"><span class="mo" id="kick"></span><h1 id="ttl"></h1></div><button class="searchbtn" id="sb" type="button">${ic("search")}<span>Search clients, quotes…</span><kbd>Ctrl K</kbd></button><div id="topact" class="row"></div></header><div id="view"></div></div></div>
   <nav class="mnav gl" aria-label="Primary"><i class="ind"></i>${mob}</nav>`;
   $("#out").onclick = async () => { try { await api.auth.logout(); } catch {} location.hash = ""; location.reload(); };

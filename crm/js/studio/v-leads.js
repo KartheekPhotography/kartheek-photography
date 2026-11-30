@@ -1,43 +1,49 @@
 import { api, register, setHead, go, act, S } from "./core.js";
-import { $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, toast, overlay, confirmBox, readForm, attachDates, ftime, initials } from "./ui.js";
+import { $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, donutSvg, areaChart, toast, overlay, confirmBox, readForm, attachDates, ftime, initials } from "./ui.js";
 
 const STATUSES = ["New", "Contacted", "Follow-up", "Negotiation", "Booked", "Lost", "Not Interested"];
 
 /* ================= OVERVIEW ================= */
+let RANGE = "month";
+const MON3 = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+const CN = { albums: "Albums", primary_team: "Primary team", secondary_team: "Secondary team", travelling: "Travelling", live: "Live", led_screens: "LED screens", editing: "Editing", other: "Other" };
+const PCOL = { New: "#7f9aa8", Contacted: "#b3c4cd", "Follow-up": "#f0c58f", Negotiation: "#e0a96d", Booked: "#efeae2", Lost: "#6b6760", "Not Interested": "#4a4843" };
 register("overview", async () => {
-  const [o, bk] = await Promise.all([api.get("/overview"), api.get("/bookings")]);
-  const k = o.kpis, hr = new Date(Date.now() + 330 * 60000).getUTCHours();
-  setHead(fdate(o.today), (hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening") + ", Kartheek");
-  const mArr = o.months.map((m) => m.total), maxM = Math.max(...mArr, 1);
-  const kp = (l, v, s, spark, fmt = "") => `<div class="gl kpi hv rv"><span class="mo">${l}</span><div class="v" data-count="${v}" ${fmt}>0</div><div class="s">${s}</div>${spark || ""}</div>`;
-  const pay = o.due_milestones, att = [
-    ...pay.map((m) => ({ ic: "rupee", t: `${m.client_name} · ${m.label}`, s: `${inr(m.due)} ${m.overdue ? "overdue since " : "due "}${fshort(m.due_date)}`, bad: m.overdue, h: "/bookings/" + m.booking_id })),
+  const [o, bk] = await Promise.all([api.get("/overview?range=" + RANGE), api.get("/bookings")]);
+  const k = o.kpis, r = o.range, hr = new Date(Date.now() + 330 * 60000).getUTCHours();
+  const rl = { today: "Today", month: "This month", all: "All time" };
+  setHead(fdate(o.today), (hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening") + ", Kartheek",
+    `<div class="seg" id="rg">${["today", "month", "all"].map((x) => `<button class="${RANGE === x ? "on" : ""}" data-r="${x}">${rl[x]}</button>`).join("")}</div><button class="btn ghost s" id="rf">${ic("pulse")} Refresh</button>`);
+  const tot = o.pipeline.reduce((s, p) => s + p.n, 0) || 0;
+  const pl = ["New", "Contacted", "Follow-up", "Negotiation", "Booked", "Lost", "Not Interested"].map((s) => ({ s, n: o.pipeline.find((p) => p.status === s)?.n || 0 }));
+  const conv = tot ? Math.round((pl.find((p) => p.s === "Booked").n / tot) * 100) : 0;
+  const att = [
+    ...o.due_milestones.map((m) => ({ ic: "rupee", t: `${m.client_name} · ${m.label}`, s: `${inr(m.due)} ${m.overdue ? "overdue since " : "due "}${fshort(m.due_date)}`, bad: m.overdue, h: "/bookings/" + m.booking_id })),
     ...o.followups.map((f) => ({ ic: "phone", t: `Follow up · ${f.customer_name || "Lead"}`, s: `${f.lead_status || "New"} · due ${fshort(f.due_on)}`, bad: daysTo(f.due_on) < 0, h: "/leads?open=" + encodeURIComponent(f.session_id) })),
-    ...o.deliverables_due.map((d) => ({ ic: "cam", t: `${d.title}`, s: `${d.booking_title} · due ${fshort(d.due_date)}`, bad: daysTo(d.due_date) < 0, h: "/bookings/" + d.booking_id })),
-  ];
-  const tot = o.pipeline.reduce((s, p) => s + p.n, 0) || 1;
-  const pl = STATUSES.map((s) => ({ s, n: o.pipeline.find((p) => p.status === s)?.n || 0 }));
+    ...o.deliverables_due.map((d) => ({ ic: "cam", t: d.title, s: `${d.booking_title} · due ${fshort(d.due_date)}`, bad: daysTo(d.due_date) < 0, h: "/bookings/" + d.booking_id }))];
+  const kp = (l, v, s, fmt = "") => `<div class="gl kpi hv rv"><span class="mo">${l}</span><div class="v" data-count="${v}" ${fmt}>0</div><div class="s">${s}</div></div>`;
+  const cm = o.cost_mix.map((c, i) => ({ v: c.total, n: CN[c.component] || c.component })), cmT = cm.reduce((a, c) => a + c.v, 0);
+  const out = o.outstanding, outMax = Math.max(...out.map((x) => x.total), 1);
+  const evMax = Math.max(...o.events_by_month.map((e) => e.n), 1);
   const live = bk.bookings.filter((b) => b.status !== "cancelled" && b.status !== "completed").slice(0, 3);
+  const maxPl = Math.max(...pl.map((p) => p.n), 1);
   return { html: `
-  <section class="gl orbit hero rv" style="margin-top:6px"><div><span class="mo">Studio pulse</span><h1 style="margin-top:6px">${k.bookings ? `<em>${k.bookings}</em> couples booked,<br>${inrK(k.pending)} still to collect.` : "Your studio, <em>in focus.</em>"}</h1><p class="mut" style="margin-top:10px;max-width:56ch">${k.events_30d} shoot${k.events_30d === 1 ? "" : "s"} in the next 30 days · ${k.leads_new_7d} new enquir${k.leads_new_7d === 1 ? "y" : "ies"} this week · ${att.length} item${att.length === 1 ? "" : "s"} need${att.length === 1 ? "s" : ""} attention.</p>
-    <div class="row" style="margin-top:18px"><a class="btn" href="#/leads">${ic("users")} Open leads</a><a class="btn ghost" href="#/bookings">${ic("cam")} Booked couples</a></div></div>${ringSvg(k.booked_value ? Math.round(k.received / k.booked_value * 100) : 0, 132, 10, "")}</section>
-  <div class="grid4 st" style="margin-top:18px">
-    ${kp("Booked value", k.booked_value, k.bookings + " booking" + (k.bookings === 1 ? "" : "s"), (mArr.length > 2 ? sparkline(mArr) : ""), 'data-fmt="k"')}
-    ${kp("Received", k.received, inr(k.received_this_month) + " this month", "", 'data-fmt="k"')}
-    ${kp("Pending", k.pending, "to collect from clients", "", 'data-fmt="k"')}
-    ${kp("Net profit", k.profit, k.margin + "% margin after team & costs", "", 'data-fmt="k"')}
-  </div>
-  <div class="split" style="margin-top:18px">
-    <div class="stack">
-      <section class="gl pad rv"><div class="row sp"><h2>Needs attention</h2><span class="mo">${att.length} open</span></div>${att.length ? att.slice(0, 9).map((a) => `<a class="li" href="#${a.h}" style="text-decoration:none"><span class="dot-ic" ${a.bad ? 'style="color:var(--bad);border-color:rgba(229,138,124,.45);background:rgba(229,138,124,.08)"' : ""}>${ic(a.ic)}</span><div class="t"><b>${esc(a.t)}</b><span ${a.bad ? 'style="color:var(--bad)"' : ""}>${esc(a.s)}</span></div>${ic("chev")}</a>`).join("") : `<div class="empty"><h3>All clear</h3>No overdue payments, follow-ups or deliverables.</div>`}</section>
-      <section class="gl pad rv"><div class="row sp"><h2>Collections</h2><span class="mo">last 6 months</span></div><div class="bars">${(o.months.length ? o.months : [{ month: ymd().slice(0, 7), total: 0 }]).map((m, i, a) => `<div class="b ${i === a.length - 1 ? "cur" : ""}"><em>${inrK(m.total)}</em><i data-h="${Math.max(4, m.total / maxM * 100)}"></i><span>${["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][+m.month.slice(5) - 1]}</span></div>`).join("")}</div></section>
-    </div>
-    <div class="stack">
-      <section class="gl pad rv"><div class="row sp"><h2>Coming up</h2><span class="mo">next shoots</span></div>${o.upcoming.length ? o.upcoming.slice(0, 6).map((e) => `<a class="li" href="#/bookings/${e.booking_id}" style="text-decoration:none"><div class="datebox"><b>${+e.event_date.slice(8, 10)}</b><span>${fshort(e.event_date).split(" ")[1]}</span></div><div class="t"><b>${esc(e.client_name)} · ${esc(e.title)}</b><span>${esc([e.venue, e.city].filter(Boolean).join(", ") || "Venue to be added")}</span></div><span class="cd">${rel(e.event_date)}</span></a>`).join("") : `<div class="empty">No upcoming events. Book a couple from Leads.</div>`}</section>
-      <section class="gl pad rv"><div class="row sp"><h2>Pipeline</h2><a class="mo amb" href="#/pipeline">Open board</a></div><div class="funnel" style="margin-top:12px">${pl.map((p) => `<div class="r"><span>${p.s}</span><div class="t"><i data-w="${p.n / tot * 100}"></i></div><b class="mono mo" style="text-align:right">${p.n}</b></div>`).join("")}</div></section>
-    </div>
-  </div>
-  ${live.length ? `<div class="sec"><h2>Active bookings</h2><a class="mo amb" href="#/bookings">View all</a></div><div class="grid3 st">${live.map(bookCard).join("")}</div>` : ""}` };
+  <section class="gl orbit hero rv"><div><span class="mo">Studio pulse</span><h1 style="margin-top:6px">${k.bookings ? `<em>${k.bookings}</em> couple${k.bookings === 1 ? "" : "s"} booked, ${inrK(k.pending)} to collect.` : "Your studio, <em>in focus.</em>"}</h1><p class="mut" style="margin-top:8px">${k.events_30d} shoot${k.events_30d === 1 ? "" : "s"} in 30 days · ${att.length} item${att.length === 1 ? "" : "s"} need${att.length === 1 ? "s" : ""} attention · ${conv}% of leads booked</p>
+    <div class="row" style="margin-top:14px"><a class="btn s" href="#/leads">${ic("users")} Open leads</a><a class="btn ghost s" href="#/bookings">${ic("cam")} Booked couples</a></div></div><div class="hide-s">${ringSvg(k.booked_value ? Math.round(k.received / k.booked_value * 100) : 0, 110, 9)}<div class="mo" style="text-align:center;margin-top:6px">collected</div></div></section>
+  <div class="sec"><h2>${rl[RANGE]}</h2><span class="mo">live from the database</span></div>
+  <div class="grid4 st">${kp("New leads", r.leads, "enquiries received", 'data-fmt="n"')}${kp("Quotations sent", r.quotes_sent, "emailed to clients", 'data-fmt="n"')}${kp("Couples booked", r.booked_n, inr(r.booked_v) + " value", 'data-fmt="n"')}${kp("Money received", r.received, r.invoices_n + " invoice" + (r.invoices_n === 1 ? "" : "s") + " raised", 'data-fmt="k"')}</div>
+  <div class="sec"><h2>Business health</h2></div>
+  <div class="grid4 st">${kp("Total booked", k.booked_value, k.bookings + " booking" + (k.bookings === 1 ? "" : "s"), 'data-fmt="k"')}${kp("Collected", k.received, (k.booked_value ? Math.round(k.received / k.booked_value * 100) : 0) + "% of booked", 'data-fmt="k"')}${kp("Pending", k.pending, "to collect from clients", 'data-fmt="k"')}${kp("Net profit", k.profit, k.margin + "% margin", 'data-fmt="k"')}</div>
+  <div class="split" style="margin-top:18px"><section class="gl pad rv"><div class="row sp"><h2>Booked vs received</h2><span class="mo">last 12 months</span></div><div class="chartbox">${areaChart(o.series.map((m) => MON3[+m.month.slice(5) - 1]), o.series.map((m) => m.booked), o.series.map((m) => m.received))}</div></section>
+    <section class="gl pad rv"><div class="row sp"><h2>Where the money goes</h2><span class="mo">all bookings</span></div>${cm.length ? `<div class="row" style="flex-wrap:nowrap;gap:18px;margin-top:12px">${donutSvg(cm, inrK(cmT), "total cost")}<div class="stack gap-s" style="flex:1;min-width:0">${cm.map((c, i) => `<div class="row sp sm" style="flex-wrap:nowrap"><span><i class="dotsw sw${i % 8}"></i>${esc(c.n)}</span><b>${Math.round(c.v / cmT * 100)}%</b></div>`).join("")}</div></div>` : `<div class="empty">Add costs on a booking to see the split.</div>`}</section></div>
+  <div class="grid3" style="margin-top:18px">
+    <section class="gl pad rv"><div class="row sp"><h2>Lead funnel</h2><a class="mo amb" href="#/pipeline">Board</a></div><div class="row" style="gap:16px;margin:10px 0 6px;flex-wrap:nowrap">${ringSvg(conv, 84, 8)}<div><div class="num" style="font-size:22px">${tot}</div><div class="mo">total leads</div></div></div><div class="funnel">${pl.map((p) => `<div class="r"><span><i class="dotsw" style="background:${PCOL[p.s]}"></i>${p.s}</span><div class="t"><i style="background:${PCOL[p.s]}" data-w="${p.n / maxPl * 100}"></i></div><b class="mo" style="text-align:right">${p.n}</b></div>`).join("")}</div></section>
+    <section class="gl pad rv"><div class="row sp"><h2>Money to collect</h2><span class="mo">by couple</span></div>${out.length ? `<div class="funnel" style="margin-top:12px">${out.map((x) => `<a href="#/bookings/${x.id}" style="text-decoration:none"><div class="row sp sm" style="margin-bottom:5px"><span>${esc(x.client_name)}</span><b class="amb">${inrK(x.total - x.paid)}</b></div><div class="stk" title="Paid ${inr(x.paid)} of ${inr(x.total)}"><i class="a" data-w="${x.paid / outMax * 100}"></i><i class="b" data-w="${(x.total - x.paid) / outMax * 100}"></i></div></a>`).join("")}<div class="legend"><span><i style="background:#e0a96d"></i>Paid</span><span><i style="background:rgba(224,169,109,.28)"></i>Due</span></div></div>` : `<div class="empty">Nothing outstanding.</div>`}</section>
+    <section class="gl pad rv"><div class="row sp"><h2>Shoots ahead</h2><span class="mo">per month</span></div>${o.events_by_month.length ? `<div class="bars" style="height:150px">${o.events_by_month.map((e, i) => `<div class="b ${i === 0 ? "cur" : ""}"><em>${e.n}</em><i data-h="${Math.max(8, e.n / evMax * 100)}"></i><span>${MON3[+e.month.slice(5) - 1]}</span></div>`).join("")}</div>` : `<div class="empty">No events scheduled.</div>`}</section></div>
+  <div class="split" style="margin-top:18px"><section class="gl pad rv"><div class="row sp"><h2>Needs attention</h2><span class="mo">${att.length} open</span></div>${att.length ? att.slice(0, 8).map((a) => `<a class="li" href="#${a.h}" style="text-decoration:none"><span class="dot-ic" ${a.bad ? 'style="color:var(--bad);border-color:rgba(229,138,124,.45);background:rgba(229,138,124,.08)"' : ""}>${ic(a.ic)}</span><div class="t"><b>${esc(a.t)}</b><span ${a.bad ? 'style="color:var(--bad)"' : ""}>${esc(a.s)}</span></div>${ic("chev")}</a>`).join("") : `<div class="empty"><h3>All clear</h3>No overdue payments, follow-ups or deliverables.</div>`}</section>
+    <section class="gl pad rv"><div class="row sp"><h2>Coming up</h2><span class="mo">next shoots</span></div>${o.upcoming.length ? o.upcoming.slice(0, 6).map((e) => `<a class="li" href="#/bookings/${e.booking_id}" style="text-decoration:none"><div class="datebox"><b>${+e.event_date.slice(8, 10)}</b><span>${fshort(e.event_date).split(" ")[1]}</span></div><div class="t"><b>${esc(e.client_name)} · ${esc(e.title)}</b><span>${esc([e.venue, e.city].filter(Boolean).join(", ") || "Venue to be added")}</span></div><span class="cd">${rel(e.event_date)}</span></a>`).join("") : `<div class="empty">No upcoming events.</div>`}</section></div>
+  ${live.length ? `<div class="sec"><h2>Active bookings</h2><a class="mo amb" href="#/bookings">View all</a></div><div class="grid3 st">${live.map(bookCard).join("")}</div>` : ""}`,
+    after(page) { const rg = $("#rg"); rg.onclick = (e) => { const b = e.target.closest("[data-r]"); if (b) { RANGE = b.dataset.r; window.dispatchEvent(new HashChangeEvent("hashchange")); } }; $("#rf").onclick = () => window.dispatchEvent(new HashChangeEvent("hashchange")); } };
 });
 export function bookCard(b) {
   const pct = b.agreed_total ? Math.round(b.paid / b.agreed_total * 100) : 0, d = daysTo(b.next_event);
