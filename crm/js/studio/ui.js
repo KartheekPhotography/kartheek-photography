@@ -15,6 +15,7 @@ export const ftime = (s) => { if (!s) return "—"; const d = new Date(String(s)
 export const initials = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
 
 const P = {
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
   home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
   board: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="10" rx="1.5"/><rect x="16" y="4" width="5" height="13" rx="1.5"/>',
@@ -175,4 +176,9 @@ export function heatCal(counts, start) {
   const map = Object.fromEntries(counts.map((c) => [c.d, c.n])), d0 = new Date(start + "T00:00:00Z"), pad = (d0.getUTCDay() + 6) % 7; let out = "";
   for (let w = 0; w < 12; w++) { out += `<div class="hw">`; for (let d = 0; d < 7; d++) { const i = w * 7 + d - pad; if (i < 0 || i > 83) { out += `<i class="hc off"></i>`; continue; } const dt = new Date(d0.getTime() + i * 864e5), k = dt.toISOString().slice(0, 10), n = map[k] || 0; out += `<i class="hc ${n ? "on l" + Math.min(n, 3) : ""} ${i === 0 ? "td" : ""}" title="${k}${n ? " · " + n + " shoot" + (n > 1 ? "s" : "") : ""}"></i>`; } out += `</div>`; }
   return `<div class="heat">${out}</div><div class="legend"><span><i style="background:rgba(255,255,255,.07)"></i>Free</span><span><i style="background:#e0a96d"></i>Shoot</span><span><i style="background:#f6dcb4"></i>2+ shoots</span></div>`;
+}
+
+export async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); } catch { const a = document.createElement("textarea"); a.value = t; a.style.cssText = "position:fixed;opacity:0"; document.body.append(a); a.select(); try { document.execCommand("copy"); } catch {} a.remove(); }
+  toast("Copied");
 }
