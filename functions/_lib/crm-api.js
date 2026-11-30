@@ -230,8 +230,15 @@ async function rebalanceAround(env, bookingId, total, editedId) {
 async function rebalanceMilestones(env, bookingId, total) {
   const ms = await all(env, `SELECT id, amount FROM payment_milestones WHERE booking_id=? ORDER BY sort_order, due_date`, bookingId);
   if (!ms.length) return;
-  const last = ms[ms.length - 1], others = ms.slice(0, -1).reduce((s, m) => s + m.amount, 0);
-  await run(env, `UPDATE payment_milestones SET amount=? WHERE id=?`, Math.max(0, total - others), last.id);
+  const sum = ms.reduce((s, m) => s + m.amount, 0);
+  if (sum === total) return;
+  /* Keep each stage's share of the total (so 10/15/55/15/5 stays 10/15/55/15/5); the last stage absorbs rounding. */
+  let amounts;
+  if (sum > 0) { amounts = ms.map((m) => Math.round(m.amount * total / sum)); }
+  else { amounts = ms.map(() => 0); }
+  amounts[amounts.length - 1] += total - amounts.reduce((a, x) => a + x, 0);
+  if (amounts[amounts.length - 1] < 0) { amounts = ms.map(() => 0); amounts[amounts.length - 1] = total; }
+  await env.DB.batch(ms.map((m, i) => env.DB.prepare(`UPDATE payment_milestones SET amount=? WHERE id=?`).bind(amounts[i], m.id)));
 }
 
 /* ------------------------------------------------------------------ */
