@@ -34,12 +34,25 @@ export const splitByPct = (pcts, total) => { const a = pcts.map((p) => Math.roun
 const inr = (n) => { const s = String(Math.abs(Math.round(n))), last3 = s.slice(-3), rest = s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ","); return (rest ? rest + "," : "") + last3; };
 const pctText = (amount, total) => (total ? Math.round(amount / total * 10000) / 100 : 0) + "%";
 
+/* When a stage has no saved wording, pick professional wording from its name (falls back to a neutral, polished sentence). */
+function wordingFor(label, isFirst, isLast) {
+  const l = String(label || "").toLowerCase();
+  if (/advance|booking|token|confirm/.test(l)) return STAGES.advance.terms;
+  if (/pre[\s-]*wedding|post[\s-]*wedding/.test(l)) return STAGES.pre.terms;
+  if (/engagement/.test(l)) return STAGES.engOnly.terms;
+  if (/all events|completion|event/.test(l)) return STAGES.events.terms;
+  if (/except|deliverable/.test(l)) return STAGES.deliv.terms;
+  if (/album/.test(l)) return STAGES.finalAlbum.terms;
+  if (/pendrive|final/.test(l) || isLast) return isLast && !/final/.test(l) ? `The remaining balance of {amount} ({pct} ${OF}) is payable to settle the agreed amount in full.` : STAGES.finalNoAlbum.terms;
+  if (isFirst) return STAGES.advance.terms;
+  return `A further payment of {amount} ({pct} ${OF}) is payable as per the agreed payment schedule.`;
+}
+
 /* What the PDF prints for each stage. */
 export function termStages(milestones, total) {
-  return milestones.map((m) => {
+  return milestones.map((m, i) => {
     const amount = m.amount, pct = pctText(amount, total);
-    const fallback = `{amount} ({pct} ${OF}) is payable at this stage.`;
-    const sentence = String(m.terms || fallback).replace(/\{amount\}/g, "₹" + inr(amount)).replace(/\{pct\}/g, pct);
+    const sentence = String(m.terms || wordingFor(m.label, i === 0, i === milestones.length - 1)).replace(/\{amount\}/g, "₹" + inr(amount)).replace(/\{pct\}/g, pct);
     return { title: `${m.label} (${pct})`, amount, sentence, due_date: null };
   });
 }
