@@ -596,19 +596,33 @@ async function ensureDeliverables(env, bookingId) {
   const lines = [], seen = new Set();
   for (const q of quotes) { const pl = parse(q.lines_json, {}); for (const l of (Array.isArray(pl) ? pl : pl.lines || [])) { const k = l.key + "|" + l.name; if (!seen.has(k)) { seen.add(k); lines.push(l); } } }
   if (!lines.length) { const fq = b.final_quote_id ? await one(env, `SELECT lines_json FROM crm_quotes WHERE id=?`, b.final_quote_id) : null; const pl = parse(fq?.lines_json, {}); lines.push(...(Array.isArray(pl) ? pl : pl.lines || [])); }
-  const evs = await all(env, `SELECT id, event_key, title FROM booking_events WHERE booking_id=?`, bookingId);
+  const evs = await all(env, `SELECT id, event_key, title, status FROM booking_events WHERE booking_id=?`, bookingId);
   const have = await all(env, `SELECT event_id, title FROM deliverables WHERE booking_id=?`, bookingId);
   const has = new Set(have.map((d) => (d.event_id || "") + "|" + String(d.title).toLowerCase()));
   const st = [];
-  for (const l of lines) {
-    const ev = l.key === "albums" ? null : evs.find((e) => (l.key && e.event_key === l.key) || String(e.title).toLowerCase() === String(l.name || "").toLowerCase());
-    if (l.key !== "albums" && !ev) continue;
+  const guessKey = (e) => {
+    const k = String(e.event_key || "").toLowerCase(), t = String(e.title || "").toLowerCase();
+    if (["prewedding", "engagement", "reception", "pellikuthuru", "pellikoduku", "vratham", "haldi", "wedding", "mehandi", "sangeeth"].includes(k)) return k;
+    if (/pre[\s-]?wedding/.test(t)) return "prewedding";
+    for (const [re, key] of [[/engagement/, "engagement"], [/reception/, "reception"], [/pellikuthuru/, "pellikuthuru"], [/pellikoduku/, "pellikoduku"], [/vratham/, "vratham"], [/haldi/, "haldi"], [/mehandi|mehendi/, "mehandi"], [/sangeet/, "sangeeth"], [/wedding/, "wedding"]]) if (re.test(t)) return key;
+    return "";
+  };
+  const add = (ev, l) => {
     for (const [kind, title] of deliverablesForLine(l)) {
       const k = (ev?.id || "") + "|" + title.toLowerCase();
       if (has.has(k)) continue; has.add(k);
       st.push(env.DB.prepare(`INSERT INTO deliverables (id, booking_id, kind, title, status, event_id, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)`).bind(uid(), bookingId, kind, title, ev?.id || null, nowText()));
     }
+  };
+  /* Driven by the booking's events (works even if the original quotation lines are missing), using the quote line for details when found. */
+  for (const ev of evs) {
+    if (ev.status === "cancelled") continue;
+    const line = lines.find((l) => l.key !== "albums" && ((l.key && ev.event_key === l.key) || String(ev.title).toLowerCase() === String(l.name || "").toLowerCase()));
+    const key = guessKey(ev);
+    if (!line && !key) continue;
+    add(ev, line ? { ...line, key: line.key || key } : { key, name: ev.title });
   }
+  for (const l of lines) if (l.key === "albums") add(null, l);
   if (st.length) await env.DB.batch(st);
   return { added: st.length };
 }

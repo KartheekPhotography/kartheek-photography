@@ -27,6 +27,10 @@ const lead = await db.prepare(`SELECT booking_value FROM lead_crm WHERE session_
   for (const w of ["Wedding highlights video", "Full wedding video", "Slide show video", "Magazine", "Save the date video"]) assert.ok(t.includes(w) || w === "Save the date video", w); assert.ok(t.filter((x) => x === "Edited pictures").length >= 1);
   const ev = (title) => d.events.find((e) => e.title === title).id; assert.ok(d.deliverables.filter((x) => x.event_id === ev("Wedding")).length === 3); }
 r = await call("POST", `bookings/${bk}/standard-deliverables`, {}); assert.equal(r.added, 0);
+/* legacy booking: no quote lines, events without event_key -> still filled from event titles */
+await db.prepare(`DELETE FROM deliverables WHERE booking_id=?`).bind(bk).run(); await db.prepare(`UPDATE booking_events SET event_key='' WHERE booking_id=?`).bind(bk).run(); await db.prepare(`UPDATE crm_quotes SET status='draft' WHERE booking_id=?`).bind(bk).run();
+r = await call("POST", `bookings/${bk}/standard-deliverables`, {}); assert.ok(r.added >= 5, "legacy fill " + r.added);
+await db.prepare(`UPDATE crm_quotes SET status='accepted' WHERE booking_id=?`).bind(bk).run();
 r = await call("POST", `bookings/${bk}/apply-quote`, { quote_id: "qA-new", mode: "add" }); assert.equal(r.total, 370000);
 /* a different enquiry with the same phone asks what to do */
 await seed("B", "+91 83096 67795", [L("wedding", "Wedding", 80000)], "2026-12-01 09:00:00");
