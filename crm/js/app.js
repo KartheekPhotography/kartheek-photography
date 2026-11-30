@@ -60,12 +60,21 @@ async function checkSession() {
 // RENDER
 // =========================================================
 function render() {
+  const sheetsCss = document.getElementById('sheetsCrmCss');
   if (!state.user) {
+    sheetsCss?.remove();
     app.innerHTML = document.getElementById('tpl-login').innerHTML;
     setupLoginListeners();
     return;
   }
 
+  if (!sheetsCss) {
+    const link = document.createElement('link');
+    link.id = 'sheetsCrmCss';
+    link.rel = 'stylesheet';
+    link.href = 'css/sheets-crm.css';
+    document.head.appendChild(link);
+  }
   app.innerHTML = document.getElementById('tpl-main').innerHTML;
 
   // Render command palette template

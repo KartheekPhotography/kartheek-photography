@@ -11,17 +11,29 @@ const CRM = {
     quotes: 'Quotations',
     activity: 'Activity Log'
   },
-  // Updated headers per spec section 3.4: Quotation Created, Event Date, Email added; First Seen kept internally
+  // Columns of the Customer CRM tab. 'First Seen' is kept as the last column but hidden
+  // (the dashboard counts new leads by it); 'Quotation Created' replaces it as the visible date.
   customerHeaders: [
-    'Session ID', 'Customer Name', 'Phone', 'Email', 'Location', 'Quotation Created', 'Last Activity',
+    'Session ID', 'Customer Name', 'Phone', 'Location', 'Quotation Created', 'Last Activity',
     'Quotation Count', 'Build Count', 'Download / Submit Count', 'Inactivity Count',
     'Quotation IDs', 'Latest Quotation Status', 'Event Date', 'Latest Quotation Value',
     'Lead Status', 'Next Follow-up', 'Follow-up Notes', 'Booking Value', 'Lost Reason',
     'Version Count', 'Comments', 'Follow-up Count', 'Last Contacted Date', 'Next Contact Date',
-    'First Seen'  // kept internally only
+    'First Seen'
+  ],
+  // Internal row layout used for sync and the Dashboard tab calculations (indexes 0-24 are unchanged
+  // from the original sheet; 'Quotation Created' is added at the end). Values are written to the
+  // sheet by header name, so the physical column order in the sheet does not matter.
+  customerCalcHeaders: [
+    'Session ID', 'Customer Name', 'Phone', 'Location', 'First Seen', 'Last Activity',
+    'Quotation Count', 'Build Count', 'Download / Submit Count', 'Inactivity Count',
+    'Quotation IDs', 'Latest Quotation Status', 'Latest Quotation Date', 'Latest Quotation Value',
+    'Lead Status', 'Next Follow-up', 'Follow-up Notes', 'Booking Value', 'Lost Reason',
+    'Event Date', 'Version Count', 'Comments', 'Follow-up Count', 'Last Contacted Date', 'Next Contact Date',
+    'Quotation Created'
   ],
   quoteHeaders: [
-    'Quote ID', 'Session ID', 'Customer Name', 'Phone', 'Email', 'Location', 'Event Date',
+    'Quote ID', 'Session ID', 'Customer Name', 'Phone', 'Location', 'Event Date',
     'Revision', 'Status', 'Created At', 'Updated At', 'Expires At', 'Quote Total', 'Selected Services'
   ],
   activityHeaders: ['Event ID', 'Session ID', 'Quote ID', 'Activity', 'Revision', 'Amount', 'Date / Time']
@@ -71,12 +83,14 @@ function syncCRM() {
     if (!payload.success) throw new Error('CRM API did not return success.');
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    migrateCustomerColumns_(ss); // one-time, safe to repeat
     const customerSheet = ensureSheet_(ss, CRM.tabs.customers, CRM.customerHeaders);
     ensureHeadersPresent_(customerSheet, CRM.customerHeaders);
     const quoteSheet = ensureSheet_(ss, CRM.tabs.quotes, CRM.quoteHeaders);
     const activitySheet = ensureSheet_(ss, CRM.tabs.activity, CRM.activityHeaders);
 
     // Preserve manual CRM fields by header name, not physical column position.
+    // Users may freely reorder Customer CRM columns without breaking sync.
     const oldValues = customerSheet.getDataRange().getValues();
     const oldHeaders = (oldValues[0] || []).map(h => String(h || '').trim());
     const oldHeaderIndex = headerIndex_(oldHeaders);
@@ -104,67 +118,34 @@ function syncCRM() {
       versionCountBySession.set(key, (versionCountBySession.get(key) || 0) + Math.max(1, Number(q.revision || 1)));
     });
 
-    const customerRows = [CRM.customerHeaders]; // canonical order for dashboard calculations
+    const customerRows = [CRM.customerCalcHeaders]; // canonical order for dashboard calculations
     (payload.sessions || []).forEach(s => {
       const previous = oldById.get(String(s.session_id)) || {};
       const q = latestQuoteBySession.get(String(s.session_id)) || {};
       customerRows.push([
-        s.session_id,
-        s.customer_name,
-        s.customer_phone,
-        s.customer_email || '',
-        s.event_location,
-        s.first_seen_at,      // Quotation Created (replaces First Seen for display)
-        s.last_activity_at,
-        Number(s.quote_count || 0),
-        Number(s.build_count || 0),
-        Number(s.download_count || 0),
-        Number(s.inactivity_count || 0),
-        parseIds_(s.quote_ids_json),
-        q.status || '',
-        q.event_date || '',
-        q.quote_total || '',
-        previous['Lead Status'] || 'New',
-        previous['Next Follow-up'] || '',
-        previous['Follow-up Notes'] || '',
-        previous['Booking Value'] || '',
-        previous['Lost Reason'] || '',
-        versionCountBySession.get(String(s.session_id)) || 0,
-        q.comments || '',
+        s.session_id, s.customer_name, s.customer_phone, s.event_location, s.first_seen_at,
+        s.last_activity_at, Number(s.quote_count || 0), Number(s.build_count || 0),
+        Number(s.download_count || 0), Number(s.inactivity_count || 0),
+        parseIds_(s.quote_ids_json), q.status || '', q.event_date || '', q.quote_total || '',
+        previous['Lead Status'] || 'New', previous['Next Follow-up'] || '', previous['Follow-up Notes'] || '',
+        previous['Booking Value'] || '', previous['Lost Reason'] || '',
+        q.event_date || '', versionCountBySession.get(String(s.session_id)) || 0, q.comments || '',
         previous['Follow-up Count'] === 0 ? 0 : (previous['Follow-up Count'] || ''),
-        previous['Last Contacted Date'] || '',
-        previous['Next Contact Date'] || '',
-        s.first_seen_at       // First Seen (kept internally)
+        previous['Last Contacted Date'] || '', previous['Next Contact Date'] || '',
+        q.created_at || ''
       ]);
     });
     replaceCustomerDataByHeader_(customerSheet, customerRows, oldById);
 
     const quoteRows = [CRM.quoteHeaders].concat((payload.quotes || []).map(q => [
-      q.quote_id,
-      q.session_id,
-      q.customer_name,
-      q.customer_phone,
-      q.customer_email || '',
-      q.event_location,
-      q.event_date,
-      q.revision,
-      q.status,
-      q.created_at,
-      q.updated_at,
-      q.expires_at,
-      q.quote_total,
-      q.items
+      q.quote_id, q.session_id, q.customer_name, q.customer_phone, q.event_location,
+      q.event_date, q.revision, q.status, q.created_at, q.updated_at, q.expires_at,
+      q.quote_total, q.items
     ]));
     replaceData_(quoteSheet, quoteRows);
 
     const activityRows = [CRM.activityHeaders].concat((payload.events || []).map(e => [
-      e.id,
-      e.session_id,
-      e.quote_id,
-      e.event_type,
-      e.revision,
-      e.amount,
-      e.created_at
+      e.id, e.session_id, e.quote_id, e.event_type, e.revision, e.amount, e.created_at
     ]));
     replaceData_(activitySheet, activityRows);
 
@@ -241,6 +222,7 @@ function replaceData_(sheet, rows) {
 
 function updateDashboard_(ss, payload, customerRows) {
   const sh = ensureSheet_(ss, CRM.tabs.dashboard, ['Kartheek Photography CRM']);
+  // Rebuild only the Dashboard tab. Customer CRM, Quotations and Activity Log remain untouched.
   sh.getRange(1, 1, Math.max(sh.getMaxRows(), 50), Math.max(sh.getMaxColumns(), 5)).breakApart();
   sh.clear();
 
@@ -254,9 +236,7 @@ function updateDashboard_(ss, payload, customerRows) {
   const inactiveStatuses = new Set(['booked', 'lost', 'not interested']);
 
   const sessionStatusRows = (customerRows || []).map(row => ({
-    firstSeen: row[5],  // Quotation Created (index 5)
-    status: String(row[15] || 'New').trim() || 'New',
-    bookingValue: Number(row[18]) || 0
+    firstSeen: row[4], status: String(row[14] || 'New').trim() || 'New', bookingValue: Number(row[17]) || 0
   }));
 
   const latestByQuoteId = new Map();
@@ -288,9 +268,9 @@ function updateDashboard_(ss, payload, customerRows) {
   // Customer CRM stores follow-up dates at Session level. The latest Quote ID is shown
   // alongside Session ID so the owner can identify the latest quotation for that lead.
   const followUpRows = (customerRows || []).map(row => {
-    const status = String(row[15] || 'New').trim() || 'New';
-    const nextDate = row[24];  // Next Contact Date
-    const ids = String(row[11] || '').split(',').map(id => id.trim()).filter(Boolean);
+    const status = String(row[14] || 'New').trim() || 'New';
+    const nextDate = row[24];
+    const ids = String(row[10] || '').split(',').map(id => id.trim()).filter(Boolean);
     return { sessionId: row[0] || '', quoteId: ids[ids.length - 1] || '', name: row[1] || '', nextDate, status };
   }).filter(item => item.nextDate && !inactiveStatuses.has(item.status.toLowerCase()));
 
@@ -339,10 +319,10 @@ function updateDashboard_(ss, payload, customerRows) {
       events.filter(e => e.event_type === 'download' && isThisMonth(e.created_at)).length, events.filter(e => e.event_type === 'download').length, ''],
     ['Inactivity Events', events.filter(e => e.event_type === 'inactive' && isToday(e.created_at)).length,
       events.filter(e => e.event_type === 'inactive' && isThisMonth(e.created_at)).length, events.filter(e => e.event_type === 'inactive').length, ''],
-    ['', '', '', '', ''], ['Notes', 'Leads are grouped by their Quotation Created date (replaces First Seen). Submitted quotations are grouped by their latest Updated At date.', '', '', ''],
+    ['', '', '', '', ''], ['Notes', 'Leads are grouped by their First Seen date. Submitted quotations are grouped by their latest Updated At date.', '', '', ''],
     ['', 'Booked leads are based on current Lead Status for enquiries received in each period; this is not the date the booking was confirmed.', '', '', ''],
     ['', 'Booking Value is taken from the manually maintained Customer CRM field.', '', '', ''],
-    ['', 'Overall totals reflect records currently returned by D1; retention is now manual (no 90-day auto-delete).', '', '', '']);
+    ['', 'Overall totals reflect records currently returned by D1 and are subject to the 90-day retention policy.', '', '', '']);
 
   sh.getRange(1, 1, rows.length, 5).setValues(rows);
   sh.getRange('A1:E1').merge().setFontSize(18).setFontWeight('bold');
@@ -422,14 +402,50 @@ function formatCRM_() {
     .requireValueInList(['New', 'Contacted', 'Follow-up', 'Negotiation', 'Booked', 'Lost', 'Not Interested'], true)
     .setAllowInvalid(false).build();
   setValidation('Lead Status', statusRule);
-  ['Next Follow-up', 'Event Date', 'Last Contacted Date', 'Next Contact Date', 'Quotation Created', 'First Seen'].forEach(h => setFormat(h, 'dd-mmm-yyyy'));
-  setFormat('Latest Quotation Date', 'yyyy-mm-dd');
+  ['Next Follow-up', 'Event Date', 'Last Contacted Date', 'Next Contact Date'].forEach(h => setFormat(h, 'dd-mmm-yyyy'));
+  if (columns['First Seen'] != null) sh.hideColumns(columns['First Seen'] + 1);
   setFormat('Booking Value', '₹#,##0');
   setFormat('Latest Quotation Value', '₹#,##0');
   const dateRule = SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(false).build();
   ['Last Contacted Date', 'Next Contact Date'].forEach(h => setValidation(h, dateRule));
   const countRule = SpreadsheetApp.newDataValidation().requireNumberGreaterThanOrEqualTo(0).setAllowInvalid(false).build();
   setValidation('Follow-up Count', countRule);
+}
+
+/**
+ * One-time column update for Customer CRM, run automatically at the start of each sync.
+ * - 'Latest Quotation Date' (it only ever held the event date) becomes 'Event Date',
+ *   and the older duplicate 'Event Date' column is removed.
+ * - 'First Seen' becomes 'Quotation Created' in the same position. A hidden 'First Seen'
+ *   column is re-added at the end by ensureHeadersPresent_.
+ * A copy of the tab is saved as 'Customer CRM backup' the first time anything changes.
+ * Manual fields (Lead Status, notes, dates, booking value) are not touched.
+ */
+function migrateCustomerColumns_(ss) {
+  const sh = ss.getSheetByName(CRM.tabs.customers);
+  if (!sh || sh.getLastColumn() < 1) return;
+  const read = () => sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(h => String(h || '').trim());
+  let headers = read();
+  const hasLatest = headers.indexOf('Latest Quotation Date') >= 0;
+  const needsCreated = headers.indexOf('Quotation Created') < 0 && headers.indexOf('First Seen') >= 0;
+  if (!hasLatest && !needsCreated) return;
+
+  const backupName = 'Customer CRM backup';
+  if (!ss.getSheetByName(backupName)) sh.copyTo(ss).setName(backupName);
+
+  if (hasLatest) {
+    let latest = headers.indexOf('Latest Quotation Date');
+    const eventCol = headers.indexOf('Event Date');
+    if (eventCol >= 0 && eventCol !== latest) {
+      sh.deleteColumn(eventCol + 1);
+      headers = read();
+      latest = headers.indexOf('Latest Quotation Date');
+    }
+    sh.getRange(1, latest + 1).setValue('Event Date');
+    headers = read();
+  }
+  const firstSeen = headers.indexOf('First Seen');
+  if (firstSeen >= 0 && headers.indexOf('Quotation Created') < 0) sh.getRange(1, firstSeen + 1).setValue('Quotation Created');
 }
 
 function parseIds_(value) {

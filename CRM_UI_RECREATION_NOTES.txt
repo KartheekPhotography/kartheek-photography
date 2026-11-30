@@ -1,42 +1,31 @@
-Kartheek Photography CRM - Google Sheets UI recreation
+Kartheek Photography CRM - Google Sheets web-app replica (D1-backed)
 
-Starting point: Kartheek_Photography_CRM_Leads_API_Fix_v7.zip
+Reference sources:
+- google-sheets-reference/Dashboard.html (original Google Sheets CRM web UI)
+- google-sheets-reference/Dashboard.gs (original dashboard read/edit behaviour)
+- google-apps-script/Code.gs (Google Sheets sync contract and column names)
 
-Implemented:
-- Replaced the main CRM navigation with Overview, Pipeline, Customers, Quotations, Activity.
-- Added the Google-Sheets-style dashboard layout and gold/dark visual language.
-- Added a D1 workspace read endpoint that aggregates quote sessions, quotes and activity.
-- Added customer CRM search, status/date filters, edit drawer, lead status updates and delete action.
-- Added pipeline drag-and-drop status updates and mobile card editing.
-- Restyled the OTP login page to use the same brand typography, logo sizing, dark surfaces and gold action color.
-- Added the dynamic /api/crm/leads/:sessionId route so PATCH/DELETE actions reach the existing handlers.
-- Made lead CRM rows initialize on first edit when no manual lead row exists yet.
+Implementation:
+- Uses the original Dashboard.html CSS and page layout for the authenticated CRM workspace.
+- Uses the original dashboard sections, customer table, detail drawer, date picker, filters, pipeline board, status drag/drop and quotation/activity views.
+- Replaces Google Apps Script google.script.run calls with the existing authenticated Cloudflare Pages CRM API.
+- Reads customer, quotation and activity records from Cloudflare D1 through /api/crm/workspace.
+- Saves the original manual CRM fields to D1 through PATCH /api/crm/leads/:sessionId.
+- Keeps the existing OTP login screen, request/verify OTP flow, session cookie, middleware and logout endpoints unchanged.
+- Loads the Google Sheets CRM stylesheet only while authenticated so it does not restyle the login page.
+- Keeps the original CRM app's existing API client and session-based authentication.
+- Adds the expires_at field to the workspace quotation response for the original quotation table.
+- Provides a visible D1 loading error state instead of leaving the CRM blank if the workspace API fails.
 
-Files changed/added:
-- crm/index.html
-- crm/css/crm.css
-- crm/js/router.js
-- crm/js/sheets-crm.js (new)
-- functions/api/crm/workspace.js (new)
-- functions/api/crm/leads.js
-- functions/api/crm/leads/[sessionId].js (new)
+Important:
+- Cloudflare D1 remains the source of truth. Google Sheets remains a synchronized reporting/reference copy.
+- No D1 schema migration is required.
+- No customer, quotation, session, event, OTP or session-authentication records are intentionally deleted or rewritten.
+- Existing login/authentication files are unchanged.
+- No Cloudflare secrets, D1 binding names, database IDs, or R2 bindings were changed.
 
-Database:
-- No schema migration is required for this UI recreation.
-- Existing quote_sessions, quotes, quote_session_events and lead_crm tables are used.
-- No existing customer, quotation or activity records are intentionally deleted or rewritten.
-
-Validation performed:
-- JavaScript syntax checks passed for CRM and Pages Functions files.
-- Existing CRM sync test passed.
-- The full pre-existing test suite has unrelated existing failures in acceptance, quote lifecycle and session-retention tests; Playwright UI test could not run because Playwright is not installed in this environment.
-
-Deployment:
-1. Extract this ZIP.
-2. Replace the repository project files with the contents of the Project folder (do not upload a nested Project folder unless your repo already uses that structure).
-3. Commit and push to the main branch.
-4. Wait for Cloudflare Pages deployment to finish.
-5. Open https://crm.kartheekphotography.com/crm/ and sign in.
-6. Verify Overview, Pipeline, Customers, Quotations and Activity.
-
-The CRM uses the existing D1 binding and existing OTP/authentication flow. Do not change Cloudflare secrets or D1 bindings for this UI update.
+Validation:
+- JavaScript syntax checks performed on all CRM and Pages Functions JavaScript files.
+- Workspace SQL queries checked against the repository migration schema.
+- Original login template and auth source files compared against the uploaded source project and preserved.
+- Browser-level pixel comparison and live Cloudflare deployment have not been performed in this environment.

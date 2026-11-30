@@ -1,70 +1,202 @@
 import { api } from './api.js';
 
-const STATUSES = ['New','Contacted','Follow-up','Negotiation','Booked','Lost','Not Interested'];
-const state = { data:null, range:'today', search:'', status:'', from:'', to:'', expandedQuote:'' };
-const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const date = v => { if(!v) return null; const raw=String(v); const normalized=/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw)?raw.replace(' ','T')+'Z':raw; const d=new Date(normalized); return Number.isNaN(d.getTime())?null:d; };
-const dayKey = v => { const d=date(v); return d ? `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` : ''; };
-const fmtDate = (v, time=false) => { const d=date(v); return d ? d.toLocaleString('en-IN',time?{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'short',year:'numeric'}) : '—'; };
-const inr = n => '₹'+(Number(n)||0).toLocaleString('en-IN');
-const money = n => { n=Number(n)||0; return n>=1e7?'₹'+(n/1e7).toFixed(2)+' Cr':n>=1e5?'₹'+(n/1e5).toFixed(2)+' L':inr(n); };
-const nowKey = () => dayKey(new Date());
-function isInRange(v, range=state.range) { const k=dayKey(v); if(!k)return false; return range==='all'||(range==='today'?k===nowKey():k.slice(0,7)===nowKey().slice(0,7)); }
-function rows(){return state.data?.leads||[];}
-function quotes(){return state.data?.quotes||[];}
-function events(){return state.data?.events||[];}
-function leadName(l){return l.customer_name||'Unnamed';}
-function quoteIds(v){try{return JSON.parse(v||'[]').join(', ')}catch{return String(v||'');}}
-function status(l){return l.lead_status||'New';}
-function statusPill(s){return `<span class="sheet-status status-${esc(s.toLowerCase().replace(/[^a-z]+/g,'-'))}">${esc(s)}</span>`;}
-function icon(name){const paths={view:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>',refresh:'<path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/>',delete:'<path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/>'};return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;}
-async function load(){ state.data=await api.get('/workspace'); return state.data; }
-function heading(title,subtitle,actions=''){return `<div class="sheet-heading"><div><h1>${title}</h1><p>${subtitle}</p></div><div class="sheet-heading-actions">${actions}</div></div>`;}
-function rangeButtons(){return `<div class="sheet-segment" id="sheetRange">${[['today','Today'],['month','This month'],['all','All']].map(([v,t])=>`<button data-range="${v}" class="${state.range===v?'active':''}">${t}</button>`).join('')}</div><button class="sheet-button" data-refresh>Refresh</button>`;}
-function card(label,value,extra=''){return `<article class="sheet-card"><div class="sheet-label">${label}</div><div class="sheet-big">${value}</div>${extra}</article>`;}
-function progress(label,value,total){const pct=total?Math.min(100,Math.round(value/total*100)):0;return `<div class="sheet-progress-row"><div><span>${label}</span><span>${value}</span></div><div class="sheet-track"><i style="width:${pct}%"></i></div></div>`;}
+
+var loadError='',D={leads:[],quotes:[],events:[]},ST=['New','Contacted','Follow-up','Negotiation','Booked','Lost','Not Interested'],tab='overview',range='month',search='',qst='all',openQ={},dFrom='',dTo='',CAL={inp:null,y:0,m:0};
+var $=function(s){return document.querySelector(s)};
+function sheetDate(v){
+  if(v==null||v==='')return '';
+  var raw=String(v);
+  if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
+  var d;
+  if(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw))d=new Date(raw.replace(' ','T')+'Z');
+  else d=new Date(raw);
+  if(isNaN(d))return raw;
+  return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)+'T'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2);
+}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function pd(v){if(!v)return null;var d=new Date(v);return isNaN(d)?null:d}
+function dk(v){var d=pd(v);return d?d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2):''}
+function inr(n){return '₹'+Number(n||0).toLocaleString('en-IN')}
+function money(n){n=Number(n)||0;return n>=1e7?'₹'+(n/1e7).toFixed(2)+' Cr':n>=1e5?'₹'+(n/1e5).toFixed(2)+' L':inr(n)}
+function fd(v,t){var d=pd(v);return d?d.toLocaleString('en-IN',t?{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'short',year:'numeric'}):'-'}
+function inP(v,p){if(p==='all')return true;var k=dk(v);if(!k)return false;var n=dk(new Date());return p==='today'?k===n:k.slice(0,7)===n.slice(0,7)}
+function inR(v){return inP(v,range)}
+function leads(){return D.leads.map(function(r){return{id:r['Session ID'],name:r['Customer Name']||'Unnamed',phone:r['Phone']||'',loc:r['Location']||'',first:r['First Seen'],st:r['Lead Status']||'New',next:r['Next Contact Date'],notes:r['Follow-up Notes']||'',bv:r['Booking Value'],lost:r['Lost Reason']||'',qv:Number(r['Latest Quotation Value'])||0,ev:r['Event Date'],qids:r['Quotation IDs']||'',qc:r['Quotation Created']}})}
+function uq(){var m={};D.quotes.forEach(function(q){var id=q['Quote ID'],p=m[id];if(!p||Number(q['Revision']||0)>=Number(p['Revision']||0))m[id]=q});return Object.keys(m).map(function(k){return m[k]})}
+function toast(t){var e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(function(){e.style.display='none'},3200)}
+async function load(){
+  try {
+    loadError='';
+    var raw = await api.get('/workspace');
+    var leadHeaders = ['Session ID','Customer Name','Phone','Location','Quotation Created','Last Activity','Quotation Count','Build Count','Download / Submit Count','Inactivity Count','Quotation IDs','Latest Quotation Status','Event Date','Latest Quotation Value','Lead Status','Next Follow-up','Follow-up Notes','Booking Value','Lost Reason','Version Count','Comments','Follow-up Count','Last Contacted Date','Next Contact Date','First Seen'];
+    var quoteHeaders = ['Quote ID','Session ID','Customer Name','Phone','Location','Event Date','Revision','Status','Created At','Updated At','Expires At','Quote Total','Selected Services'];
+    var eventHeaders = ['Event ID','Session ID','Quote ID','Activity','Revision','Amount','Date / Time'];
+    var quoteBySession = {}, versionCountBySession = {};
+    (raw.quotes || []).forEach(function(q){
+      var p=quoteBySession[q.session_id];
+      if(!p || String(q.updated_at||'')>String(p.updated_at||'')) quoteBySession[q.session_id]=q;
+      if(q.session_id)versionCountBySession[q.session_id]=(versionCountBySession[q.session_id]||0)+Math.max(1,Number(q.revision||1));
+    });
+    D = {
+      leads:(raw.leads||[]).map(function(s){
+        var q=quoteBySession[s.session_id]||{};
+        return {
+          'Session ID':s.session_id,'Customer Name':s.customer_name,'Phone':s.customer_phone,
+          'Location':s.event_location,'Quotation Created':sheetDate(s.first_seen_at),'Last Activity':sheetDate(s.last_activity_at),
+          'Quotation Count':s.quote_count,'Build Count':s.build_count,'Download / Submit Count':s.download_count,
+          'Inactivity Count':s.inactivity_count,'Quotation IDs':(function(){try{return JSON.parse(s.quote_ids_json||'[]').join(', ')}catch(e){return s.quote_ids_json||''}})(),
+          'Latest Quotation Status':q.status||s.latest_quotation_status||'','Event Date':sheetDate(q.event_date||s.event_date||''),
+          'Latest Quotation Value':q.quote_total||s.latest_quotation_value||'','Lead Status':s.lead_status||'New',
+          'Next Follow-up':sheetDate(s.next_follow_up||''),'Follow-up Notes':s.follow_up_notes||'','Booking Value':s.booking_value??'',
+          'Lost Reason':s.lost_reason||'','Version Count':versionCountBySession[s.session_id]||0,'Comments':q.comments||s.latest_comments||'',
+          'Follow-up Count':s.follow_up_count??'','Last Contacted Date':sheetDate(s.last_contacted_date||''),
+          'Next Contact Date':sheetDate(s.next_contact_date||''),'First Seen':sheetDate(s.first_seen_at)
+        };
+      }),
+      quotes:(raw.quotes||[]).map(function(q){return {
+        'Quote ID':q.quote_id,'Session ID':q.session_id,'Customer Name':q.customer_name,'Phone':q.customer_phone,
+        'Location':q.event_location,'Event Date':sheetDate(q.event_date),'Revision':q.revision,
+        'Status':q.status,'Created At':sheetDate(q.created_at),'Updated At':sheetDate(q.updated_at),'Expires At':sheetDate(q.expires_at),
+        'Quote Total':q.quote_total,'Selected Services':q.selected_services
+      }}),
+      events:(raw.events||[]).map(function(e){return {
+        'Event ID':e.id,'Session ID':e.session_id,'Quote ID':e.quote_id,'Activity':e.event_type,
+        'Revision':e.revision,'Amount':e.amount,'Date / Time':sheetDate(e.created_at)
+      }}),
+      leadHeaders:leadHeaders,quoteHeaders:quoteHeaders,eventHeaders:eventHeaders,lastSync:raw.generated_at||''
+    };
+    prep();
+    $('#sync').textContent='Synced '+fd(D.lastSync,1)+' · refreshed '+new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+    return D;
+  } catch(e) {
+    console.error('CRM workspace load failed:',e);
+    loadError=e.message||'Database request failed';
+    toast('Could not load CRM data: '+(e.message||e));
+    throw e;
+  }
+}
+function bars(rows,tot){return rows.map(function(r){return '<div class="fr"><div class="t"><span>'+r[0]+'</span><span>'+r[1]+'</span></div><div class="track"><div class="bar" style="width:'+(tot?Math.round(r[2]/tot*100):0)+'%"></div></div></div>'}).join('')}
+function P(p){var inp=function(v){return inP(v,p)},L=leads().filter(function(l){return inp(l.first)}),Q=uq(),QC=Q.filter(function(q){return inp(q['Created At'])}),QS=Q.filter(function(q){return q['Status']==='submitted'&&inp(q['Updated At']||q['Created At'])}),B=L.filter(function(l){return l.st==='Booked'}),E=D.events.filter(function(e){return inp(e['Date / Time'])});
+return{L:L,leads:L.length,quotes:QC.length,sub:QS.length,val:QC.reduce(function(s,q){return s+(Number(q['Quote Total'])||0)},0),booked:B.length,bv:B.reduce(function(s,l){return s+(Number(l.bv)||0)},0),ev:function(t){return E.filter(function(e){return e['Activity']===t}).length},st:function(x){return L.filter(function(l){return l.st===x}).length}}}
+function mt(hs,rows){return '<table><tr>'+hs.map(function(h){return '<th>'+esc(h)+'</th>'}).join('')+'</tr>'+rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+c+'</td>'}).join('')+'</tr>'}).join('')+'</table>'}
 function overview(){
- const L=rows().filter(l=>isInRange(l.first_seen_at)), Q=quotes(), Qc=Q.filter(q=>isInRange(q.created_at)), Qs=Q.filter(q=>q.status==='submitted'&&isInRange(q.updated_at||q.created_at));
- const submitted=Qs.length, value=Qc.reduce((s,q)=>s+(Number(q.quote_total)||0),0), booked=L.filter(l=>status(l)==='Booked');
- const today=nowKey(), active=rows().filter(l=>l.next_follow_up&&!['Booked','Lost','Not Interested'].includes(status(l)));
- const due=active.filter(l=>dayKey(l.next_follow_up)===today), overdue=active.filter(l=>dayKey(l.next_follow_up)<today);
- const allQuotes=Q.filter(q=>isInRange(q.created_at));
- const days=Array.from({length:14},(_,i)=>{const d=new Date();d.setDate(d.getDate()-(13-i));return dayKey(d);});
- const vals=days.map(k=>Q.filter(q=>dayKey(q.created_at)===k).reduce((s,q)=>s+(Number(q.quote_total)||0),0)); const max=Math.max(1,...vals);
- const chart=`<div class="sheet-chart">${vals.map((v,i)=>`<div class="sheet-chart-col"><div class="sheet-chart-bar" style="height:${Math.max(3,Math.round(v/max*132))}px" title="${days[i]} · ${inr(v)}"></div><span>${days[i].slice(8)}</span></div>`).join('')}</div>`;
- const statuses=STATUSES.map(s=>[s,L.filter(l=>status(l)===s).length]);
- const eventRows=events().filter(e=>isInRange(e.created_at));
- const activityCounts=[['Build Events',eventRows.filter(e=>e.event_type==='build').length],['Download Events',eventRows.filter(e=>e.event_type==='download').length],['Inactivity Events',eventRows.filter(e=>e.event_type==='inactive').length]];
- const totalAll=rows().length, monthLeads=rows().filter(l=>isInRange(l.first_seen_at,'month')).length, monthQuotes=Q.filter(q=>isInRange(q.created_at,'month'));
- const monthSubmitted=Q.filter(q=>q.status==='submitted'&&isInRange(q.updated_at||q.created_at,'month'));
- const monthValue=monthQuotes.reduce((s,q)=>s+(Number(q.quote_total)||0),0), monthBooked=rows().filter(l=>status(l)==='Booked'&&isInRange(l.first_seen_at,'month'));
- const monthEvents=events().filter(e=>isInRange(e.created_at,'month'));
- const rowsPerf=[['New Leads',L.length,monthLeads,totalAll],['Quotations Created',Qc.length,monthQuotes.length,Q.length],['Quotations Submitted',submitted,monthSubmitted.length,Q.filter(q=>q.status==='submitted').length],['Quoted Value',money(value),money(monthValue),money(Q.reduce((s,q)=>s+(Number(q.quote_total)||0),0))],['Booked Leads (from period enquiries)',booked.length,monthBooked.length,rows().filter(l=>status(l)==='Booked').length],['Booking Value (manual CRM values)',money(booked.reduce((s,l)=>s+(Number(l.booking_value)||0),0)),money(rows().filter(l=>status(l)==='Booked'&&isInRange(l.first_seen_at,'month')).reduce((s,l)=>s+(Number(l.booking_value)||0),0)),money(rows().filter(l=>status(l)==='Booked').reduce((s,l)=>s+(Number(l.booking_value)||0),0))]];
- return `${heading('Business overview','Synced from CRM database · refreshed just now',rangeButtons())}
- <div class="sheet-kpis">${card('New leads',L.length)}${card('Quotations created',Qc.length)}${card('Submitted',submitted)}${card('Quoted value',`<span class="gold">${money(value)}</span>`)}</div>
- <div class="sheet-grid-two"><section class="sheet-card"><div class="sheet-label">Quotation funnel</div>${progress('Created',Qc.length,Qc.length)}${progress(`Submitted · ${Qc.length?Math.round(submitted/Qc.length*100):0}%`,submitted,Qc.length)}${progress('Booked leads',booked.length,Qc.length)}</section><section class="sheet-card"><div class="sheet-label">Quoted value, last 14 days</div>${chart}</section></div>
- <div class="sheet-grid-two sheet-gap"><section class="sheet-card"><div class="sheet-label">Follow-ups due today</div>${due.length?due.map(l=>`<div class="sheet-line"><b>${esc(leadName(l))}</b><span>${fmtDate(l.next_follow_up)}</span></div>`).join(''):'<p class="sheet-muted">No follow-ups scheduled for today</p>'}</section><section class="sheet-card"><div class="sheet-label">Overdue follow-ups</div>${overdue.length?overdue.map(l=>`<div class="sheet-line"><b>${esc(leadName(l))}</b><span>${fmtDate(l.next_follow_up)}</span></div>`).join(''):'<p class="sheet-muted">No overdue follow-ups</p>'}</section></div>
- <section class="sheet-card sheet-gap"><div class="sheet-label">Business performance</div><div class="sheet-table-wrap"><table class="sheet-table"><thead><tr><th>Metric</th><th>Today</th><th>This month</th><th>Overall (active records)</th></tr></thead><tbody>${rowsPerf.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</tbody></table></div></section>
- <div class="sheet-grid-two sheet-gap"><section class="sheet-card"><div class="sheet-label">Lead status breakdown</div><div class="sheet-table-wrap"><table class="sheet-table"><thead><tr><th>Lead status</th><th>Today's leads</th><th>This month's leads</th><th>All active leads</th></tr></thead><tbody>${STATUSES.map(s=>`<tr><td>${statusPill(s)}</td><td>${L.filter(l=>status(l)===s).length}</td><td>${rows().filter(l=>status(l)===s&&isInRange(l.first_seen_at,'month')).length}</td><td>${rows().filter(l=>status(l)===s).length}</td></tr>`).join('')}</tbody></table></div></section><section class="sheet-card"><div class="sheet-label">Activity summary</div><div class="sheet-table-wrap"><table class="sheet-table"><thead><tr><th>Activity</th><th>Today</th><th>This month</th><th>Overall</th></tr></thead><tbody>${[['Build Events','build'],['Download Events','download'],['Inactivity Events','inactive']].map(([label,type])=>`<tr><td>${label}</td><td>${events().filter(e=>e.event_type===type&&dayKey(e.created_at)===today).length}</td><td>${monthEvents.filter(e=>e.event_type===type).length}</td><td>${events().filter(e=>e.event_type===type).length}</td></tr>`).join('')}</tbody></table></div></section></div>`;
+var A=P(range),T=P('today'),M=P('month'),O=P('all'),all=leads(),today=dk(new Date()),act=all.filter(function(l){return l.next&&['Booked','Lost','Not Interested'].indexOf(l.st)<0}),due=act.filter(function(l){return dk(l.next)===today}),over=act.filter(function(l){return dk(l.next)<today});
+function fl(a,e){var q=function(l){var i=String(l.qids).split(',');return esc(i[i.length-1].trim())};return a.length?mt(['Quotation ID','Session ID','Customer Name','Next Contact Date','Lead Status'],a.map(function(l){return ['<a data-lead="'+esc(l.id)+'" href="#" onclick="return false">'+q(l)+'</a>',esc(l.id),esc(l.name),fd(l.next),cell('Lead Status',l.st)]})):'<div class="mu" style="margin-top:12px">'+e+'</div>'}
+var days=[];for(var i=13;i>=0;i--){var d=new Date();d.setDate(d.getDate()-i);days.push(dk(d))}var Q=uq(),sums=days.map(function(k){return Q.filter(function(q){return dk(q['Created At'])===k}).reduce(function(s,q){return s+(Number(q['Quote Total'])||0)},0)}),mx=Math.max.apply(null,sums.concat([1]));
+var svg='<svg viewBox="0 0 560 150" width="100%" role="img" aria-label="Quoted value, last 14 days">'+sums.map(function(v,i){var h=Math.round(v/mx*110);return '<rect x="'+(i*40+6)+'" y="'+(120-h)+'" width="28" height="'+Math.max(h,2)+'" rx="5" fill="#D4A95A" opacity="'+(v?1:.25)+'"><title>'+days[i]+': '+inr(v)+'</title></rect><text x="'+(i*40+20)+'" y="142" font-size="10" text-anchor="middle" fill="#A39B90">'+days[i].slice(8)+'</text>'}).join('')+'</svg>';
+var row=function(n,f){return [n,f(T),f(M),f(O)]};
+return '<div class="grid k4"><div class="card"><div class="lbl">New leads</div><div class="big">'+A.leads+'</div></div><div class="card"><div class="lbl">Quotations created</div><div class="big">'+A.quotes+'</div></div><div class="card"><div class="lbl">Submitted</div><div class="big">'+A.sub+'</div></div><div class="card"><div class="lbl">Quoted value</div><div class="big gold">'+money(A.val)+'</div></div></div>'
++'<div class="grid k2"><div class="card"><div class="lbl">Quotation funnel</div>'+bars([['Created',A.quotes,A.quotes],['Submitted · '+(A.quotes?Math.round(A.sub/A.quotes*100):0)+'%',A.sub,A.quotes],['Booked leads',A.booked,A.quotes]],A.quotes)+'</div><div class="card"><div class="lbl">Quoted value, last 14 days</div>'+svg+'</div></div>'
++'<div class="grid k2"><div class="card wrap"><div class="lbl" style="margin-bottom:8px">Follow-ups due today</div>'+fl(due,'No follow-ups scheduled for today')+'</div><div class="card wrap"><div class="lbl" style="margin-bottom:8px">Overdue follow-ups</div>'+fl(over,'No overdue follow-ups')+'</div></div>'
++'<div class="card wrap" style="margin-bottom:16px"><div class="lbl" style="margin-bottom:8px">Business performance</div>'+mt(['Metric','Today','This Month','Overall (active records)'],[row('New Leads',function(x){return x.leads}),row('Quotations Created',function(x){return x.quotes}),row('Quotations Submitted',function(x){return x.sub}),row('Quoted Value',function(x){return inr(x.val)}),row('Booked Leads (from period enquiries)',function(x){return x.booked}),row('Booking Value (manual CRM values)',function(x){return inr(x.bv)})])+'</div>'
++'<div class="grid k2"><div class="card wrap"><div class="lbl" style="margin-bottom:8px">Lead status breakdown</div>'+mt(['Lead Status','Today’s Leads','This Month’s Leads','All Active Leads'],ST.map(function(s){return [cell('Lead Status',s),T.st(s),M.st(s),O.st(s)]}))+'</div>'
++'<div class="card wrap"><div class="lbl" style="margin-bottom:8px">Activity summary</div>'+mt(['Activity','Today','This Month','Overall'],[row('Build Events',function(x){return x.ev('build')}),row('Download Events',function(x){return x.ev('download')}),row('Inactivity Events',function(x){return x.ev('inactive')})])+'<div class="mu" style="margin-top:14px;font-size:12px;line-height:1.6">Leads are grouped by First Seen date. Submitted quotations by latest Updated At date. Booked leads use the current Lead Status of enquiries received in each period. Booking Value is the manually entered CRM value. Overall totals cover records returned by D1 (90-day retention).</div></div></div>'}
+function pipeline(){var L=leads().filter(function(l){return dateOK(l.qc||l.first)});return dbar('Quotation created')+'<div class="board">'+ST.map(function(s){var a=L.filter(function(l){return l.st===s});return '<div class="col" data-col="'+s+'"><div class="lbl">'+s+' · '+a.length+'</div>'+a.map(function(l){return '<div class="lead" draggable="true" data-lead="'+esc(l.id)+'"><b>'+esc(l.name)+'</b><small>'+esc(l.loc)+(l.ev?' · '+fd(l.ev):'')+'</small><small>Quoted '+fd(l.qc||l.first,1)+'</small><span class="gold">'+(l.qv?inr(l.qv):'')+'</span>'+(l.next?'<small>Next: '+fd(l.next)+'</small>':'')+'</div>'}).join('')+'</div>'}).join('')+'</div><div class="mu">Drag a card to change status (on a phone, tap a card and change its status). Tap a card to edit.</div>'}
+var DATEH={'Quotation Created':1,'First Seen':1,'Last Activity':1,'Latest Quotation Date':1,'Event Date':1,'Next Follow-up':1,'Last Contacted Date':1,'Next Contact Date':1,'Created At':1,'Updated At':1,'Expires At':1,'Date / Time':1},TIMEH={'Quotation Created':1,'First Seen':1,'Last Activity':1,'Created At':1,'Updated At':1,'Expires At':1,'Date / Time':1},MONEYH={'Latest Quotation Value':1,'Booking Value':1,'Quote Total':1,'Amount':1},STATH={'Lead Status':1,'Latest Quotation Status':1,'Status':1,'Activity':1};
+function cell(h,v){if(v===''||v==null)return '<span class="mu">-</span>';if(DATEH[h])return fd(v,TIMEH[h]);if(MONEYH[h])return inr(v);if(STATH[h])return '<span class="pill '+(v==='submitted'||v==='Booked'?'ok':v==='Lost'||v==='Not Interested'?'bad':'')+'">'+esc(v)+'</span>';return esc(v)}
+function gtable(rows,hs,attr){return '<div class="card wrap rt" style="padding:0"><table><thead><tr>'+hs.map(function(h){return '<th>'+esc(h)+'</th>'}).join('')+'</tr></thead><tbody>'+rows.map(function(r){return '<tr class="r"'+(attr?attr(r):'')+'>'+hs.map(function(h){return '<td data-label="'+esc(h)+'">'+cell(h,r[h])+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table></div><div class="mu" style="margin-top:10px">'+rows.length+' records</div>'}
+function ymd(y,m,d){return y+'-'+('0'+(m+1)).slice(-2)+'-'+('0'+d).slice(-2)}
+function dpi(attrs,v){var k=dk(v);return '<input class="dpi" readonly placeholder="Select date" '+attrs+' data-v="'+k+'" value="'+(k?fd(k+'T00:00:00'):'')+'">'}
+function dateOK(v){if(!dFrom&&!dTo)return true;var k=dk(v);return !!k&&(!dFrom||k>=dFrom)&&(!dTo||k<=dTo)}
+function dbar(lab){return '<div class="fb"><span class="mu">'+lab+'</span>'+dpi('data-dp="1" data-flt="from" aria-label="From date"',dFrom)+'<span class="mu">to</span>'+dpi('data-dp="1" data-flt="to" aria-label="To date"',dTo)+'<button class="ib" data-qk="today">Today</button><button class="ib" data-qk="7">7 days</button><button class="ib" data-qk="month">This month</button><button class="ib" data-qk="">Clear</button></div>'}
+function bar2(opts,lab){return '<div class="fb"><input id="qs" placeholder="Search" value="'+esc(search)+'" style="flex:1;min-width:180px"><select id="qf" style="width:auto"><option value="all">All status</option>'+opts.map(function(o){return '<option'+(qst===o?' selected':'')+'>'+o+'</option>'}).join('')+'</select></div>'+dbar(lab)}
+function heads(a,k){return D[k]&&D[k].length?D[k]:(a.length?Object.keys(a[0]):[])}
+function match(r,keys){var n=search.toLowerCase();return !n||keys.map(function(k){return r[k]}).join(' ').toLowerCase().indexOf(n)>=0}
+function customers(){var R=D.leads.filter(function(r){return(qst==='all'||(r['Lead Status']||'New')===qst)&&dateOK(r['Quotation Created']||r['First Seen'])&&match(r,['Customer Name','Phone','Location','Session ID'])});return bar2(ST,'Quotation created')+gtable(R,heads(D.leads,'leadHeaders'),function(r){return ' data-lead="'+esc(r['Session ID'])+'"'})}
+function quotes(){var R=D.quotes.filter(function(r){return(qst==='all'||r['Status']===qst)&&dateOK(r['Created At'])&&match(r,['Customer Name','Phone','Location','Quote ID','Session ID'])});return bar2(['generated','submitted'],'Created')+gtable(R,heads(D.quotes,'quoteHeaders'))}
+function activity(){var R=D.events.filter(function(r){return(qst==='all'||r['Activity']===qst)&&dateOK(r['Date / Time'])&&match(r,['Session ID','Quote ID','Activity'])});return bar2(['build','download','inactive'],'Date')+gtable(R,heads(D.events,'eventHeaders'))}
+function prep(){var lq={};D.quotes.forEach(function(q){var k=q['Session ID'],p=lq[k];if(!p||String(q['Updated At'])>String(p['Updated At']))lq[k]=q});D.leads.forEach(function(r){var q=lq[r['Session ID']];r['Quotation Created']=q?q['Created At']:''});D.leads.forEach(function(r){if(r['Event Date']===''||r['Event Date']==null)r['Event Date']=r['Latest Quotation Date']||''});var h=(D.leadHeaders||[]).map(function(x){return x==='First Seen'?'Quotation Created':x==='Latest Quotation Date'?'Event Date':x});D.leadHeaders=h.filter(function(x,i){return h.indexOf(x)===i})}
+function calHide(){$('#cal').style.display='none'}
+function calDraw(){var y=CAL.y,m=CAL.m,first=new Date(y,m,1).getDay(),n=new Date(y,m+1,0).getDate(),sel=CAL.inp.dataset.v||'',td=dk(new Date()),h='<div class="ch"><button type="button" data-cn="-1" aria-label="Previous month">‹</button><b>'+new Date(y,m,1).toLocaleString('en-IN',{month:'long',year:'numeric'})+'</b><button type="button" data-cn="1" aria-label="Next month">›</button></div><div class="cg">'+['S','M','T','W','T','F','S'].map(function(x){return '<i>'+x+'</i>'}).join('');for(var i=0;i<first;i++)h+='<span></span>';for(var d=1;d<=n;d++){var k=ymd(y,m,d);h+='<button type="button" data-cd="'+k+'" class="'+(k===sel?'sel':k===td?'td':'')+'">'+d+'</button>'}$('#cal').innerHTML=h+'</div><div class="cf"><button type="button" data-cd="today">Today</button><button type="button" data-cd="">Clear</button></div>'}
+function calOpen(inp){var v=inp.dataset.v,d=v?new Date(v+'T00:00:00'):new Date();CAL.inp=inp;CAL.y=d.getFullYear();CAL.m=d.getMonth();calDraw();var c=$('#cal');c.style.display='block';var r=inp.getBoundingClientRect(),w=c.offsetWidth,h=c.offsetHeight,t=r.bottom+6;if(t+h>innerHeight-8)t=Math.max(8,r.top-h-6);c.style.left=Math.max(8,Math.min(r.left,innerWidth-w-8))+'px';c.style.top=t+'px'}
+function calPick(k){if(k==='today')k=dk(new Date());var i=CAL.inp;i.dataset.v=k;i.value=k?fd(k+'T00:00:00'):'';calHide();i.dispatchEvent(new Event('change',{bubbles:true}))}
+function quick(k){var n=new Date(),t=dk(n);if(k==='today'){dFrom=t;dTo=t}else if(k==='7'){var a=new Date();a.setDate(a.getDate()-6);dFrom=dk(a);dTo=t}else if(k==='month'){dFrom=t.slice(0,8)+'01';dTo=t}else{dFrom='';dTo=''}render()}
+function render(){var T={overview:['Business overview',overview],pipeline:['Lead pipeline',pipeline],customers:['Customer CRM',customers],quotes:['Quotations',quotes],activity:['Activity Log',activity]};$('#ttl').textContent=T[tab][0];$('#rng').style.display=tab==='overview'?'flex':'none';$('#v').innerHTML=loadError?'<div class=\"card\"><h2>CRM data unavailable</h2><p class=\"mu\">Could not load records from Cloudflare D1.</p><p class=\"mu\">'+esc(loadError)+'</p><button class=\"ib\" id=\"rf\">Try again</button></div>':T[tab][1]();document.querySelectorAll('.nav').forEach(function(b){b.classList.toggle('on',b.dataset.tab===tab)})}
+async function save(id,ch,done){
+  var map={'Lead Status':'lead_status','Next Contact Date':'next_contact_date','Next Follow-up':'next_follow_up','Last Contacted Date':'last_contacted_date','Follow-up Count':'follow_up_count','Booking Value':'booking_value','Lost Reason':'lost_reason','Follow-up Notes':'follow_up_notes'};
+  var body={};Object.keys(ch).forEach(function(k){if(map[k])body[map[k]]=ch[k]===''?null:ch[k]});
+  try {
+    await api.patch('/leads/'+encodeURIComponent(id),body);
+    toast('Saved');
+    if(done)done();
+    return true;
+  } catch(e) {
+    toast('Not saved: '+(e.message||e));
+    await load().catch(function(){});
+    render();
+    return false;
+  }
 }
-function pipeline(){const filtered=rows().filter(l=>!state.from||dayKey(l.first_seen_at)>=state.from).filter(l=>!state.to||dayKey(l.first_seen_at)<=state.to);return `${heading('Lead pipeline',`${filtered.length} leads`, '<button class="sheet-button" data-refresh>Refresh</button>')}<div class="sheet-filterline"><label>Quotation created <input type="date" id="pipeFrom" value="${esc(state.from)}"></label><span>to</span><label><input type="date" id="pipeTo" value="${esc(state.to)}"></label><button class="sheet-button" data-quick="today">Today</button><button class="sheet-button" data-quick="7">7 days</button><button class="sheet-button" data-quick="month">This month</button><button class="sheet-button" data-quick="clear">Clear</button></div><div class="sheet-board">${STATUSES.map(s=>{const a=filtered.filter(l=>status(l)===s);return `<section class="sheet-column" data-column="${esc(s)}"><div class="sheet-label">${esc(s)} · ${a.length}</div>${a.map(l=>`<article class="sheet-lead" draggable="true" data-drag="${esc(l.session_id)}"><b>${esc(leadName(l))}</b><small>${esc(l.event_location||'')} · ${fmtDate(l.first_seen_at)}</small><small>Quoted ${fmtDate(l.first_seen_at,true)}</small><strong>${inr(l.latest_quotation_value)}</strong></article>`).join('')}</section>`}).join('')}</div><p class="sheet-muted">Drag a card to change status. Tap a card on mobile to edit its status.</p>`;}
-function customers(){let L=rows();const q=state.search.toLowerCase();if(q)L=L.filter(l=>[l.session_id,l.customer_name,l.customer_phone,l.customer_email,l.event_location].join(' ').toLowerCase().includes(q));if(state.status)L=L.filter(l=>status(l)===state.status);if(state.from)L=L.filter(l=>dayKey(l.first_seen_at)>=state.from);if(state.to)L=L.filter(l=>dayKey(l.first_seen_at)<=state.to);return `${heading('Customer CRM',`${L.length} records`, '<button class="sheet-button" data-refresh>Refresh</button>')}<div class="sheet-card sheet-filterbar"><label>Search<input id="customerSearch" placeholder="Search" value="${esc(state.search)}"></label><label>Status<select id="customerStatus"><option value="">All status</option>${STATUSES.map(s=>`<option ${state.status===s?'selected':''}>${s}</option>`).join('')}</select></label><label>Quotation created<input id="customerFrom" type="date" value="${esc(state.from)}"></label><label>to<input id="customerTo" type="date" value="${esc(state.to)}"></label><button class="sheet-button" data-filter>Filter</button><button class="sheet-button" data-clear>Clear</button></div><section class="sheet-table-wrap sheet-card"><table class="sheet-table sheet-wide"><thead><tr><th>Session ID</th><th>Customer name</th><th>Phone</th><th>Location</th><th>Quotation created</th><th>Last activity</th><th>Quotation count</th><th>Build count</th><th>Download / submit count</th><th>Inactivity count</th><th>Quotation IDs</th><th>Latest quotation status</th><th>Event date</th><th>Latest quotation value</th><th>Lead status</th><th>Next follow-up</th><th>Follow-up notes</th><th>Booking value</th><th>Lost reason</th><th>Version count</th><th>Comments</th><th>Follow-up count</th><th>Last contacted date</th><th>Next contact date</th><th>First seen</th><th>Actions</th></tr></thead><tbody>${L.map(l=>`<tr><td><code>${esc((l.session_id||'').slice(0,18))}…</code></td><td>${esc(leadName(l))}</td><td>${esc(l.customer_phone||'—')}</td><td>${esc(l.event_location||'—')}</td><td>${fmtDate(l.first_seen_at,true)}</td><td>${fmtDate(l.last_activity_at,true)}</td><td>${Number(l.quote_count)||0}</td><td>${Number(l.build_count)||0}</td><td>${Number(l.download_count)||0}</td><td>${Number(l.inactivity_count)||0}</td><td>${esc(quoteIds(l.quote_ids_json))}</td><td>${esc(l.latest_quotation_status||'—')}</td><td>${fmtDate(l.event_date)}</td><td class="gold">${inr(l.latest_quotation_value)}</td><td>${statusPill(status(l))}</td><td>${fmtDate(l.next_follow_up)}</td><td>${esc(l.follow_up_notes||'—')}</td><td>${l.booking_value?inr(l.booking_value):'—'}</td><td>${esc(l.lost_reason||'—')}</td><td>${Number(l.version_count)||0}</td><td>${esc(l.latest_comments||'—')}</td><td>${Number(l.follow_up_count)||0}</td><td>${fmtDate(l.last_contacted_date)}</td><td>${fmtDate(l.next_contact_date)}</td><td>${fmtDate(l.first_seen_at,true)}</td><td><div class="sheet-actions"><button title="View" data-view="${esc(l.session_id)}">${icon('view')}</button><button title="Edit" data-edit="${esc(l.session_id)}">${icon('edit')}</button><button title="Refresh" data-refresh>${icon('refresh')}</button><button title="Delete" data-delete="${esc(l.session_id)}">${icon('delete')}</button></div></td></tr>`).join('')||'<tr><td colspan="26" class="sheet-muted">No customer records found.</td></tr>'}</tbody></table></section>`;}
-function quotations(){let Q=quotes();const q=state.search.toLowerCase();if(q)Q=Q.filter(x=>[x.customer_name,x.customer_phone,x.customer_email,x.event_location,x.quote_id].join(' ').toLowerCase().includes(q));if(state.status)Q=Q.filter(x=>x.status===state.status);return `${heading('Quotations',`${Q.length} quotations`,'<button class="sheet-button" data-refresh>Refresh</button>')}<div class="sheet-card sheet-filterbar"><label>Search<input id="quoteSearch" placeholder="Name, phone, location, quote ID" value="${esc(state.search)}"></label><label>Status<select id="quoteStatus"><option value="">All status</option><option value="generated" ${state.status==='generated'?'selected':''}>Generated</option><option value="submitted" ${state.status==='submitted'?'selected':''}>Submitted</option></select></label><button class="sheet-button" data-filter>Filter</button><button class="sheet-button" data-clear>Clear</button></div><section class="sheet-card sheet-table-wrap"><table class="sheet-table"><thead><tr><th>Quote ID</th><th>Customer</th><th>Phone</th><th>Location</th><th>Event date</th><th>Revision</th><th>Total</th><th>Status</th><th>Created</th><th>Updated</th></tr></thead><tbody>${Q.map(q=>`<tr><td><code>${esc(q.quote_id)}</code></td><td>${esc(q.customer_name)}</td><td>${esc(q.customer_phone)}</td><td>${esc(q.event_location)}</td><td>${fmtDate(q.event_date)}</td><td>${q.revision||1}</td><td class="gold">${inr(q.quote_total)}</td><td>${esc(q.status)}</td><td>${fmtDate(q.created_at,true)}</td><td>${fmtDate(q.updated_at,true)}</td></tr>`).join('')||'<tr><td colspan="10" class="sheet-muted">No quotations found.</td></tr>'}</tbody></table></section>`;}
-function activity(){const names=Object.fromEntries(rows().map(l=>[l.session_id,leadName(l)]));return `${heading('Activity log',`${events().length} activity records`,'<button class="sheet-button" data-refresh>Refresh</button>')}<section class="sheet-card sheet-table-wrap"><table class="sheet-table"><thead><tr><th>Customer</th><th>Activity</th><th>Quote ID</th><th>Revision</th><th>Amount</th><th>Date / time</th></tr></thead><tbody>${events().map(e=>`<tr><td>${esc(names[e.session_id]||'Visitor')}</td><td>${esc(e.event_type==='build'?'Build':e.event_type==='download'?'Download':'Inactivity')}</td><td><code>${esc(e.quote_id)}</code></td><td>${e.revision||'—'}</td><td>${inr(e.amount)}</td><td>${fmtDate(e.created_at,true)}</td></tr>`).join('')||'<tr><td colspan="6" class="sheet-muted">No activity yet.</td></tr>'}</tbody></table></section>`;}
-function detailDrawer(l){const el=document.createElement('div');el.className='sheet-drawer-backdrop';el.innerHTML=`<aside class="sheet-drawer"><button class="sheet-drawer-close" data-close>×</button><h2>${esc(leadName(l))}</h2><p>${esc(l.event_location||'')} · ${esc(l.customer_phone||'')}</p><label>Status<select id="editStatus">${STATUSES.map(s=>`<option ${status(l)===s?'selected':''}>${s}</option>`).join('')}</select></label><label>Next follow-up<input id="editFollow" type="date" value="${esc(dayKey(l.next_follow_up))}"></label><label>Last contacted date<input id="editLastContact" type="date" value="${esc(dayKey(l.last_contacted_date))}"></label><label>Next contact date<input id="editNextContact" type="date" value="${esc(dayKey(l.next_contact_date))}"></label><label>Booking value<input id="editBooking" type="number" min="0" value="${esc(l.booking_value||'')}"></label><label>Lost reason<input id="editLost" value="${esc(l.lost_reason||'')}"></label><label>Follow-up notes<textarea id="editNotes">${esc(l.follow_up_notes||'')}</textarea></label><button class="sheet-primary" data-save="${esc(l.session_id)}">Save changes</button></aside>`;document.body.append(el);el.querySelector('[data-close]').addEventListener('click',()=>el.remove());el.addEventListener('click',e=>{if(e.target===el)el.remove();});el.querySelector('[data-save]').addEventListener('click',async e=>{const b=e.currentTarget;const body={lead_status:el.querySelector('#editStatus').value,next_follow_up:el.querySelector('#editFollow').value||null,last_contacted_date:el.querySelector('#editLastContact').value||null,next_contact_date:el.querySelector('#editNextContact').value||null,booking_value:el.querySelector('#editBooking').value===''?null:Number(el.querySelector('#editBooking').value),lost_reason:el.querySelector('#editLost').value,follow_up_notes:el.querySelector('#editNotes').value};b.disabled=true;b.textContent='Saving…';try{await api.patch(`/leads/${encodeURIComponent(l.session_id)}`,body);el.remove();await rerender(location.hash.slice(1).split('?')[0]||'customers');}catch(err){b.disabled=false;b.textContent='Save changes';alert('Save failed: '+err.message);}});return el;}
-const titles={dashboard:'Overview',pipeline:'Pipeline',customers:'Customers',quotations:'Quotations',activity:'Activity'};
-export const WorkspacePages=Object.fromEntries(Object.entries({dashboard:overview,pipeline,customers,quotations,activity}).map(([key,fn])=>[key,{title:titles[key],async render(){try{await load();return `<div class="sheet-workspace">${fn()}</div>`;}catch(e){console.error(e);return `<div class="sheet-error"><h2>CRM data unavailable</h2><p>We couldn't load your CRM records from the database.</p><button class="sheet-button" data-refresh>Try again</button><small>${esc(e.message||'')}</small></div>`;}},afterRender(){bind();}}]));
-function bind(){document.querySelectorAll('[data-refresh]').forEach(b=>b.addEventListener('click',()=>location.reload()));document.querySelectorAll('[data-range]').forEach(b=>b.addEventListener('click',()=>{state.range=b.dataset.range;rerender('dashboard');}));
- const pipeFrom=document.getElementById('pipeFrom'),pipeTo=document.getElementById('pipeTo');[pipeFrom,pipeTo].forEach(el=>el?.addEventListener('change',()=>{state.from=pipeFrom?.value||'';state.to=pipeTo?.value||'';rerender('pipeline');}));
- document.querySelectorAll('[data-quick]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.quick;state.from='';state.to='';if(v==='today')state.from=nowKey(),state.to=nowKey();else if(v==='7'){const d=new Date();d.setDate(d.getDate()-6);state.from=dayKey(d);state.to=nowKey();}else if(v==='month'){state.from=nowKey().slice(0,7)+'-01';state.to=nowKey();}rerender('pipeline');}));
- document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{state.search=document.getElementById('customerSearch')?.value??document.getElementById('quoteSearch')?.value??'';state.status=document.getElementById('customerStatus')?.value??document.getElementById('quoteStatus')?.value??'';state.from=document.getElementById('customerFrom')?.value||'';state.to=document.getElementById('customerTo')?.value||'';rerender(location.hash.slice(1).split('?')[0]);}));
- document.querySelectorAll('[data-clear]').forEach(b=>b.addEventListener('click',()=>{state.search='';state.status='';state.from='';state.to='';rerender(location.hash.slice(1).split('?')[0]);}));
- document.getElementById('customerSearch')?.addEventListener('keydown',e=>{if(e.key==='Enter'){state.search=e.target.value;rerender('customers');}});document.getElementById('quoteSearch')?.addEventListener('keydown',e=>{if(e.key==='Enter'){state.search=e.target.value;rerender('quotations');}});
- document.querySelectorAll('[data-view],[data-edit]').forEach(b=>b.addEventListener('click',()=>{const l=rows().find(x=>x.session_id=== (b.dataset.view||b.dataset.edit));if(l)detailDrawer(l);}));
- document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('Delete this customer session and its quotation history?'))return;try{await api.delete(`/leads/${encodeURIComponent(b.dataset.delete)}`);await rerender('customers');}catch(e){alert('Could not delete record: '+e.message);}}));
- document.querySelectorAll('[data-drag]').forEach(card=>{card.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',card.dataset.drag);});card.addEventListener('click',()=>{const l=rows().find(x=>x.session_id===card.dataset.drag);if(l)detailDrawer(l);});});
- document.querySelectorAll('[data-column]').forEach(col=>{col.addEventListener('dragover',e=>e.preventDefault());col.addEventListener('drop',async e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');if(!id)return;try{await api.patch(`/leads/${encodeURIComponent(id)}`,{lead_status:col.dataset.column});await rerender('pipeline');}catch(err){alert('Status update failed: '+err.message);}});});
- document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('.sheet-drawer-backdrop').remove()));
- document.querySelectorAll('[data-save]').forEach(b=>b.addEventListener('click',async()=>{const body={lead_status:document.getElementById('editStatus').value,next_follow_up:document.getElementById('editFollow').value||null,booking_value:document.getElementById('editBooking').value===''?null:Number(document.getElementById('editBooking').value),lost_reason:document.getElementById('editLost').value,follow_up_notes:document.getElementById('editNotes').value};try{await api.patch(`/leads/${encodeURIComponent(b.dataset.save)}`,body);document.querySelector('.sheet-drawer-backdrop')?.remove();await rerender('customers');}catch(e){alert('Save failed: '+e.message);}}));
+var EDIT=['Lead Status','Next Contact Date','Next Follow-up','Last Contacted Date','Follow-up Count','Booking Value','Lost Reason','Follow-up Notes'],EDATE={'Next Contact Date':1,'Next Follow-up':1,'Last Contacted Date':1};
+function drawer(id){var r=D.leads.filter(function(x){return x['Session ID']===id})[0];if(!r)return;var p=String(r['Phone']||'').replace(/\D/g,'');if(p.length===10)p='91'+p;
+var HL=heads(D.leads,'leadHeaders'),f=HL.filter(function(h){return EDIT.indexOf(h)>=0}).map(function(h,i){var v=r[h],id='f'+i,inp;if(h==='Lead Status')inp='<select id="'+id+'" data-f="'+h+'">'+ST.map(function(s){return '<option'+(s===(v||'New')?' selected':'')+'>'+s+'</option>'}).join('')+'</select>';else if(EDATE[h])inp=dpi('id="'+id+'" data-f="'+h+'" data-dp="1"',v);else if(h==='Follow-up Notes')inp='<textarea id="'+id+'" data-f="'+h+'" rows="4">'+esc(v)+'</textarea>';else if(h==='Booking Value'||h==='Follow-up Count')inp='<input id="'+id+'" data-f="'+h+'" type="number" min="0" value="'+esc(v)+'">';else inp='<input id="'+id+'" data-f="'+h+'" value="'+esc(v)+'">';return '<label for="'+id+'">'+h+'</label>'+inp}).join('');
+var ro=HL.filter(function(h){return EDIT.indexOf(h)<0}).map(function(h){return '<div class="kv"><span class="mu">'+esc(h)+'</span><span>'+cell(h,r[h])+'</span></div>'}).join('');
+$('#dr').innerHTML='<h2 style="font:600 28px \'Cormorant Garamond\',serif;margin:0">'+esc(r['Customer Name'])+'</h2><div class="mu" style="margin:6px 0 12px">'+esc(r['Location'])+' · '+esc(r['Phone'])+'</div>'+(p?'<a class="btn" style="text-decoration:none;display:inline-block;margin-right:8px" href="https://wa.me/'+p+'" target="_blank" rel="noopener">WhatsApp</a><a class="btn g" style="text-decoration:none;display:inline-block" href="tel:+'+p+'">Call</a>':'')+f
++'<div style="display:flex;gap:8px;margin:18px 0 22px"><button class="btn" id="sv">Save</button><button class="btn g" data-close="1">Close</button></div><div class="lbl" style="margin-bottom:6px">All details</div>'+ro;$('#dr').classList.add('open');
+$('#sv').onclick=function(){var ch={};document.querySelectorAll('#dr [data-f]').forEach(function(e){ch[e.dataset.f]=e.dataset.dp?(e.dataset.v||''):e.value});save(id,ch,function(){$('#dr').classList.remove('open');load().then(render).catch(function(){render()})})}}
+function workspaceMarkup(){
+  return '<header><div><h1 id="ttl">Business overview</h1><div class="sub" id="sync">Loading…</div></div>'+
+    '<div style="display:flex;gap:10px;flex-wrap:wrap"><div class="seg" id="rng"><button data-range="today">Today</button><button data-range="month" class="on">This month</button><button data-range="all">All</button></div><button class="ib" id="rf">Refresh</button></div></header>'+
+    '<section id="v"></section><aside class="dr" id="dr" aria-label="Lead details"></aside><div id="toast" role="status"></div><div id="cal" class="cal" role="dialog" aria-label="Choose date"></div>';
 }
-async function rerender(route){const page=WorkspacePages[route]||WorkspacePages.dashboard;const content=document.getElementById('content');content.innerHTML=await page.render();page.afterRender?.();}
+let eventsBound=false, refreshTimer=null;
+function bindWorkspaceEvents(){
+  if(eventsBound)return;
+  eventsBound=true;
+  document.addEventListener('click',function(e){
+    var t=e.target.closest&&e.target.closest('[data-tab]');
+    if(t){tab=t.dataset.tab;search='';qst='all';dFrom='';dTo='';calHide();render();return;}
+  });
+  // Keep the original dashboard's delegated handlers and calendar behaviour.
+  document.addEventListener('click',function(e){var tg=e.target;if(!tg||!tg.closest||!document.getElementById('content')?.contains(tg))return;
+    if(tg.id==='rf'||tg.closest('#rf')){load().then(render).catch(function(){});return;}
+  });
+  if(!refreshTimer) refreshTimer=setInterval(function(){
+    var dr=document.getElementById('dr');
+    if(dr&&!dr.classList.contains('open')&&document.visibilityState==='visible')load().then(render).catch(function(){});
+  },60000);
+}
+export const WorkspacePages = {
+  dashboard:{
+    title:'Business overview',
+    render(){ return workspaceMarkup(); },
+    afterRender(){
+      bindWorkspaceEvents();
+      render();
+      load().then(render).catch(render);
+      // Original page-level handlers, attached once to the CRM content.
+      if(!window.__kpSheetsHandlersBound){
+        window.__kpSheetsHandlersBound=true;
+        document.addEventListener('click',function(e){
+          var tg=e.target;
+          if(!tg||!tg.closest||!document.getElementById('content')?.contains(tg))return;
+          if(tg.classList&&tg.classList.contains('dpi')){calOpen(tg);return}
+          var cn=tg.closest('[data-cn]');if(cn){CAL.m+=Number(cn.dataset.cn);if(CAL.m<0){CAL.m=11;CAL.y--}if(CAL.m>11){CAL.m=0;CAL.y++}calDraw();return}
+          var cd=tg.closest('[data-cd]');if(cd){calPick(cd.dataset.cd);return}
+          var qk=tg.closest('[data-qk]');if(qk){quick(qk.dataset.qk);return}
+          if(!tg.closest('#cal'))calHide();
+          var t=tg.closest('[data-range],[data-lead],[data-close],[data-q]');
+          if(!t)return;
+          if(t.dataset.range){range=t.dataset.range;document.querySelectorAll('#rng button').forEach(function(b){b.classList.toggle('on',b===t)});render()}
+          else if(t.dataset.lead){drawer(t.dataset.lead)}
+          else if(t.dataset.close){$('#dr').classList.remove('open')}
+          else if(t.dataset.q){openQ[t.dataset.q]=!openQ[t.dataset.q];render()}
+        });
+        document.addEventListener('input',function(e){if(e.target.id==='qs'){search=e.target.value;var p=e.target.selectionStart;render();var i=$('#qs');if(i){i.focus();i.setSelectionRange(p,p)}}});
+        document.addEventListener('change',function(e){if(e.target.id==='qf'){qst=e.target.value;render()}else if(e.target.dataset&&e.target.dataset.flt){if(e.target.dataset.flt==='from')dFrom=e.target.dataset.v||'';else dTo=e.target.dataset.v||'';render()}});
+        var dragId=null;
+        document.addEventListener('dragstart',function(e){var c=e.target.closest&&e.target.closest('.lead');if(c){dragId=c.dataset.lead;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragId)}});
+        document.addEventListener('dragover',function(e){var c=e.target.closest&&e.target.closest('.col');if(c&&dragId){e.preventDefault();c.classList.add('over')}});
+        document.addEventListener('dragleave',function(e){var c=e.target.closest&&e.target.closest('.col');if(c)c.classList.remove('over')});
+        document.addEventListener('drop',function(e){var c=e.target.closest&&e.target.closest('.col');if(!c||!dragId)return;e.preventDefault();var s=c.dataset.col,id=dragId;dragId=null;var r=D.leads.filter(function(x){return x['Session ID']===id})[0];if(!r||(r['Lead Status']||'New')===s){render();return}r['Lead Status']=s;render();save(id,{'Lead Status':s})});
+        document.addEventListener('keydown',function(e){if(e.key==='Escape'){var dr=$('#dr');if(dr)dr.classList.remove('open');calHide()}});
+        window.addEventListener('resize',calHide);
+        document.addEventListener('scroll',function(e){if(e.target&&e.target.id==='dr')calHide()},true);
+      }
+    }
+  },
+  pipeline:{title:'Lead pipeline',render(){tab='pipeline';return workspaceMarkup()},afterRender(){WorkspacePages.dashboard.afterRender();}},
+  customers:{title:'Customer CRM',render(){tab='customers';return workspaceMarkup()},afterRender(){WorkspacePages.dashboard.afterRender();}},
+  quotations:{title:'Quotations',render(){tab='quotes';return workspaceMarkup()},afterRender(){WorkspacePages.dashboard.afterRender();}},
+  activity:{title:'Activity Log',render(){tab='activity';return workspaceMarkup()},afterRender(){WorkspacePages.dashboard.afterRender();}}
+};

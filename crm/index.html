@@ -57,67 +57,25 @@
 </template>
 
 <!-- Main CRM layout template -->
-<template id="tpl-main">
-  <div class="crm-layout">
-    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
-      <div class="sidebar-header">
-        <a href="#dashboard" class="sidebar-brand" data-nav>
-          <img src="https://images.kartheekphotography.com/src/logo/logo.webp" alt="" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'KP'}))" class="sidebar-logo">
-          <span>Kartheek Photography</span>
-        </a>
-      </div>
-      <nav class="sidebar-nav" id="sidebarNav">
-        <a href="#dashboard" class="nav-item active" data-nav><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Overview</span></a>
-        <a href="#pipeline" class="nav-item" data-nav><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="5" height="13" rx="1"/></svg><span>Pipeline</span></a>
-        <a href="#customers" class="nav-item" data-nav><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Customers</span></a>
-        <a href="#quotations" class="nav-item" data-nav><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><span>Quotations</span></a>
-        <a href="#activity" class="nav-item" data-nav><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12h8M8 8h8M8 16h5"/></svg><span>Activity</span></a>
-      </nav>
-      <div class="sidebar-footer">
-        <button class="btn btn-ghost btn-full" id="signOutBtn">Sign out</button>
-        <div class="sidebar-version">v1.0.0</div>
-      </div>
-    </aside>
-
-    <div class="main-wrapper">
-      <header class="topbar" id="topbar">
-        <button class="menu-toggle" id="menuToggle" aria-label="Toggle menu" aria-expanded="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-        </button>
-        <h1 class="page-title" id="pageTitle">Overview</h1>
-        <div class="topbar-actions">
-          <button class="icon-btn" id="cmdPaletteBtn" aria-label="Command palette (Ctrl+K)" title="Command palette (Ctrl+K)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <kbd class="kbd-hint">⌘K</kbd>
-          </button>
-          <div class="user-menu" id="userMenu">
-            <button class="user-avatar" id="userAvatar" aria-haspopup="true" aria-expanded="false">KP</button>
-            <div class="user-dropdown" id="userDropdown" hidden>
-              <div class="user-info">
-                <span class="user-email" id="userEmail"></span>
-                <span class="user-role">Owner</span>
-              </div>
-              <a href="#settings" class="dropdown-item" data-nav>Settings</a>
-              <a href="#sessions" class="dropdown-item" data-nav>Active sessions</a>
-              <button class="dropdown-item danger" id="signOutBtn2">Sign out</button>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <main class="content" id="content" role="main"></main>
+<template id="tpl-main"><div class="app">
+  <nav class="side" id="sidebar" aria-label="CRM navigation">
+    <div class="logo"><img src="https://images.kartheekphotography.com/src/logo/logo.webp" alt="Kartheek Photography" onerror="this.replaceWith(document.createTextNode('Kartheek Photography'))"></div>
+    <button class="nav on" type="button" data-tab="overview">Overview</button>
+    <button class="nav" type="button" data-tab="pipeline">Pipeline</button>
+    <button class="nav" type="button" data-tab="customers">Customers</button>
+    <button class="nav" type="button" data-tab="quotes">Quotations</button>
+    <button class="nav" type="button" data-tab="activity">Activity</button>
+    <div class="crm-side-bottom">
+      <button class="ib" id="signOutBtn" type="button">Sign out</button>
+      <span>v1.0.0</span>
     </div>
-
-    <!-- Mobile bottom nav -->
-    <nav class="bottom-nav" id="bottomNav" aria-label="Mobile navigation">
-      <a href="#dashboard" class="bottom-nav-item active" data-nav><span>Overview</span></a>
-      <a href="#pipeline" class="bottom-nav-item" data-nav><span>Pipeline</span></a>
-      <a href="#customers" class="bottom-nav-item" data-nav><span>Customers</span></a>
-      <a href="#quotations" class="bottom-nav-item" data-nav><span>Quotes</span></a>
-      <a href="#activity" class="bottom-nav-item" data-nav><span>Activity</span></a>
-    </nav>
-  </div>
-</template>
+  </nav>
+  <div id="userMenu" style="display:none"><button id="userAvatar" type="button">KP</button><div id="userDropdown" hidden></div></div>
+  <main>
+    <h1 id="pageTitle" hidden>Business overview</h1>
+    <div id="content"></div>
+  </main>
+</div></template>
 
 <!-- Toast container -->
 <div id="toastContainer" aria-live="polite" aria-atomic="true"></div>
