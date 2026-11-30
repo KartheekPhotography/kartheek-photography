@@ -17,7 +17,7 @@ const BLOCKED_PATHS = [
 ];
 
 function isBlockedPath(path) {
-  if (path.startsWith("/src/logo/")) return false;   // favicon, apple-touch-icon and logo are public
+  if (/^\/src\/(logo|effects|qr)\//.test(path)) return false;   // site artwork (favicon, logo, aperture layers, QR) is public
   return BLOCKED_PATHS.some(p => path.startsWith(p));
 }
 
