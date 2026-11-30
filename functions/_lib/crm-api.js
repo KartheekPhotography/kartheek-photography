@@ -482,14 +482,16 @@ async function sendReminder(env, bookingId, body) {
   if (!d) return fail(404, "booking_not_found");
   const to = text(body.to || d.client.email, 254).toLowerCase();
   if (!isValidEmail(to)) return fail(400, "no_email", "This client has no valid email address.");
-  const m = (body.milestone_id ? d.milestones.find((x) => x.id === body.milestone_id) : null) || d.milestones.find((x) => x.due > 0);
+  const m = body.all ? null : (body.milestone_id ? d.milestones.find((x) => x.id === body.milestone_id) : null) || d.milestones.find((x) => x.due > 0);
+  if (body.milestone_id && !body.all && (!m || m.id !== body.milestone_id)) return fail(404, "stage_not_found");
+  if (m && m.due <= 0) return fail(400, "stage_paid", "This stage is already paid in full.");
   if (!m && d.money.due <= 0) return fail(400, "nothing_due", "Nothing is due on this booking.");
   const settings = await getSettings(env);
   const lastInv = d.invoices[0];
   const tpl = paymentReminderEmail({ clientName: d.client.name, eventLabel: d.booking.event_type || "event", milestoneLabel: m ? m.label : "Balance",
     amountDue: m ? m.due : d.money.due, dueDate: m?.due_date ? dmy(m.due_date) : "As soon as possible", balance: d.money.due, invoiceNumber: lastInv?.number || "", payment: settings });
   await mail(env, { to, kind: "reminder", relatedType: "booking", relatedId: bookingId, tpl });
-  await audit(env, "send_reminder", "booking", bookingId, {});
+  await audit(env, "send_reminder", "booking", bookingId, { stage: m ? m.label : "Total balance", amount: m ? m.due : d.money.due });
   return ok({ sent_to: to });
 }
 
