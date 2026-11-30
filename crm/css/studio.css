@@ -391,3 +391,8 @@ html{-webkit-tap-highlight-color:transparent}
 .tbl tr.r:hover td.rowact{background:#1d1914;box-shadow:-16px 0 14px -8px #1d1914}
 @media (max-width:760px){.tbl td.rowact{background:none;box-shadow:none;position:static}.tbl th:last-child{position:static}}
 .qdel{margin-left:6px}
+
+/* notifications: bell + inbox */
+.bellbtn{position:relative;flex:0 0 auto;width:42px;height:42px;display:grid;place-items:center;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:var(--ink,#efeae2);cursor:pointer}
+.bellbtn .ic{width:20px;height:20px}.bellbtn .bdg{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#e0a96d;color:#14100b;font:600 11px/18px "DM Sans",sans-serif;text-align:center;font-style:normal}
+.nrow{background:none;border:0;color:inherit;font:inherit;cursor:pointer}.nrow.unread .t b:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#e0a96d;margin-right:8px;vertical-align:middle}

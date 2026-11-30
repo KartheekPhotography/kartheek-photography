@@ -7,6 +7,7 @@ import { sendEmail, logFailedEmail } from "./email.js";
 import { quotationEmail, invoiceEmail, paymentReminderEmail, driveLinkEmail, termSheetEmail } from "./emailTemplates.js";
 import { standardStages, splitByPct, termStages, detectCase } from "./term-sheet.js";
 import pdf from "./pdf.js";
+import { notify, getPrefs, setPrefs, runReminders } from "./notify.js";
 
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store, private" } });
 const fail = (status, code, message) => json(status, { success: false, code, message: message || code });
@@ -848,6 +849,31 @@ export async function handle({ request, env, params }) {
         return pdfResponse(await invoicePdfBytes(env, inv), `Invoice_${inv.number}.pdf`);
       }
     }
+    /* ---- Notifications (push subscriptions, inbox, preferences) ---- */
+    if (a === "push") {
+      if (id === "key" && m === "GET") return ok({ key: env.VAPID_PUBLIC_KEY || null, configured: !!(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) });
+      if (id === "subscribe" && m === "POST") {
+        const ep = text(body.endpoint, 700), k = body.keys || {};
+        if (!/^https:\/\//.test(ep) || !k.p256dh || !k.auth) return fail(400, "bad_subscription");
+        await env.DB.prepare(`INSERT INTO push_subscriptions (id, endpoint, p256dh, auth, label, created_at, fail_count) VALUES (?, ?, ?, ?, ?, ?, 0)
+          ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth, label=excluded.label, fail_count=0`).bind(uid(), ep, text(k.p256dh, 200), text(k.auth, 100), text(body.label, 80), nowText()).run();
+        return ok({});
+      }
+      if (id === "unsubscribe" && m === "POST") { await env.DB.prepare(`DELETE FROM push_subscriptions WHERE endpoint=?`).bind(text(body.endpoint, 700)).run(); return ok({}); }
+      if (id === "devices" && m === "GET") return ok({ devices: await all(env, `SELECT id, endpoint, label, created_at, last_ok_at, fail_count FROM push_subscriptions ORDER BY created_at DESC`) });
+      if (id === "test" && m === "POST") { const r = await notify(env, { kind: "test", title: "Test notification", body: "Notifications are working on this phone.", url: "/crm/#/overview", force: true, urgency: "high" }); return ok(r); }
+      if (id === "run-reminders" && m === "POST") return ok({ results: await runReminders(env, new Date(), true) });
+    }
+    if (a === "notifications") {
+      if (!id && m === "GET") {
+        const rows = await all(env, `SELECT id, kind, title, body, url, created_at, read_at FROM notifications ORDER BY created_at DESC, rowid DESC LIMIT 60`);
+        const unread = await one(env, `SELECT COUNT(*) AS n FROM notifications WHERE read_at IS NULL`);
+        return ok({ notifications: rows, unread: unread?.n || 0 });
+      }
+      if (id === "read-all" && m === "POST") { await run(env, `UPDATE notifications SET read_at=? WHERE read_at IS NULL`, nowText()); return ok({}); }
+      if (id && b === "read" && m === "POST") { await run(env, `UPDATE notifications SET read_at=COALESCE(read_at, ?) WHERE id=?`, nowText(), id); return ok({}); }
+    }
+    if (a === "notify-prefs") { if (m === "GET") return ok({ prefs: await getPrefs(env) }); if (m === "PUT" || m === "PATCH") return ok({ prefs: await setPrefs(env, body) }); }
     if (a === "emails" && m === "GET") return ok({ emails: await all(env, `SELECT id, to_email, kind, subject, status, error, created_at FROM email_log ORDER BY id DESC LIMIT 200`) });
     return fail(404, "not_found");
   } catch (e) {

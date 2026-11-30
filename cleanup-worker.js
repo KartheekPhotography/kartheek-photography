@@ -1,3 +1,4 @@
+import { runReminders } from "./functions/_lib/notify.js";
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" 
 }[c]));
@@ -121,6 +122,8 @@ export default {
     // Cloudflare may report the every-minute schedule in either form.
     if (controller.cron === "*/1 * * * *" || controller.cron === "* * * * *") {
       ctx.waitUntil(processInactivity(env));
+      /* Daily reminder digest (9 AM IST on) and tomorrow's-shoots alert (6 PM IST on); each is sent once a day. */
+      ctx.waitUntil(runReminders(env).catch((e) => console.error("reminders failed", e)));
     }
     // No retention/cleanup job: nothing is ever deleted automatically.
     // Records are removed only manually from the CRM (Recycle bin -> Delete permanently).

@@ -1,3 +1,4 @@
+import { notifyCardHtml, notifyCardInit } from "./notify.js";
 import { api, register, setHead, go, act, pdf, errMsg } from "./core.js";
 import { $, $$, esc, inr, inrK, fdate, ic, pill, chip, toast, confirmBox, attachDates, ftime, readForm, rangeSeg, inRange } from "./ui.js";
 import { invoiceTable, wireInvoiceRows, waCompose } from "./v-book.js";
@@ -68,6 +69,6 @@ register("settings", async () => {
   setHead("Shown on invoices and payment reminders", "Settings");
   const { settings: s } = await api.get("/settings");
   return { html: `<div class="grid2"><section class="gl orbit pad rv"><h2>Payment details</h2><p class="mut sm" style="margin:4px 0 16px">These appear in every invoice and payment-reminder email.</p><form class="stack" id="sf"><div class="fld"><label>UPI ID</label><input class="in" name="upi_id" value="${esc(s.upi_id || "")}" placeholder="name@bank"></div><div class="fld"><label>Bank details</label><textarea class="in" name="bank_details" rows="5" placeholder="Account name&#10;Account number&#10;IFSC">${esc(s.bank_details || "")}</textarea></div><div class="fld"><label>Note to clients</label><textarea class="in" name="payment_note" placeholder="e.g. Please share the screenshot after payment.">${esc(s.payment_note || "")}</textarea></div><button class="btn" type="submit">${ic("check")} Save details</button></form></section>
-  <section class="gl pad rv"><h2>Account</h2><p class="mut sm" style="margin:4px 0 16px">Signed in with a one-time code.</p><div class="stack"><a class="btn ghost" href="/crm/classic.html">Open classic CRM</a><p class="mut sm">Classic view keeps the original dashboard if you ever need it.</p></div></section></div>`,
-    after(p) { $("#sf", p).onsubmit = (e) => { e.preventDefault(); act($("button", e.target), () => api.put("/settings", readForm(e.target)), "Payment details saved"); }; } };
+  <section class="gl pad rv"><h2>Account</h2><p class="mut sm" style="margin:4px 0 16px">Signed in with a one-time code.</p><div class="stack"><a class="btn ghost" href="/crm/classic.html">Open classic CRM</a><p class="mut sm">Classic view keeps the original dashboard if you ever need it.</p></div></section>${notifyCardHtml()}</div>`,
+    after(p) { notifyCardInit(p); $("#sf", p).onsubmit = (e) => { e.preventDefault(); act($("button", e.target), () => api.put("/settings", readForm(e.target)), "Payment details saved"); }; } };
 });

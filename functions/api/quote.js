@@ -22,7 +22,11 @@ function isValidEmail(v) {
   return v.length <= 254 && EMAIL_RE.test(v);
 }
 
-export async function onRequestPost({ request, env }) {
+import { notifyNewLead, notifySubmitted, notifyBackOnline } from "../_lib/notify.js";
+
+export async function onRequestPost({ request, env, waitUntil }) {
+  /* Owner notifications run in the background and can never affect the visitor's quotation. */
+  const bg = (p) => { try { const q = Promise.resolve(p).catch(() => {}); waitUntil ? waitUntil(q) : null; } catch {} };
   if (!env.DB) return json(503, { success: false, code: "d1_not_configured", message: "Quotation storage is not connected yet." });
   try {
     const body = await request.json();
@@ -52,6 +56,7 @@ export async function onRequestPost({ request, env }) {
     const now = new Date().toISOString().replace("T", " ").replace(/\.\d{3}Z$/, "");
 
     if (action === "create") {
+      const wasNew = !(await env.DB.prepare(`SELECT 1 AS x FROM quote_sessions WHERE session_id=?`).bind(sessionId).first());
       const id = crypto.randomUUID();
       const token = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("");
       const tokenHash = await hashToken(token);
@@ -76,6 +81,7 @@ export async function onRequestPost({ request, env }) {
         .bind(sessionId, name, phone, email || null, city, now, now, JSON.stringify([id]), now, id, id).run();
       await env.DB.prepare(`INSERT INTO quote_session_events (session_id, quote_id, event_type, revision, amount, created_at)
         VALUES (?, ?, 'build', 1, ?, ?)`).bind(sessionId, id, Math.round(body.quote.total), now).run();
+      bg(wasNew ? notifyNewLead(env, { sessionId, name, phone, city, eventDate, total: body.quote.total }) : notifyBackOnline(env, sessionId));
       return json(200, { success: true, id, token, sessionId, revision: 1, status: "generated", inactivityDeadline: deadlineMs() });
     }
 
@@ -131,6 +137,8 @@ export async function onRequestPost({ request, env }) {
       VALUES (?, ?, ?, ?, ?, ?)`)
       .bind(sessionId, id, action === "submit" ? "download" : "build", revision, Math.round(body.quote.total), now).run();
 
+    if (action === "submit") bg(notifySubmitted(env, { sessionId, quoteId: id, revision, name, total: body.quote.total }));
+    else bg(notifyBackOnline(env, sessionId));
     return json(200, {
       success: true, id, sessionId, revision, status, unchanged: !changed,
       inactivityDeadline: action === "submit" ? null : deadlineMs()

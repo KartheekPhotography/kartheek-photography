@@ -1,4 +1,5 @@
 import { api } from "../api.js";
+import { mountBell } from "./notify.js";
 import { $, $$, esc, ic, toast, overlay, attachDates, animateIn, closeAll } from "./ui.js";
 export { api };
 
@@ -68,6 +69,7 @@ export function renderShell(root) {
   root.innerHTML = `<div class="shell"><aside class="side"><a class="brand" href="#/overview"><img src="${LOGO}" alt="Kartheek Photography" onerror="this.outerHTML='<b>Kartheek</b>'"></a>${nav}<div class="grow"></div><button class="nav" id="out" type="button">${ic("out")}<span>Sign out</span></button></aside>
   <div class="main"><header class="top"><div class="ttl"><span class="mo" id="kick"></span><h1 id="ttl"></h1></div><button class="searchbtn" id="sb" type="button">${ic("search")}<span>Search clients, quotes…</span><kbd>Ctrl K</kbd></button><div id="topact" class="row"></div></header><div id="view"></div></div></div>
   <nav class="mnav gl" aria-label="Primary"><i class="ind"></i>${mob}</nav>`;
+  mountBell();
   $("#out").onclick = async () => { try { await api.auth.logout(); } catch {} location.hash = ""; location.reload(); };
   $("#more").onclick = openMore;
   $("#sb").onclick = openSearch; addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openSearch(); } });

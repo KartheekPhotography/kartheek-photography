@@ -60,3 +60,20 @@ Booking → Payments tab: **Term sheet PDF**, **Email term sheet**, **Apply stan
 - New migration `0012_lead_interest.sql` (adds `interest`, `interest_note` to `lead_crm`). Apply: `npx.cmd wrangler d1 migrations apply kartheek-quotes --remote`. Until applied, everything still loads; only saving an interest returns "migration_needed".
 - Set Interest (+ optional reason) in the lead drawer. Shown as a coloured tag on Leads, Pipeline cards and the drawer; filter row "Interest" on Leads.
 - "Back on website" = lead in Contacted / Follow-up / Negotiation / Lost with website activity in the last 48 h that is after the last-contacted date. Such leads (and Hot leads) appear at the top of Overview > Needs attention.
+
+## Phone notifications (installable app)
+
+New leads, "lead is back on the website", daily digest (9 AM IST: follow-ups, shoots, payments due) and a "tomorrow's shoots" heads-up (6 PM IST) are pushed to your phone. Everything also lands in the bell inbox in the app.
+
+One-time setup (PowerShell, use `npx.cmd`):
+
+1. Apply the migration: `npx.cmd wrangler d1 migrations apply kartheek-quotes --remote` (adds 0013, plus 0010-0012 if not yet applied).
+2. Make your keys: `node tools/gen-vapid.mjs` (prints a public and a private key; do not share the private one).
+3. Add them as secrets to the Pages project:
+   `npx.cmd wrangler pages secret put VAPID_PUBLIC_KEY --project-name <your-pages-project>` and the same for `VAPID_PRIVATE_KEY`.
+4. Add the same two secrets to the cron worker, then redeploy it (it sends the daily reminders):
+   `npx.cmd wrangler secret put VAPID_PUBLIC_KEY -c wrangler.cleanup.toml`, same for `VAPID_PRIVATE_KEY`, then `npx.cmd wrangler deploy -c wrangler.cleanup.toml`.
+5. Deploy the site: `npx.cmd wrangler pages deploy`.
+6. On your phone open Chrome, go to crm.kartheekphotography.com/crm/, sign in, menu, "Install app" (or "Add to Home screen"). Open the installed KP Studio app, go to Settings, "Phone notifications", tap **Enable on this device**, allow notifications, then **Send test**.
+
+Optional: set `VAPID_SUBJECT` (e.g. `mailto:you@example.com`) if you want a different contact address in the push headers.
