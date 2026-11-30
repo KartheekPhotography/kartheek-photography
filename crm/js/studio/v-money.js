@@ -1,5 +1,5 @@
 import { api, register, setHead, go, act, pdf, errMsg } from "./core.js";
-import { $, $$, esc, inr, inrK, fdate, ic, pill, chip, toast, confirmBox, attachDates, ftime, readForm } from "./ui.js";
+import { $, $$, esc, inr, inrK, fdate, ic, pill, chip, toast, confirmBox, attachDates, ftime, readForm, rangeSeg, inRange } from "./ui.js";
 import { invoiceTable, wireInvoiceRows, waCompose } from "./v-book.js";
 
 const reload = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -7,8 +7,8 @@ const reload = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
 /* ================= QUOTATIONS ================= */
 register("quotes", async ({ parts }) => {
   if (parts[0]) return quoteEditor(parts[0]);
-  setHead("Every version, with negotiated amounts", "Quotations");
-  const { quotes } = await api.get("/quotes");
+  setHead("Every version, with negotiated amounts", "Quotations", rangeSeg("quotes"));
+  const quotes = (await api.get("/quotes")).quotes.filter((q) => inRange("quotes", q.created_at));
   const tot = quotes.reduce((s, q) => s + q.total, 0);
   return { html: `<div class="stats st"><div class="gl stat"><span class="mo">Quotations</span><b>${quotes.length}</b></div><div class="gl stat"><span class="mo">Sent</span><b>${quotes.filter((q) => q.sent_at).length}</b></div><div class="gl stat"><span class="mo">Accepted</span><b>${quotes.filter((q) => q.status === "accepted").length}</b></div><div class="gl stat"><span class="mo">Total quoted</span><b>${inrK(tot)}</b></div></div>
   ${quotes.length ? `<div class="gl tw"><table class="tbl"><thead><tr><th>Client</th><th>Version</th><th>Status</th><th>Event date</th><th class="n">Subtotal</th><th class="n">Discount</th><th class="n">Total</th><th>Sent</th><th></th></tr></thead><tbody>${quotes.map((q) => `<tr class="r" data-q="${q.id}"><td class="nm" data-l="Client">${esc(q.client_name || "—")}</td><td data-l="Version">v${q.version}</td><td data-l="Status">${pill(q.status)}</td><td data-l="Event">${fdate(q.event_date)}</td><td class="n" data-l="Subtotal">${inr(q.subtotal)}</td><td class="n" data-l="Discount">${q.discount_amount ? "− " + inr(q.discount_amount) : "—"}</td><td class="n" data-l="Total"><b>${inr(q.total)}</b></td><td data-l="Sent">${q.sent_at ? ftime(q.sent_at) : "—"}</td><td data-l=""><button class="btn ghost xs" data-qp="${q.id}">${ic("down")} PDF</button></td></tr>`).join("")}</tbody></table></div>` : `<div class="gl empty"><h3>No quotations yet</h3>Open a lead and choose “Quotation” to start negotiating.</div>`}`,
@@ -47,8 +47,8 @@ async function quoteEditor(id) {
 /* ================= INVOICES ================= */
 let IF = "all";
 register("invoices", async () => {
-  setHead("Numbered KP + date", "Invoices");
-  const { invoices } = await api.get("/invoices");
+  setHead("Numbered KP + date", "Invoices", rangeSeg("invoices"));
+  const invoices = (await api.get("/invoices")).invoices.filter((i) => inRange("invoices", i.issued_on));
   const due = invoices.filter((i) => i.status !== "void").reduce((s, i) => s + (i.status === "paid" ? 0 : i.invoice_amount), 0);
   const view = () => invoices.filter((i) => IF === "all" || i.status === IF);
   return { html: `<div class="stats st"><div class="gl stat"><span class="mo">Invoices</span><b>${invoices.length}</b></div><div class="gl stat"><span class="mo">Awaiting payment</span><b class="amb">${inrK(due)}</b></div><div class="gl stat"><span class="mo">Emailed</span><b>${invoices.filter((i) => i.sent_at).length}</b></div><div class="gl stat"><span class="mo">Paid</span><b>${invoices.filter((i) => i.status === "paid").length}</b></div></div>
@@ -58,8 +58,8 @@ register("invoices", async () => {
 
 /* ================= ACTIVITY ================= */
 register("emails", async () => {
-  setHead("Everything the system has sent", "Emails & activity");
-  const { emails } = await api.get("/emails");
+  setHead("Everything the system has sent", "Emails & activity", rangeSeg("emails"));
+  const emails = (await api.get("/emails")).emails.filter((e) => inRange("emails", e.created_at));
   return { html: emails.length ? `<div class="gl pad-s">${emails.map((e) => `<div class="li"><span class="dot-ic">${ic("mail")}</span><div class="t"><b>${esc(e.subject || e.kind)}</b><span>${esc(e.to_email)} · ${esc(e.kind)} · ${ftime(e.created_at)}${e.error ? " · " + esc(e.error) : ""}</span></div>${pill(e.status)}</div>`).join("")}</div>` : `<div class="gl empty"><h3>No emails yet</h3>Quotations, invoices, reminders and Drive links will be logged here.</div>` };
 });
 

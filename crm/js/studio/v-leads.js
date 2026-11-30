@@ -1,5 +1,5 @@
 import { api, register, setHead, go, act, S } from "./core.js";
-import { $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, donutSvg, areaChart, tripleRing, heatCal, toast, copyText, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials } from "./ui.js";
+import { $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, donutSvg, areaChart, tripleRing, heatCal, toast, copyText, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, inRange } from "./ui.js";
 
 const STATUSES = ["New", "Contacted", "Follow-up", "Negotiation", "Booked", "Lost", "Not Interested"];
 
@@ -73,8 +73,8 @@ export function bookCard(b) {
 /* ================= LEADS ================= */
 let L = { filter: "All", q: "", sort: "recent", rows: [] };
 register("leads", async ({ q }) => {
-  setHead("Enquiries from the website", "Leads");
-  const w = await api.get("/workspace"); L.rows = w.leads || []; L.quotes = w.quotes || [];
+  setHead("Enquiries from the website", "Leads", rangeSeg("leads"));
+  const w = await api.get("/workspace"); L.rows = (w.leads || []).filter((x) => inRange("leads", x.last_activity_at || x.first_seen_at)); L.quotes = w.quotes || [];
   const counts = (s) => (s === "All" ? L.rows.length : L.rows.filter((r) => (r.lead_status || "New") === s).length);
   return { html: `<div class="bar rv"><div class="sfield grow">${ic("search")}<input class="in" id="lq" placeholder="Search name, phone, email, location…" value="${esc(L.q)}"></div><select class="in" id="ls" style="width:auto"><option value="recent">Latest activity</option><option value="event">Event date</option><option value="value">Quote value</option><option value="follow">Follow-up due</option></select></div>
   <div class="chips scroll rv" id="lf" style="margin-bottom:16px">${["All", ...STATUSES].map((s) => chip(s, L.filter === s, `data-f="${s}"`, counts(s))).join("")}</div><div id="lt"></div>`,
@@ -146,8 +146,8 @@ async function openLead(sid) {
 
 /* ================= PIPELINE ================= */
 register("pipeline", async () => {
-  setHead("Drag a card, or tap Move", "Pipeline");
-  const w = await api.get("/workspace"); const rows = w.leads || []; const bkOf = Object.fromEntries(rows.map((r) => [r.session_id, r.booking_id]));
+  setHead("Drag a card, or tap Move", "Pipeline", rangeSeg("pipeline"));
+  const w = await api.get("/workspace"); const rows = (w.leads || []).filter((x) => inRange("pipeline", x.last_activity_at || x.first_seen_at)); const bkOf = Object.fromEntries(rows.map((r) => [r.session_id, r.booking_id]));
   return { html: `<div class="kan">${STATUSES.map((s) => { const c = rows.filter((r) => (r.lead_status || "New") === s); return `<section class="gl col" data-s="${s}"><header><b>${s}</b><span class="mo">${c.length} · ${inrK(c.reduce((a, r) => a + (r.latest_quotation_value || 0), 0))}</span></header>${c.map(kcard).join("") || `<p class="mut sm" style="padding:10px">Nothing here</p>`}</section>`; }).join("")}</div>`,
     after(page) {
       const move = async (sid, s, card, ask) => { const from = card.closest(".col")?.dataset.s; if (from === s) return; const nm = card.querySelector("b")?.textContent; if (s === "Booked" && !bkOf[sid]) { if (!(await confirmBox({ title: "Book this couple?", message: `Moving <b>${esc(nm)}</b> to Booked also creates the booking (client, timeline, costs, payment schedule) so it shows in Bookings and Deliverables.`, confirm: "Book couple" }))) return; try { const bid = await bookLead(sid); if (!bid) { route2(); return; } toast("Couple booked"); go("/bookings/" + bid); } catch (er) { toast(er.message, true); } return; } if (ask && !(await confirmBox({ title: "Change lead status?", message: `${esc(nm)} will move from <b>${esc(from)}</b> to <b>${esc(s)}</b>.`, confirm: "Move" }))) return; page.querySelector(`.col[data-s="${s}"]`)?.append(card); try { await api.patch("/leads/" + encodeURIComponent(sid), { lead_status: s }); toast(`Moved to ${s}`); } catch (er) { toast(er.message, true); route2(); } };

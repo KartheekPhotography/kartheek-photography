@@ -192,3 +192,15 @@ export async function copyText(t) {
   try { await navigator.clipboard.writeText(t); } catch { const a = document.createElement("textarea"); a.value = t; a.style.cssText = "position:fixed;opacity:0"; document.body.append(a); a.select(); try { document.execCommand("copy"); } catch {} a.remove(); }
   toast("Copied");
 }
+
+/* ---- Today / This month / All time filter, remembered per tab ---- */
+const RSTORE = (() => { try { return JSON.parse(sessionStorage.getItem("kp_range") || "{}"); } catch { return {}; } })();
+export const getRange = (k) => RSTORE[k] || "all";
+export const rangeSeg = (k) => `<div class="seg rseg" data-rk="${k}">${[["today", "Today"], ["month", "This month"], ["all", "All time"]].map(([v, l]) => `<button class="${getRange(k) === v ? "on" : ""}" data-r="${v}">${l}</button>`).join("")}</div>`;
+export const inRange = (k, ds) => {
+  const r = getRange(k); if (r === "all") return true; if (!ds) return false;
+  const t = String(ds); let day = t.slice(0, 10);
+  if (t.length > 10) { const d = new Date(t.replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? "" : "Z")); if (!isNaN(d)) day = ymd(d); }
+  const today = ymd(); return r === "today" ? day === today : day.slice(0, 7) === today.slice(0, 7);
+};
+document.addEventListener("click", (e) => { const b = e.target.closest(".rseg [data-r]"); if (!b) return; RSTORE[b.parentElement.dataset.rk] = b.dataset.r; try { sessionStorage.setItem("kp_range", JSON.stringify(RSTORE)); } catch {} window.dispatchEvent(new HashChangeEvent("hashchange")); });

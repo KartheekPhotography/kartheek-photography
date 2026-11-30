@@ -1,5 +1,5 @@
 import { api, register, setHead, go, act, pdf, S, errMsg } from "./core.js";
-import { $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, donutSvg, ringSvg, toast, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials } from "./ui.js";
+import { $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, donutSvg, ringSvg, toast, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, inRange } from "./ui.js";
 import { bookCard } from "./v-leads.js";
 
 const cname = (c) => (c.component === "other" && c.label) ? c.label : (COMP[c.component] || c.component);
@@ -25,8 +25,8 @@ export function formModal({ title, kicker, fields, values = {}, submit = "Save",
 let BF = "active";
 register("bookings", async ({ parts }) => {
   if (parts[0]) return bookingPage(parts[0]);
-  setHead("Every couple you've booked", "Booked couples");
-  const { bookings } = await api.get("/bookings");
+  setHead("Every couple you've booked", "Booked couples", rangeSeg("bookings"));
+  const bookings = (await api.get("/bookings")).bookings.filter((b) => inRange("bookings", b.booked_on || b.created_at));
   const f = (s) => bookings.filter((b) => (s === "all" ? true : s === "active" ? ["booked", "in_progress"].includes(b.status) : b.status === s));
   const tot = bookings.reduce((a, b) => ({ v: a.v + b.agreed_total, p: a.p + b.paid, d: a.d + b.due, pr: a.pr + b.profit }), { v: 0, p: 0, d: 0, pr: 0 });
   const draw = (page) => { $("#bl", page).innerHTML = f(BF).length ? f(BF).map(bookCard).join("") : `<div class="gl empty" style="grid-column:1/-1"><h3>No bookings here</h3>Convert a lead from the Leads screen with “Book couple”.</div>`; requestAnimationFrame(() => $$("[data-w]", page).forEach((e) => (e.style.width = e.dataset.w + "%"))); $$("#bf .chip", page).forEach((c) => c.classList.toggle("on", c.dataset.f === BF)); };
@@ -92,7 +92,14 @@ function tInvoices(d) {
 function tDeliver(d) {
   const dv = d.deliverables, done = dv.filter((x) => x.status === "delivered").length;
   return `<div class="row sp" style="margin-bottom:14px"><div><h2>Deliverables</h2><span class="mo">${done} of ${dv.length} delivered</span></div><div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn ghost s" id="dv-std">${ic("check")} Add standard deliverables</button><button class="btn ghost s" id="b-drv2">${ic("link")} Email Drive link</button>${addBtn("dv-add", "Add")}</div></div>
-  <div class="pbar" style="margin-bottom:16px"><i data-w="${dv.length ? done / dv.length * 100 : 0}"></i></div>${dv.length ? dv.map((x) => `<div class="gl ms ${x.status === "delivered" ? "paid" : x.status === "pending" ? "" : "part"}"><span class="ck"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><div class="t"><b>${esc(x.title)}</b><span>${x.due_date ? "Due " + fdate(x.due_date) : "No due date"}${x.assignee ? " · " + esc(x.assignee) : ""}${x.link_url ? ` · <a class="amb" target="_blank" rel="noopener" href="${esc(x.link_url)}">link</a>` : ""}</span></div>${pill(x.status)}<button class="ib" style="width:36px;height:36px" data-dv-edit="${x.id}" aria-label="Edit">${ic("edit")}</button><button class="ib" style="width:36px;height:36px" data-del="deliverables/${x.id}" aria-label="Delete">${ic("trash")}</button></div>`).join("") : empty("Nothing to deliver yet")}`;
+  <div class="pbar" style="margin-bottom:16px"><i data-w="${dv.length ? done / dv.length * 100 : 0}"></i></div>${dvGroups(d, dv)}`;
+}
+const dvItem = (x) => `<div class="gl ms ${x.status === "delivered" ? "paid" : x.status === "pending" ? "" : "part"}"><span class="ck"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><div class="t"><b>${esc(x.title)}</b><span>${x.due_date ? "Due " + fdate(x.due_date) : "No due date"}${x.assignee ? " · " + esc(x.assignee) : ""}${x.link_url ? ` · <a class="amb" target="_blank" rel="noopener" href="${esc(x.link_url)}">link</a>` : ""}</span></div>${pill(x.status)}<button class="ib" style="width:36px;height:36px" data-dv-edit="${x.id}" aria-label="Edit">${ic("edit")}</button><button class="ib" style="width:36px;height:36px" data-del="deliverables/${x.id}" aria-label="Delete">${ic("trash")}</button></div>`;
+/* Deliverables grouped by event (same layout as the Deliverables page). */
+function dvGroups(d, dv) {
+  if (!d.events.length && !dv.length) return empty("Nothing to deliver yet");
+  const groups = [...d.events.filter((e) => e.status !== "cancelled" || dv.some((x) => x.event_id === e.id)).map((e) => ({ ev: e, items: dv.filter((x) => x.event_id === e.id) })), { ev: null, items: dv.filter((x) => !x.event_id || !d.events.some((e) => e.id === x.event_id)) }].filter((g) => g.ev || g.items.length);
+  return groups.map((g) => { const dn = g.items.filter((x) => x.status === "delivered").length; return `<section class="dvg" style="margin-bottom:22px"><div class="row sp" style="margin-bottom:10px"><div><h3 style="margin:0">${esc(g.ev ? g.ev.title : "General")}</h3><span class="mo">${g.ev && g.ev.event_date ? fdate(g.ev.event_date) + " · " : ""}${dn} of ${g.items.length} delivered</span></div><button class="btn ghost xs" data-dv-add-ev="${g.ev ? g.ev.id : ""}">${ic("plus")} Add</button></div>${g.items.length ? g.items.map(dvItem).join("") : `<p class="mut sm" style="padding:6px 2px">No deliverables for this event yet.</p>`}</section>`; }).join("");
 }
 function tEmails(d) { return `<h2 style="margin-bottom:14px">Emails sent to this client</h2>${d.emails.length ? `<div class="gl pad-s">${d.emails.map((e) => `<div class="li"><span class="dot-ic">${ic("mail")}</span><div class="t"><b>${esc(e.subject || e.kind)}</b><span>${esc(e.to_email)} · ${ftime(e.created_at)}${e.error ? " · " + esc(e.error) : ""}</span></div>${pill(e.status)}</div>`).join("")}</div>` : empty("No emails yet", "Quotations, invoices, reminders and Drive links appear here.")}`; }
 function tNotes(d) { return `<h2 style="margin-bottom:14px">Notes</h2><div class="gl pad"><div class="fld"><textarea class="in" id="nt" placeholder="Add a note about this couple…"></textarea></div><button class="btn s" id="nt-add" style="margin-top:12px">Add note</button></div><div style="margin-top:14px">${d.notes.map((n) => `<div class="gl pad-s" style="margin-bottom:10px"><div class="mo">${ftime(n.created_at)}</div><p style="margin-top:4px;white-space:pre-wrap">${esc(n.body)}</p></div>`).join("")}</div>`; }
@@ -164,6 +171,7 @@ function wireBooking(page, d, redraw) {
     else if (q("#ms-fix")) ok(() => api.patch(`/bookings/${bid}`, { agreed_total: d.booking.agreed_total }), "Stages balanced");
     else if (q("[data-ms-edit]")) crud("milestones", "stage", FM, d.milestones.find((x) => x.id === q("[data-ms-edit]").dataset.msEdit));
     else if (q("#pay-add")) crud("payments", "payment", FP, null, { received_on: ymd(), mode: "UPI", amount: nextMs?.due || "" });
+    else if (q("[data-dv-add-ev]")) crud("deliverables", "deliverable", FD, null, { status: "pending", kind: "photos", event_id: q("[data-dv-add-ev]").dataset.dvAddEv });
     else if (q("#dv-add")) crud("deliverables", "deliverable", FD, null, { status: "pending", kind: "album" });
     else if (q("[data-dv-edit]")) crud("deliverables", "deliverable", FD, d.deliverables.find((x) => x.id === q("[data-dv-edit]").dataset.dvEdit));
     else if (q("#b-drv2")) drive();

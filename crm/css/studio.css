@@ -334,3 +334,30 @@ h1,h2,h3{line-height:1.22}
 .hero h1,.login-card h1{line-height:1.2;padding-bottom:.06em}
 .nm2,.dvh .t b,.card .t b,.t>b{line-height:1.35}
 @media(max-width:760px){.top .ttl h1{line-height:1.3;padding-bottom:.16em;margin-bottom:-.16em}}
+
+/* ======== Scroll smoothness on phones/tablets (same approach as the main website) ========
+   Cause of the flicker: many blurred glass cards + a live-blurred, animated background + a full-screen
+   noise overlay all being re-painted while scrolling. On touch screens we keep the same look but use
+   solid glass, a pre-rendered aperture image, static orbs and no noise overlay. */
+.fx-bg .ap2{display:none;position:absolute;left:50%;top:50%;width:min(1080px,135vmin);aspect-ratio:1;translate:-50% -50%;opacity:.2;filter:none;-webkit-mask-image:none;mask-image:none}
+.ap2 .ly{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:contain;pointer-events:none;backface-visibility:hidden}
+.ap2 .ly-a{animation:spin 90s linear infinite;transform-origin:50% 50%;will-change:transform}.ap2 .ly-b{animation:spin 140s linear infinite reverse;transform-origin:50% 50%;will-change:transform}
+.fx-bg,.fx-vig,.fx-prog{transform:translateZ(0);backface-visibility:hidden;-webkit-backface-visibility:hidden}
+html{-webkit-tap-highlight-color:transparent}
+@media (hover:none),(pointer:coarse),(max-width:760px){
+  .fx-bg svg.aperture{display:none}
+  .fx-bg .ap2{display:block;opacity:.5}
+  .fx-bg .orb{filter:none;will-change:auto;animation:none!important;background-image:radial-gradient(circle,currentColor,transparent 68%)}
+  .fx-bg .o1{background-color:transparent;color:rgba(224,169,109,.16);transform:translate3d(5vw,-7vh,0) scale(1.1)}
+  .fx-bg .o2{background-color:transparent;color:rgba(127,154,168,.14);transform:translate3d(-4.5vw,8vh,0) scale(1.1)}
+  .fx-grain,.fx-glow{display:none}
+  *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .gl{background:rgba(22,22,26,.94)}
+  .mnav{background:rgba(18,18,21,.97)}
+  .top.scrolled{background:rgba(10,10,12,.96)}
+  .scrim{background:rgba(4,4,6,.78)}
+  .page{animation-name:riseL}
+  .st>*{animation-name:riseL}
+  @keyframes riseL{from{opacity:0;transform:translate3d(0,14px,0)}to{opacity:1;transform:none}}
+  .main,.page{overscroll-behavior-y:none}
+}
