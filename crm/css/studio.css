@@ -396,3 +396,9 @@ html{-webkit-tap-highlight-color:transparent}
 .bellbtn{position:relative;flex:0 0 auto;width:42px;height:42px;display:grid;place-items:center;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:var(--ink,#efeae2);cursor:pointer}
 .bellbtn .ic{width:20px;height:20px}.bellbtn .bdg{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#e0a96d;color:#14100b;font:600 11px/18px "DM Sans",sans-serif;text-align:center;font-style:normal}
 .nrow{background:none;border:0;color:inherit;font:inherit;cursor:pointer}.nrow.unread .t b:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#e0a96d;margin-right:8px;vertical-align:middle}
+
+/* overlays (drawers, pop-ups, calendar) are fully solid so the page behind never shows through the text */
+.drawer.gl,.modal.gl{background:#101013;-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--hair2,rgba(239,234,226,.16))}
+.drawer .ov-h,.modal .ov-h,.drawer .ov-f,.modal .ov-f{background:#101013}
+.cal,.cal.gl{background:#131316;-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--hair2,rgba(239,234,226,.16))}
+.scrim{background:rgba(2,2,4,.82)}
