@@ -68,6 +68,7 @@ async function childCrud(env, bookingId, name, method, childId, body) {
   if (!booking) return fail(404, "booking_not_found");
   const cap = async (amount, excludeId) => {   // payments and payment stages can never add up to more than the agreed total
     if (name !== "payments" && name !== "milestones") return null;
+    if (name === "milestones") { const bt = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId); return amount > bt.agreed_total ? fail(400, "exceeds_total", `A payment stage cannot be more than the agreed total of ₹${bt.agreed_total.toLocaleString("en-IN")}.`) : null; }
     const b = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId);
     const used = await one(env, `SELECT COALESCE(SUM(amount),0) AS s FROM ${cfg.table} WHERE booking_id=? AND (? IS NULL OR id!=?)`, bookingId, excludeId || null, excludeId || null);
     const left = Math.max(0, b.agreed_total - used.s);
@@ -79,10 +80,12 @@ async function childCrud(env, bookingId, name, method, childId, body) {
     if (name === "payments" && f.amount <= 0) return fail(400, "invalid_amount", "Enter an amount above zero.");
     if (name === "costs" && f.component === "other" && !f.label) return fail(400, "missing_label", "Give this cost a name.");
     const over = await cap(f.amount); if (over) return over;
+    if (name === "milestones" && f.sort_order === undefined) f.sort_order = ((await one(env, `SELECT COALESCE(MAX(sort_order),-1)+1 AS n FROM payment_milestones WHERE booking_id=?`, bookingId))?.n) || 0;
     const id = uid(), cols = ["id", "booking_id", ...Object.keys(f)];
     if (name === "deliverables") { cols.push("updated_at"); f.updated_at = nowText(); }
     await run(env, `INSERT INTO ${cfg.table} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`, id, bookingId, ...Object.keys(f).map((k) => f[k]));
     if (name === "payments") await audit(env, "record_payment", "booking", bookingId, { amount: f.amount });
+    if (name === "milestones") { const bt = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId); await rebalanceAround(env, bookingId, bt.agreed_total, id); }
     return ok({ id });
   }
   const row = await one(env, `SELECT id FROM ${cfg.table} WHERE id=? AND booking_id=?`, childId, bookingId);
@@ -94,6 +97,7 @@ async function childCrud(env, bookingId, name, method, childId, body) {
     const keys = Object.keys(f);
     if (!keys.length) return fail(400, "no_valid_fields");
     await run(env, `UPDATE ${cfg.table} SET ${keys.map((k) => k + "=?").join(",")} WHERE id=?`, ...keys.map((k) => f[k]), childId);
+    if (name === "milestones" && f.amount !== undefined) { const bt = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId); await rebalanceAround(env, bookingId, bt.agreed_total, childId); }
     return ok();
   }
   if (method === "DELETE") {
@@ -207,6 +211,21 @@ async function bookFromQuote(env, quoteId, { title } = {}) {
 }
 
 /* When the agreed amount changes (negotiation), the final milestone absorbs the difference. */
+/* After one stage is edited or added, the other stages adjust so the schedule always adds up to the agreed total. */
+async function rebalanceAround(env, bookingId, total, editedId) {
+  const ms = await all(env, `SELECT id, amount FROM payment_milestones WHERE booking_id=? ORDER BY sort_order, due_date, rowid`, bookingId);
+  const idx = ms.findIndex((m) => m.id === editedId); if (idx < 0 || ms.length < 2) return;
+  const a = ms.map((m) => m.amount); const diff = total - a.reduce((x, y) => x + y, 0); if (!diff) return;
+  const later = a.map((_, i) => i).filter((i) => i > idx), earlier = a.map((_, i) => i).filter((i) => i < idx).reverse();
+  if (diff > 0) {
+    if (later.length) { const w = later.reduce((x, i) => x + a[i], 0); let left = diff; later.forEach((i, k) => { const add = k === later.length - 1 ? left : Math.floor(diff * (w ? a[i] / w : 1 / later.length)); a[i] += add; left -= add; }); }
+    else a[earlier[0]] += diff;
+  } else {
+    let need = -diff; for (const i of [...later.reverse(), ...earlier]) { const t = Math.min(a[i], need); a[i] -= t; need -= t; if (!need) break; }
+  }
+  await env.DB.batch(ms.map((m, i) => env.DB.prepare(`UPDATE payment_milestones SET amount=? WHERE id=?`).bind(a[i], m.id)));
+}
+
 async function rebalanceMilestones(env, bookingId, total) {
   const ms = await all(env, `SELECT id, amount FROM payment_milestones WHERE booking_id=? ORDER BY sort_order, due_date`, bookingId);
   if (!ms.length) return;
