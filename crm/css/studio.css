@@ -295,3 +295,4 @@ h2{font-size:clamp(24px,2.6vw,30px)}.kpi .v{font-size:clamp(28px,3vw,36px)}
 .tl .ev .meta>span .ic{width:16px;height:16px;flex:none;position:static;vertical-align:baseline}
 .tl .ev .meta>.pill{height:26px;padding-block:0}
 @media (max-width:760px){.tl .ev .meta{display:flex}.tl .ev .meta .pill{grid-column:auto}}
+.cal .h button{display:inline-grid;place-items:center;padding:0;color:var(--fg);line-height:0}.cal .h button .ic{width:16px;height:16px;margin:0}
