@@ -77,6 +77,12 @@ r = await call("POST", `invoices/${inv1}/send`, {}); assert.equal(r.code, "no_em
 r = await call("PATCH", "clients/" + (await db.prepare(`SELECT id FROM clients`).first()).id, { email: "not-an-email" }); assert.equal(r.code, "invalid_email");
 r = await call("PATCH", "clients/" + (await db.prepare(`SELECT id FROM clients`).first()).id, { email: "Anusha@Example.com" }); assert.equal(r.success, true);
 
+/* 5b. over-limit protection */
+r = await call("POST", `bookings/${bid}/payments`, { received_on: "2026-11-30", amount: 999999 }); assert.equal(r.code, "exceeds_total");
+r = await call("POST", `bookings/${bid}/milestones`, { label: "Extra", amount: 999999 }); assert.equal(r.code, "exceeds_total");
+r = await call("PATCH", `bookings/${bid}/milestones/${(await call("GET", "bookings/" + bid)).milestones[0].id}`, { amount: 999999 }); assert.equal(r.code, "exceeds_total");
+r = await call("POST", `bookings/${bid}/costs`, { component: "other", planned_amount: 100 }); assert.equal(r.code, "missing_label");
+
 /* 6. reminders and drive links */
 r = await call("POST", `bookings/${bid}/remind`, {}); assert.equal(r.success, true);
 assert.match(sent.at(-1).subject, /Payment reminder: ₹\d/); assert.ok(!sent.at(-1).html.includes("1234567890"));

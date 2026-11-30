@@ -69,7 +69,30 @@ export function confirmBox({ title, message, confirm = "Confirm", danger, typed 
 }
 
 /* ---------- date picker (themed calendar) ---------- */
+export function enhanceSelects(root = document) {
+  $$("select.in", root).forEach((sel) => {
+    if (sel.dataset.cs) return; sel.dataset.cs = 1; sel.classList.add("cs-native");
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "in cs-btn"; btn.setAttribute("aria-haspopup", "listbox");
+    const sync = () => { btn.innerHTML = `<span>${esc(sel.selectedOptions[0]?.textContent || "")}</span>`; };
+    sel.after(btn); sync(); sel.addEventListener("change", sync);
+    const open = () => {
+      $(".cs-pop")?.remove(); const pop = document.createElement("div"); pop.className = "cs-pop gl"; pop.setAttribute("role", "listbox");
+      pop.innerHTML = [...sel.options].map((o, i) => `<button type="button" role="option" data-i="${i}" class="${o.selected ? "on" : ""}">${esc(o.textContent)}${o.selected ? ic("check") : ""}</button>`).join(""); document.body.append(pop);
+      const r = btn.getBoundingClientRect(), h = Math.min(pop.scrollHeight, 300); let t = r.bottom + 6; if (t + h > innerHeight - 8) t = Math.max(8, r.top - h - 6);
+      pop.style.cssText += `;left:${Math.min(r.left, innerWidth - r.width - 8)}px;top:${t}px;width:${r.width}px;max-height:300px`;
+      $(".on", pop)?.scrollIntoView({ block: "nearest" });
+      const close = () => { pop.remove(); document.removeEventListener("pointerdown", off, true); document.removeEventListener("keydown", key, true); };
+      const off = (e) => { if (!pop.contains(e.target) && !btn.contains(e.target)) close(); };
+      const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); btn.focus(); } };
+      pop.onclick = (e) => { const b = e.target.closest("[data-i]"); if (!b) return; sel.selectedIndex = +b.dataset.i; sel.dispatchEvent(new Event("change", { bubbles: true })); close(); btn.focus(); };
+      document.addEventListener("pointerdown", off, true); document.addEventListener("keydown", key, true);
+    };
+    btn.onclick = () => ($(".cs-pop") ? $(".cs-pop").remove() : open());
+    btn.onkeydown = (e) => { if (["ArrowDown", "ArrowUp"].includes(e.key)) { e.preventDefault(); open(); } };
+  });
+}
 export function attachDates(root = document) {
+  enhanceSelects(root);
   $$("input.date", root).forEach((inp) => {
     if (inp.dataset.dp) return; inp.dataset.dp = 1; inp.readOnly = true; inp.placeholder ||= "Pick a date";
     const show = () => openCal(inp); inp.addEventListener("click", show); inp.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(); } if (e.key === "Backspace" || e.key === "Delete") { inp.value = ""; inp.dispatchEvent(new Event("change", { bubbles: true })); } });

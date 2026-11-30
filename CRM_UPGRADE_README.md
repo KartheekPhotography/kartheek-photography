@@ -28,4 +28,5 @@ payment-reminder emails, Settings, Ctrl+K search, manual delete (removes from DB
 `node tools/crm-dev-server.js` then open http://localhost:8799/crm/ (seeded sample data, emails faked).
 `node tests/crm-api.test.js` runs the backend end-to-end check.
 
+Update: payments and payment stages can no longer exceed the agreed total; "Other" costs need a name.
 Note: the old test in tests/session-tracking-regression.test.js expects 90-day auto-deletion; that rule was removed on purpose.

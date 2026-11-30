@@ -66,9 +66,19 @@ async function childCrud(env, bookingId, name, method, childId, body) {
   if (!cfg) return fail(404, "not_found");
   const booking = await one(env, `SELECT id FROM bookings WHERE id=?`, bookingId);
   if (!booking) return fail(404, "booking_not_found");
+  const cap = async (amount, excludeId) => {   // payments and payment stages can never add up to more than the agreed total
+    if (name !== "payments" && name !== "milestones") return null;
+    const b = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId);
+    const used = await one(env, `SELECT COALESCE(SUM(amount),0) AS s FROM ${cfg.table} WHERE booking_id=? AND (? IS NULL OR id!=?)`, bookingId, excludeId || null, excludeId || null);
+    const left = Math.max(0, b.agreed_total - used.s);
+    if (amount > left) return fail(400, "exceeds_total", `${name === "payments" ? "Payments" : "Payment stages"} can't add up to more than the agreed total of ₹${b.agreed_total.toLocaleString("en-IN")}. You can add up to ₹${left.toLocaleString("en-IN")} more.`);
+    return null;
+  };
   if (method === "POST") {
     const f = cleanFields(cfg, body, true);
     if (name === "payments" && f.amount <= 0) return fail(400, "invalid_amount", "Enter an amount above zero.");
+    if (name === "costs" && f.component === "other" && !f.label) return fail(400, "missing_label", "Give this cost a name.");
+    const over = await cap(f.amount); if (over) return over;
     const id = uid(), cols = ["id", "booking_id", ...Object.keys(f)];
     if (name === "deliverables") { cols.push("updated_at"); f.updated_at = nowText(); }
     await run(env, `INSERT INTO ${cfg.table} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`, id, bookingId, ...Object.keys(f).map((k) => f[k]));
@@ -79,6 +89,7 @@ async function childCrud(env, bookingId, name, method, childId, body) {
   if (!row) return fail(404, "not_found");
   if (method === "PATCH") {
     const f = cleanFields(cfg, body, false);
+    if (f.amount !== undefined) { const over = await cap(f.amount, childId); if (over) return over; }
     if (name === "deliverables") f.updated_at = nowText();
     const keys = Object.keys(f);
     if (!keys.length) return fail(400, "no_valid_fields");

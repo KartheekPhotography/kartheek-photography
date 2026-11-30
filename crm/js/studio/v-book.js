@@ -2,6 +2,7 @@ import { api, register, setHead, go, act, pdf, S, errMsg } from "./core.js";
 import { $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, donutSvg, ringSvg, toast, overlay, confirmBox, readForm, attachDates, ftime, initials } from "./ui.js";
 import { bookCard } from "./v-leads.js";
 
+const cname = (c) => (c.component === "other" && c.label) ? c.label : (COMP[c.component] || c.component);
 const COMP = { albums: "Albums", primary_team: "Primary team", secondary_team: "Secondary team", travelling: "Travelling", live: "Live streaming", led_screens: "LED screens", editing: "Editing", other: "Other" };
 const reload = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
 
@@ -10,9 +11,11 @@ export function formModal({ title, kicker, fields, values = {}, submit = "Save",
   const f = (x) => { const v = values[x.name] ?? x.value ?? ""; const attrs = `name="${x.name}" ${x.required ? "required" : ""} ${x.placeholder ? `placeholder="${esc(x.placeholder)}"` : ""}`;
     const inp = x.type === "select" ? `<select class="in" ${attrs}>${x.options.map((o) => { const [val, lab] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(val)}" ${String(val) === String(v) ? "selected" : ""}>${esc(lab)}</option>`; }).join("")}</select>`
       : x.type === "textarea" ? `<textarea class="in" ${attrs}>${esc(v)}</textarea>` : x.type === "date" ? `<input class="in date" ${attrs} value="${esc(String(v).slice(0, 10))}">` : `<input class="in" type="${x.type || "text"}" ${x.type === "number" ? 'min="0" inputmode="numeric"' : ""} ${attrs} value="${esc(v)}">`;
-    return `<div class="fld" ${x.full ? 'style="grid-column:1/-1"' : ""}><label>${x.label}</label>${inp}</div>`; };
+    return `<div class="fld" ${x.showIf ? `data-showif="${x.showIf[0]}=${x.showIf[1]}"` : ""} ${x.full ? 'style="grid-column:1/-1"' : ""}><label>${x.label}</label>${inp}</div>`; };
   const o = overlay({ title, kicker, body: `<form class="fgrid" id="fm">${fields.map(f).join("")}</form>${extra || ""}`, footer: `<button class="btn ghost" data-c>Cancel</button><button class="btn" data-s>${submit}</button>` });
-  attachDates(o.box); $("[data-c]", o.box).onclick = () => o.close(); const form = $("#fm", o.box); form.onsubmit = (e) => { e.preventDefault(); $("[data-s]", o.box).click(); };
+  attachDates(o.box); $("[data-c]", o.box).onclick = () => o.close(); const form = $("#fm", o.box);
+  const cond = () => $$("[data-showif]", form).forEach((el) => { const [k, v] = el.dataset.showif.split("="); const on = form.elements[k]?.value === v; el.hidden = !on; $("input,select,textarea", el).required = on; });
+  form.addEventListener("change", cond); cond(); form.onsubmit = (e) => { e.preventDefault(); $("[data-s]", o.box).click(); };
   $("[data-s]", o.box).onclick = (e) => { if (!form.reportValidity()) return; act(e.currentTarget, async () => { await onSubmit(readForm(form)); o.close(); }); };
   return o;
 }
@@ -59,9 +62,9 @@ function tTimeline(d) {
 }
 function tCosts(d) {
   const costs = d.costs, tot = costs.reduce((s, c) => s + (c.actual_amount ?? c.planned_amount), 0), m = d.money;
-  const parts = costs.map((c) => ({ v: c.actual_amount ?? c.planned_amount, n: COMP[c.component] || c.label || c.component }));
+  const parts = costs.map((c) => ({ v: c.actual_amount ?? c.planned_amount, n: cname(c) }));
   return `<div class="grid2"><section class="gl pad"><h2>Cost split</h2><div class="row" style="margin-top:16px;gap:24px;flex-wrap:nowrap">${donutSvg(parts, m.margin + "%", "profit margin")}<div class="stack gap-s" style="flex:1;min-width:0"><div class="mo">Revenue</div><div class="num" style="font-size:26px">${inr(m.total)}</div><div class="mo">Cost</div><div class="num" style="font-size:26px">${inr(tot)}</div><div class="mo">Profit</div><div class="num amb" style="font-size:30px">${inr(m.total - tot)}</div></div></div></section>
-  <section class="gl pad"><div class="row sp"><h2>Components</h2><span class="mo">tap to edit</span></div><div class="chead mo"><i></i><span>Component</span><span>Planned</span><span>Actual</span><span></span></div>${costs.map((c, i) => { const v = c.actual_amount ?? c.planned_amount; return `<div class="crow" data-cost="${c.id}"><span class="sw sw${i % 8}"></span><b style="font-weight:500">${esc(COMP[c.component] || c.component)}${c.payee ? `<br><span class="mut sm">${esc(c.payee)}</span>` : ""}</b><span>${inr(c.planned_amount)}</span><span>${c.actual_amount == null ? '<span class="mut">—</span>' : inr(c.actual_amount)}</span><span class="pc">${tot ? Math.round(v / tot * 100) : 0}%</span></div>`; }).join("")}<div class="row" style="margin-top:12px"><button class="btn ghost xs" id="cost-add">${ic("plus")} Add other cost</button></div></section></div>`;
+  <section class="gl pad"><div class="row sp"><h2>Components</h2><span class="mo">tap to edit</span></div><div class="chead mo"><i></i><span>Component</span><span>Planned</span><span>Actual</span><span></span></div>${costs.map((c, i) => { const v = c.actual_amount ?? c.planned_amount; return `<div class="crow" data-cost="${c.id}"><span class="sw sw${i % 8}"></span><b style="font-weight:500">${esc(cname(c))}${c.payee ? `<br><span class="mut sm">${esc(c.payee)}</span>` : ""}</b><span>${inr(c.planned_amount)}</span><span>${c.actual_amount == null ? '<span class="mut">—</span>' : inr(c.actual_amount)}</span><span class="pc">${tot ? Math.round(v / tot * 100) : 0}%</span></div>`; }).join("")}<div class="row" style="margin-top:12px"><button class="btn ghost xs" id="cost-add">${ic("plus")} Add other cost</button></div></section></div>`;
 }
 function tPayments(d) {
   const ms = d.milestones;
@@ -112,7 +115,7 @@ function wireBooking(page, d, redraw) {
   const FM = [{ name: "label", label: "Stage", required: true }, { name: "amount", label: "Amount ₹", type: "number", required: true }, { name: "due_date", label: "Due date", type: "date" }];
   const FP = [{ name: "amount", label: "Amount ₹", type: "number", required: true }, { name: "received_on", label: "Received on", type: "date", required: true }, { name: "mode", label: "Mode", type: "select", options: ["UPI", "Bank transfer", "Cash", "Cheque", "Card"] }, { name: "reference", label: "Reference / UTR" }, { name: "note", label: "Note", full: true }];
   const FD = [{ name: "title", label: "Deliverable", required: true, full: true }, { name: "kind", label: "Type", type: "select", options: ["album", "photos", "video", "reel", "teaser", "other"] }, { name: "status", label: "Status", type: "select", options: ["pending", "in_progress", "ready", "delivered"] }, { name: "due_date", label: "Due date", type: "date" }, { name: "assignee", label: "Assigned to" }, { name: "link_url", label: "Link (https://…)", full: true }, { name: "notes", label: "Notes", full: true }];
-  const FC = (c) => [{ name: "component", label: "Component", type: "select", options: Object.entries(COMP) }, { name: "planned_amount", label: "Planned ₹", type: "number" }, { name: "actual_amount", label: "Actual ₹ (blank = planned)", type: "number" }, { name: "payee", label: "Paid to" }, { name: "paid_on", label: "Paid on", type: "date" }, { name: "notes", label: "Notes", full: true }];
+  const FC = (c) => [{ name: "component", label: "Component", type: "select", options: Object.entries(COMP) }, { name: "label", label: "Name of this cost", showIf: ["component", "other"], placeholder: "e.g. Drone pilot, Printing", full: true }, { name: "planned_amount", label: "Planned ₹", type: "number" }, { name: "actual_amount", label: "Actual ₹ (blank = planned)", type: "number" }, { name: "payee", label: "Paid to" }, { name: "paid_on", label: "Paid on", type: "date" }, { name: "notes", label: "Notes", full: true }];
   const nextMs = d.milestones.find((m) => m.due > 0);
 
   $("#b-inv", page).onclick = () => formModal({ title: "New invoice", kicker: "Invoice", submit: "Create invoice", fields: [{ name: "invoice_amount", label: "Invoice amount ₹", type: "number", required: true, value: nextMs?.due || d.money.due }, { name: "due_date", label: "Due date", type: "date", value: nextMs?.due_date || "" }, { name: "event_label", label: "Event label", value: d.booking.event_type || "Wedding" }, { name: "notes", label: "Note", full: true }],
@@ -138,7 +141,7 @@ function wireBooking(page, d, redraw) {
     else if (q("[data-dv-edit]")) crud("deliverables", "deliverable", FD, d.deliverables.find((x) => x.id === q("[data-dv-edit]").dataset.dvEdit));
     else if (q("#b-drv2")) drive();
     else if (q("#cost-add")) crud("costs", "cost", FC(), null, { component: "other" });
-    else if (q("[data-cost]")) { const row = d.costs.find((x) => x.id === q("[data-cost]").dataset.cost); crud("costs", COMP[row.component] || "cost", FC(), row); }
+    else if (q("[data-cost]")) { const row = d.costs.find((x) => x.id === q("[data-cost]").dataset.cost); crud("costs", cname(row), FC(), row); }
     else if (q("#inv-add")) $("#b-inv", page).click();
     else if (q("[data-del]")) { const [k, id] = q("[data-del]").dataset.del.split("/"); if (await confirmBox({ title: "Delete this entry?", message: "It will be removed from the database.", confirm: "Delete", danger: true })) ok(() => api.delete(`/bookings/${bid}/${k}/${id}`), "Deleted"); }
     else if (q("#nt-add")) { const v = $("#nt", page).value.trim(); if (v) ok(() => api.post(`/bookings/${bid}/notes`, { body: v }), "Note added"); }
