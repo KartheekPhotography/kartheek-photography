@@ -6,7 +6,7 @@ self.addEventListener("push", (e) => {
   const title = d.title || "KP Studio";
   e.waitUntil(self.registration.showNotification(title, {
     body: d.body || "", tag: d.tag || d.kind || undefined, renotify: !!d.tag,
-    icon: "/crm/img/icon-192.png", badge: "/crm/img/badge-96.png",
+    icon: "/crm/img/icon-192.png?v=2", badge: "/crm/img/badge-96.png?v=2",
     data: { url: d.url || "/crm/" }, vibrate: [120, 60, 120],
   }));
 });

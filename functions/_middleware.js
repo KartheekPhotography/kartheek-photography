@@ -62,7 +62,7 @@ export async function onRequest(context) {
   const response = await next();
   const headers = new Headers(response.headers);
   securityHeaders(headers, isCrmHost);
-  if (isCrmHost && path.startsWith("/crm/img/")) headers.set("Cache-Control", "private, max-age=604800");   // background artwork: cache on the phone
+  if (isCrmHost && path.startsWith("/crm/img/")) headers.set("Cache-Control", /\/(icon|badge)-/.test(path) ? "no-cache" : "private, max-age=604800");   // background artwork: cache on the phone
 
   // Block repo internals on both hosts
   if (isBlockedPath(path)) {
