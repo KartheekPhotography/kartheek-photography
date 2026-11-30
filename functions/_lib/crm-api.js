@@ -499,6 +499,20 @@ async function overview(env, range = "all") {
 /* ------------------------------------------------------------------ */
 /* Router                                                              */
 /* ------------------------------------------------------------------ */
+/* Booked means booked: one booking per lead. Idempotent. */
+export async function bookFromSession(env, sessionId, { quoteId = "", title = "" } = {}) {
+  const client = await ensureClientForSession(env, sessionId);
+  if (!client) return { error: "lead_not_found", status: 404 };
+  const live = await one(env, `SELECT id FROM bookings WHERE client_id=? AND status!='cancelled' ORDER BY created_at DESC LIMIT 1`, client.id);
+  if (live) return { booking_id: live.id, existing: true };
+  let qid = quoteId;
+  if (!qid) {
+    const existing = await one(env, `SELECT id FROM crm_quotes WHERE client_id=? AND booking_id IS NULL AND status IN ('draft','sent') ORDER BY version DESC LIMIT 1`, client.id);
+    if (existing) qid = existing.id; else { const r = await (await createQuote(env, { client_id: client.id })).json(); if (!r.success) return { error: r.code || "quote_failed", body: r }; qid = r.id; }
+  }
+  return bookFromQuote(env, qid, { title });
+}
+
 export async function handle({ request, env, params }) {
   if (!env.DB) return fail(503, "d1_not_configured");
   const seg = (Array.isArray(params.path) ? params.path : [params.path]).filter(Boolean);
@@ -537,16 +551,8 @@ export async function handle({ request, env, params }) {
       if (!id) {
         if (m === "GET") return listBookings(env);
         if (m === "POST") {   // convert a lead into a booking
-          const sessionId = text(body.session_id, 80);
-          const client = await ensureClientForSession(env, sessionId);
-          if (!client) return fail(404, "lead_not_found");
-          let qid = text(body.quote_id, 60);
-          if (!qid) {
-            const existing = await one(env, `SELECT id FROM crm_quotes WHERE client_id=? AND booking_id IS NULL AND status IN ('draft','sent') ORDER BY version DESC LIMIT 1`, client.id);
-            if (existing) qid = existing.id; else { const r = await (await createQuote(env, { client_id: client.id })).json(); if (!r.success) return json(400, r); qid = r.id; }
-          }
-          const out = await bookFromQuote(env, qid, { title: text(body.title, 160) });
-          return ok(out);
+          const r = await bookFromSession(env, text(body.session_id, 80), { quoteId: text(body.quote_id, 60), title: text(body.title, 160) });
+          return r.error ? (r.body ? json(400, r.body) : fail(r.status || 400, r.error)) : ok(r);
         }
       } else if (!b) {
         if (m === "GET") { const d = await bookingDetail(env, id); return d ? ok(d) : fail(404, "booking_not_found"); }
