@@ -66,7 +66,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") { const c 
 export function pickOption({ title, kicker = "Choose", message = "", options }) {
   return new Promise((res) => {
     let done = false; const fin = (v) => { if (done) return; done = true; res(v); };
-    const o = overlay({ title, kicker, body: `<p class="mut">${message}</p><div class="stack gap-s" style="margin-top:16px">${options.map((x, i) => `<button class="btn ${i ? "ghost" : ""}" data-o="${x.id}">${x.label}${x.hint ? `<small style="display:block;font-weight:400;opacity:.7;margin-top:2px">${x.hint}</small>` : ""}</button>`).join("")}</div>`, onClose: () => fin(null) });
+    const o = overlay({ title, kicker, body: `<p class="mut">${message}</p><div class="stack gap-s" style="margin-top:16px">${options.map((x, i) => `<button class="opt ${i ? "" : "pri"}" data-o="${x.id}"><b>${x.label}</b>${x.hint ? `<span>${x.hint}</span>` : ""}</button>`).join("")}</div>`, onClose: () => fin(null) });
     o.box.addEventListener("click", (e) => { const b = e.target.closest("[data-o]"); if (b) { fin(b.dataset.o); o.close(); } });
   });
 }
