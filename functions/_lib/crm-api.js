@@ -97,7 +97,12 @@ async function childCrud(env, bookingId, name, method, childId, body) {
     return ok();
   }
   if (method === "DELETE") {
+    if (name === "milestones") {   // keep at least one payment stage; the last one absorbs the full total
+      const n = await one(env, `SELECT COUNT(*) AS c FROM payment_milestones WHERE booking_id=?`, bookingId);
+      if (n.c <= 1) return fail(400, "last_milestone", "At least one payment stage must remain. Edit it instead.");
+    }
     await run(env, `DELETE FROM ${cfg.table} WHERE id=?`, childId);
+    if (name === "milestones") { const b = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId); await rebalanceMilestones(env, bookingId, b.agreed_total); }
     if (name === "payments") await audit(env, "delete_payment", "booking", bookingId, {});
     return ok();
   }
@@ -449,20 +454,21 @@ async function overview(env, range = "all") {
     all(env, `SELECT at, action, entity, entity_id FROM audit_log ORDER BY id DESC LIMIT 8`),
     one(env, `SELECT COUNT(*) AS total, SUM(CASE WHEN date(first_seen_at) >= date('now','-7 days') THEN 1 ELSE 0 END) AS new7 FROM quote_sessions`),
   ]);
+  const safe = (p, d, label) => p.catch((e) => { console.error("overview " + label, e); return d; });
   const [rng, series, costMix, outstanding, evMonths] = await Promise.all([
-    one(env, `SELECT
+    safe(one(env, `SELECT
         (SELECT COUNT(*) FROM quote_sessions WHERE substr(first_seen_at,1,10) >= ?) AS leads,
         (SELECT COUNT(*) FROM crm_quotes WHERE sent_at IS NOT NULL AND substr(sent_at,1,10) >= ?) AS quotes_sent,
         (SELECT COUNT(*) FROM bookings WHERE status!='cancelled' AND booked_on >= ?) AS booked_n,
         (SELECT COALESCE(SUM(agreed_total),0) FROM bookings WHERE status!='cancelled' AND booked_on >= ?) AS booked_v,
         (SELECT COALESCE(SUM(amount),0) FROM payments WHERE received_on >= ?) AS received,
-        (SELECT COUNT(*) FROM invoices WHERE issued_on >= ? AND status!='void') AS invoices_n`, since, since, since, since, since, since),
-    all(env, `SELECT m.month, COALESCE((SELECT SUM(agreed_total) FROM bookings b WHERE b.status!='cancelled' AND substr(b.booked_on,1,7)=m.month),0) AS booked,
+        (SELECT COUNT(*) FROM invoices WHERE issued_on >= ? AND status!='void') AS invoices_n`, since, since, since, since, since, since), {}, "range"),
+    safe(all(env, `SELECT m.month, COALESCE((SELECT SUM(agreed_total) FROM bookings b WHERE b.status!='cancelled' AND substr(b.booked_on,1,7)=m.month),0) AS booked,
         COALESCE((SELECT SUM(amount) FROM payments p WHERE substr(p.received_on,1,7)=m.month),0) AS received
-      FROM (SELECT strftime('%Y-%m', date('now','start of month','-'||n||' months')) AS month FROM (SELECT 0 n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9 UNION SELECT 10 UNION SELECT 11)) m ORDER BY m.month`),
-    all(env, `SELECT k.component, SUM(COALESCE(k.actual_amount,k.planned_amount)) AS total FROM booking_costs k JOIN bookings b ON b.id=k.booking_id WHERE b.status!='cancelled' GROUP BY k.component HAVING total>0 ORDER BY total DESC`),
-    all(env, `SELECT b.id, c.name AS client_name, b.agreed_total AS total, (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.booking_id=b.id) AS paid FROM bookings b JOIN clients c ON c.id=b.client_id WHERE b.status!='cancelled' ORDER BY (b.agreed_total - (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.booking_id=b.id)) DESC LIMIT 6`),
-    all(env, `SELECT substr(e.event_date,1,7) AS month, COUNT(*) AS n FROM booking_events e JOIN bookings b ON b.id=e.booking_id WHERE e.event_date >= ? AND e.status!='cancelled' AND b.status!='cancelled' GROUP BY substr(e.event_date,1,7) ORDER BY month LIMIT 6`, ymd),
+      FROM (SELECT strftime('%Y-%m', date('now','start of month','-'||n||' months')) AS month FROM (SELECT 0 n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9 UNION SELECT 10 UNION SELECT 11)) m ORDER BY m.month`), [], "series"),
+    safe(all(env, `SELECT k.component, SUM(COALESCE(k.actual_amount,k.planned_amount)) AS total FROM booking_costs k JOIN bookings b ON b.id=k.booking_id WHERE b.status!='cancelled' GROUP BY k.component HAVING total>0 ORDER BY total DESC`), [], "costmix"),
+    safe(all(env, `SELECT b.id, c.name AS client_name, b.agreed_total AS total, (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.booking_id=b.id) AS paid FROM bookings b JOIN clients c ON c.id=b.client_id WHERE b.status!='cancelled' ORDER BY (b.agreed_total - (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.booking_id=b.id)) DESC LIMIT 6`), [], "outstanding"),
+    safe(all(env, `SELECT substr(e.event_date,1,7) AS month, COUNT(*) AS n FROM booking_events e JOIN bookings b ON b.id=e.booking_id WHERE e.event_date >= ? AND e.status!='cancelled' AND b.status!='cancelled' GROUP BY substr(e.event_date,1,7) ORDER BY month LIMIT 6`, ymd), [], "events"),
   ]);
   const booked = bk.reduce((s, b) => s + b.agreed_total, 0), received = bk.reduce((s, b) => s + b.paid, 0), cost = bk.reduce((s, b) => s + b.cost, 0);
   const dueMilestones = overdue.map((m) => { const leftover = Math.max(0, m.paid - m.before_amt); const due = Math.max(0, m.amount - leftover);
@@ -472,7 +478,7 @@ async function overview(env, range = "all") {
     today: ymd,
     kpis: { bookings: bk.length, booked_value: booked, received, pending: Math.max(0, booked - received), cost, profit: booked - cost, margin: booked ? Math.round((booked - cost) / booked * 100) : 0,
       received_this_month: pays?.total || 0, leads_total: leadCounts?.total || 0, leads_new_7d: leadCounts?.new7 || 0, events_30d: upcoming30 },
-    range: { key: range, ...rng }, series, cost_mix: costMix, outstanding: outstanding.filter((o) => o.total - o.paid > 0), events_by_month: evMonths,
+    range: { key: range, leads: 0, quotes_sent: 0, booked_n: 0, booked_v: 0, received: 0, invoices_n: 0, ...rng }, series, cost_mix: costMix, outstanding: outstanding.filter((o) => o.total - o.paid > 0), events_by_month: evMonths,
     pipeline: leadsByStatus, upcoming, months, followups, due_milestones: dueMilestones, deliverables_due: dvDue,
     recent,
   });
@@ -497,6 +503,12 @@ export async function handle({ request, env, params }) {
         await env.DB.batch(entries.map(([k, v]) => env.DB.prepare(`INSERT INTO crm_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`).bind(k, v, nowText())));
         return ok({ settings: await getSettings(env) });
       }
+    }
+    if (a === "deliverables" && m === "GET") {
+      const bks = await all(env, `SELECT b.id, b.title, b.event_type, b.status, c.name AS client_name, c.partner_name, c.phone FROM bookings b JOIN clients c ON c.id=b.client_id WHERE b.status!='cancelled' ORDER BY b.created_at DESC`);
+      const evs = await all(env, `SELECT id, booking_id, title, event_date, venue, city FROM booking_events WHERE status!='cancelled' ORDER BY event_date, sort_order`);
+      const dvs = await all(env, `SELECT * FROM deliverables ORDER BY due_date IS NULL, due_date, created_at`);
+      return ok({ bookings: bks.map((b) => ({ ...b, events: evs.filter((e) => e.booking_id === b.id), deliverables: dvs.filter((d) => d.booking_id === b.id) })) });
     }
     if (a === "bookings") {
       if (!id) {

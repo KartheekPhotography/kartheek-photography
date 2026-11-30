@@ -8,6 +8,7 @@ export const ROUTES = [
   { id: "leads", label: "Leads", icon: "users", title: "Leads" },
   { id: "pipeline", label: "Pipeline", icon: "board", title: "Pipeline" },
   { id: "bookings", label: "Bookings", icon: "cam", title: "Booked couples" },
+  { id: "deliverables", label: "Deliverables", icon: "book", title: "Deliverables" },
   { id: "quotes", label: "Quotations", icon: "file", title: "Quotations" },
   { id: "invoices", label: "Invoices", icon: "rupee", title: "Invoices" },
   { id: "emails", label: "Activity", icon: "mail", title: "Emails & activity" },
@@ -78,7 +79,7 @@ export function setActive(id) {
   const m = $$(".mnav [data-r]"), idx = m.findIndex((a) => a.dataset.r === id); m.forEach((a) => a.classList.toggle("on", a.dataset.r === id));
   const ind = $(".mnav .ind"); if (ind) { ind.style.opacity = idx < 0 ? 0 : 1; ind.style.transform = `translateX(${Math.max(0, idx) * 100}%)`; }
 }
-export function setHead(kick, title, actions = "") { $("#kick").textContent = kick; $("#ttl").textContent = title; $("#topact").innerHTML = actions; document.title = title + " · KP Studio"; }
+export function setHead(kick, title, actions = "") { $("#kick").textContent = kick; $("#ttl").textContent = title; $("#topact").innerHTML = actions; document.title = "CRM - Kartheek Photography"; }
 
 /* ---------- command search ---------- */
 async function openSearch() {

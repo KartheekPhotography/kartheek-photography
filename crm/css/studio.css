@@ -253,3 +253,10 @@ h2{font-size:clamp(24px,2.6vw,30px)}.kpi .v{font-size:clamp(28px,3vw,36px)}
 .dotsw{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
 .stk{display:flex;height:9px;border-radius:5px;background:var(--line);overflow:hidden}.stk i{display:block;height:100%;width:0;transition:width 1.2s var(--ease)}.stk .a{background:linear-gradient(90deg,#e0a96d,#f0c58f)}.stk .b{background:rgba(224,169,109,.28)}
 @media (max-width:760px){.hide-s{display:none}.top{align-items:flex-start}#topact{width:100%;justify-content:space-between}.seg button{padding:0 12px;font-size:12px}}
+/* deliverables board */
+.dvc{overflow:hidden}.dvh{display:flex;align-items:center;gap:16px;width:100%;padding:16px 20px;background:none;border:0;text-align:left;color:inherit}.dvh .t{flex:1;min-width:0}.nm2{display:block;font:400 22px var(--hd)}.dvp{width:150px}.dvp .mo{display:block;margin-bottom:6px}.chev{transition:transform .35s var(--ease);color:var(--amber)}.dvc.open .chev{transform:rotate(90deg)}
+.dvb{padding:4px 20px 18px;border-top:1px solid rgba(255,255,255,.06)}.dvg{padding:12px 0;border-bottom:1px solid rgba(255,255,255,.05)}.dvg:last-of-type{border:0}
+.dvi{display:flex;align-items:center;gap:12px;padding:10px 0}.dvi .t{flex:1;min-width:0}.dvi .t b{display:block;font-weight:500}.dvi .t span{display:block}.dvi.ok .t b{color:var(--mut);text-decoration:line-through;text-decoration-color:rgba(224,169,109,.5)}
+.ck{width:28px;height:28px;border-radius:50%;flex:none;border:1.5px solid #5a5a5f;background:none;display:grid;place-items:center;color:#0a0a0c;transition:.3s var(--ease)}.ck:hover{border-color:var(--amber);box-shadow:0 0 18px -4px var(--glow)}.ck.on{background:var(--amber);border-color:var(--amber)}.ck svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:0}.ck.on svg{opacity:1}
+.sm-ib{width:34px;height:34px}.sm-ib .ic{width:16px;height:16px}
+@media (max-width:760px){.dvp{width:84px}.nm2{font-size:18px}.dvh{padding:14px}.dvb{padding:2px 14px 14px}.dvi{flex-wrap:wrap}.dvi .pill{display:none}}

@@ -83,6 +83,11 @@ r = await call("POST", `bookings/${bid}/milestones`, { label: "Extra", amount: 9
 r = await call("PATCH", `bookings/${bid}/milestones/${(await call("GET", "bookings/" + bid)).milestones[0].id}`, { amount: 999999 }); assert.equal(r.code, "exceeds_total");
 r = await call("POST", `bookings/${bid}/costs`, { component: "other", planned_amount: 100 }); assert.equal(r.code, "missing_label");
 
+r = await call("GET", "deliverables"); assert.equal(r.bookings.length, 1); assert.ok(r.bookings[0].deliverables.length > 0 && r.bookings[0].events.length > 0);
+{ const ms = (await call("GET", "bookings/" + bid)).milestones; await call("DELETE", `bookings/${bid}/milestones/${ms[1].id}`); await call("DELETE", `bookings/${bid}/milestones/${ms[2].id}`);
+  r = await call("DELETE", `bookings/${bid}/milestones/${ms[0].id}`); assert.equal(r.code, "last_milestone");
+  const left = (await call("GET", "bookings/" + bid)).milestones; assert.equal(left.length, 1); assert.equal(left[0].amount, 80000, "last stage absorbs the full total"); }
+
 /* 6. reminders and drive links */
 r = await call("POST", `bookings/${bid}/remind`, {}); assert.equal(r.success, true);
 assert.match(sent.at(-1).subject, /Payment reminder: ₹\d/); assert.ok(!sent.at(-1).html.includes("1234567890"));
