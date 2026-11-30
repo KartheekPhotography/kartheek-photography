@@ -39,7 +39,7 @@ async function quoteEditor(id) {
     $("#qp", page).onclick = async (e) => { try { await save(); } catch (er) { return toast(errMsg(er), true); } pdf(`/quotes/${id}/pdf`, `Quotation_${(c.name || "client").replace(/\W+/g, "_")}.pdf`); };
     $("#qm", page).onclick = async (e) => { if (!c.email) return toast("No email on file — download the PDF instead.", true); if (!(await confirmBox({ title: "Email this quotation?", message: `Sends the quotation PDF to ${esc(c.email)} with the current amounts${dt.value !== "none" ? " and discount" : ""}.`, confirm: "Send email" }))) return; act(e.currentTarget, async () => { await save(); await api.post(`/quotes/${id}/send`, {}); reload(); }, "Quotation emailed"); };
     $("#qa", page)?.addEventListener("click", async (e) => { if (!(await confirmBox({ title: "Accept and book?", message: "Locks in these amounts and creates the booking with event timeline, costs and payment schedule.", confirm: "Accept & book" }))) return; act(e.currentTarget, async () => { await save(); const r = await api.post(`/quotes/${id}/accept`, {}); go("/bookings/" + r.booking_id); }, "Booked"); });
-    $("#qd", page)?.addEventListener("click", async () => { if (await confirmBox({ title: "Delete this draft?", message: "Removes the quotation from the database.", confirm: "Delete", danger: true })) { await api.delete("/quotes/" + id); toast("Deleted"); go("/quotes"); } });
+    $("#qd", page)?.addEventListener("click", async () => { if (await confirmBox({ title: "Delete this draft?", message: "The draft moves to the Recycle bin. You can restore or permanently delete it there.", confirm: "Move to recycle bin", danger: true })) { await api.delete("/quotes/" + id); toast("Moved to recycle bin"); go("/quotes"); } });
   } };
 }
 

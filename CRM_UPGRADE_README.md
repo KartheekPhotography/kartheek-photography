@@ -30,3 +30,11 @@ payment-reminder emails, Settings, Ctrl+K search, manual delete (removes from DB
 
 Update: payments and payment stages can no longer exceed the agreed total; "Other" costs need a name.
 Note: the old test in tests/session-tracking-regression.test.js expects 90-day auto-deletion; that rule was removed on purpose.
+
+## Update: Recycle bin, safer deletes, new dashboard
+
+1. **Run the new migration (required):** `npx wrangler d1 migrations apply kartheek-quotes --remote` (adds `migrations/0009_recycle_bin.sql`).
+2. **Recycle bin** (sidebar): every delete (lead, couple, invoice, draft quotation) moves a snapshot to the bin. Filter by type, Select all, Restore, or Delete permanently (type "delete"). Permanent delete removes it from D1 for good.
+3. **No 90-day auto-delete:** filters removed from `functions/api/crm/workspace.js` and `functions/api/crm-sync.js`. Quotations stay until you delete them.
+4. Delete button on every lead row; status changes (drawer or pipeline drag) ask for confirmation.
+5. Lead drawer shows every website quotation with line items, plus negotiated quotations.

@@ -12,6 +12,7 @@ export const ROUTES = [
   { id: "quotes", label: "Quotations", icon: "file", title: "Quotations" },
   { id: "invoices", label: "Invoices", icon: "rupee", title: "Invoices" },
   { id: "emails", label: "Activity", icon: "mail", title: "Emails & activity" },
+  { id: "bin", label: "Recycle bin", icon: "trash", title: "Recycle bin" },
   { id: "settings", label: "Settings", icon: "gear", title: "Settings" },
 ];
 const MOBILE = ["overview", "leads", "bookings", "invoices"];

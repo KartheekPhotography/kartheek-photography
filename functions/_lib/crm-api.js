@@ -1,7 +1,7 @@
 /* CRM API handlers (bookings, clients, quotations, invoices, emails, settings, overview). */
 import {
   nowText, uid, int, text, isoDate, istParts, addDays, COST_COMPONENTS, LEAD_STATUSES, isValidEmail,
-  allocateMilestones, priceQuote, bookingMoney, audit, getSettings, nextInvoiceNumber, purgeClient,
+  allocateMilestones, priceQuote, bookingMoney, audit, getSettings, nextInvoiceNumber, purgeClient, binClient, binSimple, restoreBin,
 } from "./crm-core.js";
 import { sendEmail, logFailedEmail } from "./email.js";
 import { quotationEmail, invoiceEmail, paymentReminderEmail, driveLinkEmail } from "./emailTemplates.js";
@@ -455,7 +455,7 @@ async function overview(env, range = "all") {
     one(env, `SELECT COUNT(*) AS total, SUM(CASE WHEN date(first_seen_at) >= date('now','-7 days') THEN 1 ELSE 0 END) AS new7 FROM quote_sessions`),
   ]);
   const safe = (p, d, label) => p.catch((e) => { console.error("overview " + label, e); return d; });
-  const [rng, series, costMix, outstanding, evMonths] = await Promise.all([
+  const [rng, series, costMix, outstanding, evMonths, leadsDaily, hotLeads, eventDays, dvStats] = await Promise.all([
     safe(one(env, `SELECT
         (SELECT COUNT(*) FROM quote_sessions WHERE substr(first_seen_at,1,10) >= ?) AS leads,
         (SELECT COUNT(*) FROM crm_quotes WHERE sent_at IS NOT NULL AND substr(sent_at,1,10) >= ?) AS quotes_sent,
@@ -463,12 +463,24 @@ async function overview(env, range = "all") {
         (SELECT COALESCE(SUM(agreed_total),0) FROM bookings WHERE status!='cancelled' AND booked_on >= ?) AS booked_v,
         (SELECT COALESCE(SUM(amount),0) FROM payments WHERE received_on >= ?) AS received,
         (SELECT COUNT(*) FROM invoices WHERE issued_on >= ? AND status!='void') AS invoices_n`, since, since, since, since, since, since), {}, "range"),
-    safe(all(env, `SELECT m.month, COALESCE((SELECT SUM(agreed_total) FROM bookings b WHERE b.status!='cancelled' AND substr(b.booked_on,1,7)=m.month),0) AS booked,
-        COALESCE((SELECT SUM(amount) FROM payments p WHERE substr(p.received_on,1,7)=m.month),0) AS received
-      FROM (SELECT strftime('%Y-%m', date('now','start of month','-'||n||' months')) AS month FROM (SELECT 0 n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9 UNION SELECT 10 UNION SELECT 11)) m ORDER BY m.month`), [], "series"),
+    safe((async () => {
+      const [y0, m0] = ymd.split("-").map(Number); const keys = [];
+      for (let i = 11; i >= 0; i--) { const d = new Date(Date.UTC(y0, m0 - 1 - i, 1)); keys.push(d.toISOString().slice(0, 7)); }
+      const from = keys[0] + "-01";
+      const bk2 = await all(env, `SELECT substr(booked_on,1,7) AS m, SUM(agreed_total) AS v FROM bookings WHERE status!='cancelled' AND booked_on >= ? GROUP BY substr(booked_on,1,7)`, from);
+      const pm2 = await all(env, `SELECT substr(received_on,1,7) AS m, SUM(amount) AS v FROM payments WHERE received_on >= ? GROUP BY substr(received_on,1,7)`, from);
+      return keys.map((k) => ({ month: k, booked: bk2.find((x) => x.m === k)?.v || 0, received: pm2.find((x) => x.m === k)?.v || 0 }));
+    })(), [], "series"),
     safe(all(env, `SELECT k.component, SUM(COALESCE(k.actual_amount,k.planned_amount)) AS total FROM booking_costs k JOIN bookings b ON b.id=k.booking_id WHERE b.status!='cancelled' GROUP BY k.component HAVING total>0 ORDER BY total DESC`), [], "costmix"),
     safe(all(env, `SELECT b.id, c.name AS client_name, b.agreed_total AS total, (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.booking_id=b.id) AS paid FROM bookings b JOIN clients c ON c.id=b.client_id WHERE b.status!='cancelled' ORDER BY (b.agreed_total - (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.booking_id=b.id)) DESC LIMIT 6`), [], "outstanding"),
     safe(all(env, `SELECT substr(e.event_date,1,7) AS month, COUNT(*) AS n FROM booking_events e JOIN bookings b ON b.id=e.booking_id WHERE e.event_date >= ? AND e.status!='cancelled' AND b.status!='cancelled' GROUP BY substr(e.event_date,1,7) ORDER BY month LIMIT 6`, ymd), [], "events"),
+    safe(all(env, `SELECT substr(first_seen_at,1,10) AS d, COUNT(*) AS n FROM quote_sessions WHERE substr(first_seen_at,1,10) >= ? GROUP BY substr(first_seen_at,1,10)`, addDays(ymd, -13)), [], "leadsdaily"),
+    safe(all(env, `SELECT qs.session_id, qs.customer_name, qs.customer_phone, qs.last_activity_at, COALESCE(lc.lead_status,'New') AS lead_status,
+        (SELECT CAST(json_extract(q.quote_json,'$.total') AS REAL) FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS value,
+        (SELECT q.event_date FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS event_date
+      FROM quote_sessions qs LEFT JOIN lead_crm lc ON lc.session_id=qs.session_id WHERE COALESCE(lc.lead_status,'New') NOT IN ('Booked','Lost','Not Interested') ORDER BY qs.last_activity_at DESC LIMIT 6`), [], "hot"),
+    safe(all(env, `SELECT e.event_date AS d, COUNT(*) AS n FROM booking_events e JOIN bookings b ON b.id=e.booking_id WHERE e.event_date >= ? AND e.event_date <= ? AND e.status!='cancelled' AND b.status!='cancelled' GROUP BY e.event_date`, ymd, addDays(ymd, 83)), [], "eventdays"),
+    safe(one(env, `SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN d.status='delivered' THEN 1 ELSE 0 END),0) AS done FROM deliverables d JOIN bookings b ON b.id=d.booking_id WHERE b.status!='cancelled'`), { total: 0, done: 0 }, "dv"),
   ]);
   const booked = bk.reduce((s, b) => s + b.agreed_total, 0), received = bk.reduce((s, b) => s + b.paid, 0), cost = bk.reduce((s, b) => s + b.cost, 0);
   const dueMilestones = overdue.map((m) => { const leftover = Math.max(0, m.paid - m.before_amt); const due = Math.max(0, m.amount - leftover);
@@ -478,7 +490,7 @@ async function overview(env, range = "all") {
     today: ymd,
     kpis: { bookings: bk.length, booked_value: booked, received, pending: Math.max(0, booked - received), cost, profit: booked - cost, margin: booked ? Math.round((booked - cost) / booked * 100) : 0,
       received_this_month: pays?.total || 0, leads_total: leadCounts?.total || 0, leads_new_7d: leadCounts?.new7 || 0, events_30d: upcoming30 },
-    range: { key: range, leads: 0, quotes_sent: 0, booked_n: 0, booked_v: 0, received: 0, invoices_n: 0, ...rng }, series, cost_mix: costMix, outstanding: outstanding.filter((o) => o.total - o.paid > 0), events_by_month: evMonths,
+    range: { key: range, leads: 0, quotes_sent: 0, booked_n: 0, booked_v: 0, received: 0, invoices_n: 0, ...rng }, series, cost_mix: costMix, leads_daily: leadsDaily, hot_leads: hotLeads, event_days: eventDays, dv_stats: dvStats || { total: 0, done: 0 }, outstanding: outstanding.filter((o) => o.total - o.paid > 0), events_by_month: evMonths,
     pipeline: leadsByStatus, upcoming, months, followups, due_milestones: dueMilestones, deliverables_due: dvDue,
     recent,
   });
@@ -503,6 +515,17 @@ export async function handle({ request, env, params }) {
         await env.DB.batch(entries.map(([k, v]) => env.DB.prepare(`INSERT INTO crm_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`).bind(k, v, nowText())));
         return ok({ settings: await getSettings(env) });
       }
+    }
+    if (a === "bin") {
+      try {
+        if (!id && m === "GET") return ok({ items: await all(env, `SELECT id, kind, label, sub, item_count, deleted_at FROM recycle_bin ORDER BY deleted_at DESC, rowid DESC LIMIT 1000`) });
+        const ids = (id && id !== "restore" && id !== "purge" ? [id] : Array.isArray(body.ids) ? body.ids : []).map((x) => text(x, 60)).filter(Boolean).slice(0, 500);
+        if (id === "restore" && m === "POST") { let n = 0; for (const x of ids) if (await restoreBin(env, x)) n++; await audit(env, "restore_bin", "bin", "", { n }); return ok({ restored: n }); }
+        if ((id === "purge" && m === "POST") || (id && id !== "purge" && id !== "restore" && m === "DELETE")) {
+          if (!ids.length) return fail(400, "nothing_selected");
+          await env.DB.batch(ids.map((x) => env.DB.prepare(`DELETE FROM recycle_bin WHERE id=?`).bind(x))); await audit(env, "purge_bin", "bin", "", { n: ids.length }); return ok({ deleted: ids.length });
+        }
+      } catch (e) { if (/no such table/i.test(String(e.message))) return fail(500, "bin_not_ready", "Recycle bin is not set up yet. Run: npx wrangler d1 migrations apply kartheek-quotes --remote"); throw e; }
     }
     if (a === "deliverables" && m === "GET") {
       const bks = await all(env, `SELECT b.id, b.title, b.event_type, b.status, c.name AS client_name, c.partner_name, c.phone FROM bookings b JOIN clients c ON c.id=b.client_id WHERE b.status!='cancelled' ORDER BY b.created_at DESC`);
@@ -571,9 +594,9 @@ export async function handle({ request, env, params }) {
       }
       if (m === "DELETE") {
         const withLead = new URL(request.url).searchParams.get("lead") !== "0";
-        const r = await purgeClient(env, id, { withLead });
+        const r = await binClient(env, id, { withLead });
         if (!r) return fail(404, "client_not_found");
-        await audit(env, "delete_client", "client", id, { ...r.counts, withLead });
+        await audit(env, "bin_client", "client", id, { ...r.counts, withLead });
         return ok();
       }
     }
@@ -592,7 +615,7 @@ export async function handle({ request, env, params }) {
       } else if (!b) {
         if (m === "GET") { const q = await getQuote(env, id); return q ? ok({ quote: q }) : fail(404, "quote_not_found"); }
         if (m === "PATCH") return patchQuote(env, id, body);
-        if (m === "DELETE") { await run(env, `DELETE FROM crm_quotes WHERE id=? AND booking_id IS NULL`, id); return ok(); }
+        if (m === "DELETE") { const q = await one(env, `SELECT q.id, q.total, q.version, c.name FROM crm_quotes q LEFT JOIN clients c ON c.id=q.client_id WHERE q.id=? AND q.booking_id IS NULL`, id); if (q) await binSimple(env, "quotation", "crm_quotes", id, `${q.name || "Client"} · quotation v${q.version}`, "₹" + Math.round(q.total).toLocaleString("en-IN")); return ok(); }
       } else if (b === "send" && m === "POST") return sendQuote(env, id, body);
       else if (b === "accept" && m === "POST") return ok(await bookFromQuote(env, id, { title: text(body.title, 160) }));
       else if (b === "pdf" && m === "GET") {
@@ -610,7 +633,7 @@ export async function handle({ request, env, params }) {
       } else if (!b) {
         if (m === "GET") { const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); return inv ? ok({ invoice: inv }) : fail(404, "invoice_not_found"); }
         if (m === "PATCH") return patchInvoice(env, id, body);
-        if (m === "DELETE") { await run(env, `DELETE FROM invoices WHERE id=?`, id); await audit(env, "delete_invoice", "invoice", id, {}); return ok(); }
+        if (m === "DELETE") { const inv = await one(env, `SELECT number, billed_name, invoice_amount FROM invoices WHERE id=?`, id); if (!inv) return fail(404, "invoice_not_found"); await binSimple(env, "invoice", "invoices", id, "Invoice #" + inv.number, `${inv.billed_name} · ₹${Math.round(inv.invoice_amount).toLocaleString("en-IN")}`); await audit(env, "bin_invoice", "invoice", id, {}); return ok(); }
       } else if (b === "send" && m === "POST") return sendInvoice(env, id, body);
       else if (b === "pdf" && m === "GET") {
         const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); if (!inv) return fail(404, "invoice_not_found");

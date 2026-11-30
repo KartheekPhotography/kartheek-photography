@@ -260,3 +260,13 @@ h2{font-size:clamp(24px,2.6vw,30px)}.kpi .v{font-size:clamp(28px,3vw,36px)}
 .ck{width:28px;height:28px;border-radius:50%;flex:none;border:1.5px solid #5a5a5f;background:none;display:grid;place-items:center;color:#0a0a0c;transition:.3s var(--ease)}.ck:hover{border-color:var(--amber);box-shadow:0 0 18px -4px var(--glow)}.ck.on{background:var(--amber);border-color:var(--amber)}.ck svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:0}.ck.on svg{opacity:1}
 .sm-ib{width:34px;height:34px}.sm-ib .ic{width:16px;height:16px}
 @media (max-width:760px){.dvp{width:84px}.nm2{font-size:18px}.dvh{padding:14px}.dvb{padding:2px 14px 14px}.dvi{flex-wrap:wrap}.dvi .pill{display:none}}
+.cmdc{grid-template-columns:1fr auto;align-items:center}
+.trw{display:flex;align-items:center;gap:18px}.trl{display:grid;gap:8px;font-size:12px}.trl div{display:flex;align-items:center;gap:8px}.trl i{width:8px;height:8px;border-radius:50%}.trl span{color:var(--mut,#9a958b);min-width:92px}.trl b{font-family:'DM Mono',monospace;font-weight:500}
+.heat{display:flex;gap:5px}.hw{display:grid;gap:5px;flex:1}.hc{display:block;aspect-ratio:1;border-radius:4px;background:rgba(255,255,255,.07)}.hc.off{background:none}.hc.on.l1{background:#e0a96d;box-shadow:0 0 8px rgba(224,169,109,.5)}.hc.on.l2,.hc.on.l3{background:#f6dcb4;box-shadow:0 0 10px rgba(246,220,180,.6)}.hc.td{outline:1px solid rgba(255,255,255,.5)}
+.binbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0}.binrow{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid rgba(255,255,255,.07)}.binrow input,.bin-all{accent-color:#e0a96d;width:16px;height:16px}
+.qd{border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:12px;margin-top:8px}.qd summary{cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-items:center;list-style:none}.qd .ql{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px dashed rgba(255,255,255,.08);font-size:13px}
+@media(max-width:700px){.cmdc{grid-template-columns:1fr}.hide-s{display:none}}
+.btn.ico{min-height:34px;width:34px;padding:0;justify-content:center}.rowact{width:52px;text-align:right}.tbl td.rowact{position:sticky;right:0}
+.btn.ico svg{width:15px;height:15px}
+.binrow .t{display:grid;gap:2px}
+.qd .t,.li .t{display:grid;gap:2px}.qd summary::-webkit-details-marker{display:none}.qd[open] summary{margin-bottom:6px}

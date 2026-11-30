@@ -1,6 +1,6 @@
 /* CRM Leads API - GET /api/crm/leads, PATCH /api/crm/leads/:sessionId, DELETE /api/crm/leads/:sessionId */
 import { json, recordAudit } from "../../_lib/db.js";
-import { purgeClient } from "../../_lib/crm-core.js";
+import { binLead } from "../../_lib/crm-core.js";
 
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
@@ -144,27 +144,19 @@ export async function onRequestDelete({ request, env, params }) {
       env.DB.prepare(`SELECT COUNT(*) as c FROM lead_crm WHERE session_id = ?`).bind(sessionId).first(),
     ]);
 
-    // Remove any CRM client / booking records created from this enquiry
-    const linked = await env.DB.prepare(`SELECT id FROM clients WHERE source_session_id = ?`).bind(sessionId).all();
-    for (const c of linked.results || []) await purgeClient(env, c.id, { withLead: false });
-
-    // Delete from all tables
-    await env.DB.prepare(`DELETE FROM quote_revisions WHERE quote_id IN (SELECT id FROM quotes WHERE session_id = ?)`).bind(sessionId).run();
-    await env.DB.prepare(`DELETE FROM quotes WHERE session_id = ?`).bind(sessionId).run();
-    await env.DB.prepare(`DELETE FROM quote_session_events WHERE session_id = ?`).bind(sessionId).run();
-    await env.DB.prepare(`DELETE FROM quote_sessions WHERE session_id = ?`).bind(sessionId).run();
-    await env.DB.prepare(`DELETE FROM lead_crm WHERE session_id = ?`).bind(sessionId).run();
+    // Move the enquiry (and any couple booked from it) to the recycle bin, then remove it from the live tables
+    const binId = await binLead(env, sessionId);
 
     await recordAudit(env, "owner", "delete_lead", "lead", sessionId, {
       quotesDeleted: counts[0]?.c || 0,
       revisionsDeleted: counts[1]?.c || 0,
       eventsDeleted: counts[2]?.c || 0,
-      leadCrmDeleted: counts[3]?.c || 0,
+      leadCrmDeleted: counts[3]?.c || 0, binId,
     });
 
     return json(200, { success: true });
   } catch (error) {
     console.error("Leads DELETE error:", error);
-    return json(500, { success: false, code: "delete_failed" });
+    return json(500, { success: false, code: error.code || "delete_failed", message: error.message });
   }
 }

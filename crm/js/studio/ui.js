@@ -155,7 +155,7 @@ export function download(blob, name) { const u = URL.createObjectURL(blob), a = 
 export async function busy(btn, fn) { const t = btn.innerHTML; btn.disabled = true; btn.style.opacity = .6; btn.textContent = "Please wait…"; try { return await fn(); } finally { btn.disabled = false; btn.style.opacity = ""; btn.innerHTML = t; } }
 
 export function areaChart(labels, a, b, names = ["Booked", "Received"]) {
-  const W = 640, H = 230, L = 8, R = 8, T = 16, B = 30, mx = Math.max(...a, ...b, 1) * 1.1, n = labels.length;
+  const W = 640, H = 230, L = 8, R = 8, T = 16, B = 30, mx = Math.max(...a, ...b, 1) * 1.1, n = labels.length; if (n < 2) return `<div class="empty">No data yet</div>`;
   const X = (i) => L + i * ((W - L - R) / (n - 1)), Y = (v) => T + (H - T - B) * (1 - v / mx);
   const path = (arr) => { let d = `M${X(0)} ${Y(arr[0])}`; for (let i = 1; i < n; i++) { const cx = (X(i - 1) + X(i)) / 2; d += ` C${cx} ${Y(arr[i - 1])} ${cx} ${Y(arr[i])} ${X(i)} ${Y(arr[i])}`; } return d; };
   const grid = [0, .25, .5, .75, 1].map((f) => `<line x1="${L}" x2="${W - R}" y1="${T + (H - T - B) * f}" y2="${T + (H - T - B) * f}" stroke="rgba(255,255,255,.06)"/>`).join("");
@@ -164,4 +164,15 @@ export function areaChart(labels, a, b, names = ["Booked", "Received"]) {
   return `<svg class="area" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e0a96d" stop-opacity=".4"/><stop offset="1" stop-color="#e0a96d" stop-opacity="0"/></linearGradient><linearGradient id="gb" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#7f9aa8" stop-opacity=".35"/><stop offset="1" stop-color="#7f9aa8" stop-opacity="0"/></linearGradient></defs>${grid}
   <path d="${path(a)} L${X(n - 1)} ${H - B} L${X(0)} ${H - B}Z" fill="url(#ga)"/><path class="ln" d="${path(a)}" stroke="#e0a96d"/><path d="${path(b)} L${X(n - 1)} ${H - B} L${X(0)} ${H - B}Z" fill="url(#gb)"/><path class="ln" d="${path(b)}" stroke="#7f9aa8"/>${dots(a, "#e0a96d")}${dots(b, "#7f9aa8")}${lab}</svg>
   <div class="legend"><span><i style="background:#e0a96d"></i>${names[0]}</span><span><i style="background:#7f9aa8"></i>${names[1]}</span></div>`;
+}
+export function tripleRing(rings, size = 190) {
+  const cx = size / 2, st = 11, gap = 6; const defs = `<defs><linearGradient id="tr0" x1="0" x2="1"><stop offset="0" stop-color="#f0c58f"/><stop offset="1" stop-color="#e0a96d"/></linearGradient><linearGradient id="tr1" x1="0" x2="1"><stop offset="0" stop-color="#b3c4cd"/><stop offset="1" stop-color="#7f9aa8"/></linearGradient><linearGradient id="tr2" x1="0" x2="1"><stop offset="0" stop-color="#efeae2"/><stop offset="1" stop-color="#c9bfae"/></linearGradient></defs>`;
+  const arcs = rings.map((r, i) => { const rad = cx - st / 2 - 2 - i * (st + gap), c = 2 * Math.PI * rad, off = c * (1 - Math.max(0, Math.min(100, r.pct)) / 100);
+    return `<circle cx="${cx}" cy="${cx}" r="${rad}" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="${st}"/><circle class="tr" cx="${cx}" cy="${cx}" r="${rad}" fill="none" stroke="url(#tr${i})" stroke-width="${st}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-off="${off}" style="transition:stroke-dashoffset 1.6s var(--ease) ${i * .18}s;filter:drop-shadow(0 0 6px rgba(224,169,109,.45))"/>`; }).join("");
+  return `<div class="trw"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg)">${defs}${arcs}</svg><div class="trl">${rings.map((r, i) => `<div><i style="background:${["#e0a96d", "#7f9aa8", "#efeae2"][i]}"></i><span>${r.label}</span><b>${Math.round(r.pct)}%</b></div>`).join("")}</div></div>`;
+}
+export function heatCal(counts, start) {
+  const map = Object.fromEntries(counts.map((c) => [c.d, c.n])), d0 = new Date(start + "T00:00:00Z"), pad = (d0.getUTCDay() + 6) % 7; let out = "";
+  for (let w = 0; w < 12; w++) { out += `<div class="hw">`; for (let d = 0; d < 7; d++) { const i = w * 7 + d - pad; if (i < 0 || i > 83) { out += `<i class="hc off"></i>`; continue; } const dt = new Date(d0.getTime() + i * 864e5), k = dt.toISOString().slice(0, 10), n = map[k] || 0; out += `<i class="hc ${n ? "on l" + Math.min(n, 3) : ""} ${i === 0 ? "td" : ""}" title="${k}${n ? " · " + n + " shoot" + (n > 1 ? "s" : "") : ""}"></i>`; } out += `</div>`; }
+  return `<div class="heat">${out}</div><div class="legend"><span><i style="background:rgba(255,255,255,.07)"></i>Free</span><span><i style="background:#e0a96d"></i>Shoot</span><span><i style="background:#f6dcb4"></i>2+ shoots</span></div>`;
 }

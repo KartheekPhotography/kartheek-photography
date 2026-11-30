@@ -103,10 +103,21 @@ r = await call("GET", "bookings/" + bid); assert.ok(r.emails.length >= 4); asser
 r = await call("GET", "overview"); assert.equal(r.success, true); assert.equal(r.kpis.booked_value, 80000); assert.equal(r.kpis.received, 20000);
 r = await call("GET", "bookings"); assert.equal(r.bookings.length, 1); assert.equal(r.bookings[0].due, 60000);
 
-/* 8. manual delete removes everything (no 90-day expiry) */
+/* 8. manual delete goes to the recycle bin first; permanent delete removes it for good */
 const clientId = (await db.prepare(`SELECT id FROM clients`).first()).id;
+const live = ["clients", "bookings", "booking_events", "booking_costs", "payments", "invoices", "crm_quotes", "deliverables", "quote_sessions", "quotes", "lead_crm"];
+const counts = async () => Object.fromEntries(await Promise.all(live.map(async (t) => [t, (await db.prepare(`SELECT COUNT(*) AS c FROM ${t}`).first()).c])));
+const before = await counts();
 r = await call("DELETE", "clients/" + clientId); assert.equal(r.success, true);
-for (const t of ["clients", "bookings", "booking_events", "booking_costs", "payments", "invoices", "crm_quotes", "deliverables", "quote_sessions", "quotes", "lead_crm"])
-  assert.equal((await db.prepare(`SELECT COUNT(*) AS c FROM ${t}`).first()).c, 0, t + " should be empty");
-assert.ok((await db.prepare(`SELECT COUNT(*) AS c FROM audit_log WHERE action='delete_client'`).first()).c === 1);
-console.log("PASS CRM API flow (quotation, booking, costs, payments, invoices, emails, delete)");
+for (const t of live) assert.equal((await counts())[t], 0, t + " should be empty after delete");
+r = await call("GET", "bin"); assert.equal(r.items.length, 1); assert.equal(r.items[0].kind, "couple"); const binId = r.items[0].id;
+r = await call("POST", "bin/restore", { ids: [binId] }); assert.equal(r.restored, 1);
+assert.deepEqual(await counts(), before, "restore brings back every row");
+r = await call("GET", "bookings/" + bid); assert.equal(r.success, true); assert.equal(r.money.paid, 20000);
+r = await call("DELETE", "invoices/" + inv1); r = await call("GET", "bin"); assert.equal(r.items[0].kind, "invoice");
+r = await call("DELETE", "clients/" + clientId); r = await call("GET", "bin"); assert.equal(r.items.length, 2);
+r = await call("POST", "bin/purge", { ids: r.items.map((i) => i.id) }); assert.equal(r.deleted, 2);
+r = await call("GET", "bin"); assert.equal(r.items.length, 0);
+for (const t of live) assert.equal((await counts())[t], 0, t + " stays empty");
+assert.ok((await db.prepare(`SELECT COUNT(*) AS c FROM audit_log WHERE action='bin_client'`).first()).c === 2);
+console.log("PASS CRM API flow (quotation, booking, costs, payments, invoices, emails, recycle bin)");

@@ -104,7 +104,7 @@ export async function openInvoice(id, onChange) {
   $("#ipdf", o.box).onclick = () => pdf(`/invoices/${id}/pdf`, `Invoice_${i.number}.pdf`);
   $("#isave", o.box).onclick = (e) => act(e.currentTarget, async () => { await api.patch("/invoices/" + id, { due_date: $("#idue", o.box).value, invoice_amount: +$("#iamt", o.box).value }); done(); }, "Invoice updated");
   $("#isend", o.box).onclick = (e) => act(e.currentTarget, async () => { await api.post(`/invoices/${id}/send`, {}); done(); }, "Invoice emailed with PDF");
-  $("#idel", o.box).onclick = async () => { if (await confirmBox({ title: "Delete invoice?", message: `Invoice #${esc(i.number)} will be removed from the database.`, confirm: "Delete", danger: true })) { await api.delete("/invoices/" + id); toast("Invoice deleted"); done(); } };
+  $("#idel", o.box).onclick = async () => { if (await confirmBox({ title: "Delete invoice?", message: `Invoice #${esc(i.number)} moves to the Recycle bin. You can restore or permanently delete it there.`, confirm: "Move to recycle bin", danger: true })) { await api.delete("/invoices/" + id); toast("Moved to recycle bin"); done(); } };
 }
 
 /* ---------- booking actions ---------- */
@@ -128,7 +128,7 @@ function wireBooking(page, d, redraw) {
   $("#b-edit", page).onclick = () => { const o = formModal({ title: "Edit booking", kicker: c.name, fields: [{ name: "name", label: "Client name", required: true }, { name: "partner_name", label: "Partner" }, { name: "phone", label: "Phone" }, { name: "email", label: "Email", type: "email" }, { name: "city", label: "City" }, { name: "status", label: "Status", type: "select", options: ["booked", "in_progress", "completed", "cancelled"] }, { name: "title", label: "Booking title", full: true }], values: { ...c, status: d.booking.status, title: d.booking.title },
     onSubmit: async (v) => { await api.patch("/clients/" + c.id, { name: v.name, partner_name: v.partner_name, phone: v.phone, email: v.email, city: v.city }); await api.patch("/bookings/" + bid, { status: v.status, title: v.title }); toast("Saved"); reload(); } });
     const del = document.createElement("button"); del.className = "btn danger s"; del.innerHTML = `${ic("trash")} Delete couple`; del.style.marginRight = "auto"; $(".ov-f", o.box).prepend(del);
-    del.onclick = async () => { if (await confirmBox({ title: `Delete ${esc(c.name)}?`, message: "Permanently removes this client, booking, events, costs, payments, invoices, quotations and notes from the database. The website enquiry is deleted too. This cannot be undone.", confirm: "Delete everything", danger: true, typed: "delete" })) { try { await api.delete("/clients/" + c.id); toast("Deleted from database"); o.close(); go("/bookings"); } catch (er) { toast(errMsg(er), true); } } }; };
+    del.onclick = async () => { if (await confirmBox({ title: `Delete ${esc(c.name)}?`, message: "Moves this couple, booking, events, costs, payments, invoices, quotations and notes (and the website enquiry) to the Recycle bin. Nothing is lost until you delete it there.", confirm: "Move to recycle bin", danger: true, typed: "delete" })) { try { await api.delete("/clients/" + c.id); toast("Deleted from database"); o.close(); go("/bookings"); } catch (er) { toast(errMsg(er), true); } } }; };
 
   page.addEventListener("click", async (e) => {
     const t = e.target, q = (s) => t.closest(s);

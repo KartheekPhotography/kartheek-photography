@@ -109,3 +109,70 @@ export async function purgeClient(env, clientId, { withLead = true } = {}) {
   await env.DB.batch(stmts);
   return { client, counts };
 }
+
+/* ------------------------------------------------------------------ */
+/* Recycle bin: snapshot rows -> delete from live tables -> restore     */
+/* ------------------------------------------------------------------ */
+const RESTORE_ORDER = ["quote_sessions", "quotes", "quote_revisions", "quote_session_events", "lead_crm", "clients", "bookings", "crm_quotes", "booking_events", "booking_costs", "payment_milestones", "payments", "invoices", "deliverables", "crm_notes"];
+const BK = `SELECT id FROM bookings WHERE client_id=?`;
+const clientParts = (cid) => [
+  { t: "clients", w: "id=?", b: [cid] }, { t: "bookings", w: "client_id=?", b: [cid] },
+  ...["booking_events", "booking_costs", "payment_milestones", "payments", "deliverables"].map((t) => ({ t, w: `booking_id IN (${BK})`, b: [cid] })),
+  { t: "invoices", w: `client_id=? OR booking_id IN (${BK})`, b: [cid, cid] }, { t: "crm_quotes", w: `client_id=? OR booking_id IN (${BK})`, b: [cid, cid] },
+  { t: "crm_notes", w: `(entity_type='booking' AND entity_id IN (${BK})) OR (entity_type='client' AND entity_id=?)`, b: [cid, cid] },
+];
+const leadParts = (sid) => [
+  { t: "quote_sessions", w: "session_id=?", b: [sid] }, { t: "quotes", w: "session_id=?", b: [sid] },
+  { t: "quote_revisions", w: "quote_id IN (SELECT id FROM quotes WHERE session_id=?)", b: [sid] },
+  { t: "quote_session_events", w: "session_id=?", b: [sid] }, { t: "lead_crm", w: "session_id=?", b: [sid] },
+];
+async function collect(env, parts) {
+  const data = {}; let n = 0;
+  for (const p of parts) {
+    const rows = (await env.DB.prepare(`SELECT * FROM ${p.t} WHERE ${p.w}`).bind(...p.b).all()).results || [];
+    if (rows.length) { data[p.t] = [...(data[p.t] || []), ...rows.filter((r) => !(data[p.t] || []).some((x) => JSON.stringify(x) === JSON.stringify(r)))]; n += rows.length; }
+  }
+  return { data, n };
+}
+async function toBin(env, kind, label, sub, parts) {
+  const { data, n } = await collect(env, parts);
+  const id = uid();
+  try {
+    await env.DB.prepare(`INSERT INTO recycle_bin (id, kind, label, sub, item_count, data, deleted_at) VALUES (?,?,?,?,?,?,?)`).bind(id, kind, label || "Untitled", sub || "", n, JSON.stringify(data), nowText()).run();
+  } catch (e) { throw Object.assign(new Error("Recycle bin is not set up yet. Run: npx wrangler d1 migrations apply kartheek-quotes --remote"), { code: "bin_not_ready", status: 500 }); }
+  return id;
+}
+const money = (n) => "₹" + Math.round(n || 0).toLocaleString("en-IN");
+export async function binClient(env, clientId, { withLead = true } = {}) {
+  const c = await env.DB.prepare(`SELECT * FROM clients WHERE id=?`).bind(clientId).first(); if (!c) return null;
+  const bk = (await env.DB.prepare(`SELECT agreed_total FROM bookings WHERE client_id=?`).bind(clientId).all()).results || [];
+  const parts = [...clientParts(clientId), ...(withLead && c.source_session_id ? leadParts(c.source_session_id) : [])];
+  const id = await toBin(env, "couple", c.name + (c.partner_name ? " & " + c.partner_name : ""), `${bk.length} booking${bk.length === 1 ? "" : "s"} · ${money(bk.reduce((s, b) => s + b.agreed_total, 0))}`, parts);
+  const r = await purgeClient(env, clientId, { withLead }); return { binId: id, ...r };
+}
+export async function binLead(env, sid) {
+  const s = await env.DB.prepare(`SELECT customer_name, customer_phone FROM quote_sessions WHERE session_id=?`).bind(sid).first();
+  const clients = (await env.DB.prepare(`SELECT id FROM clients WHERE source_session_id=?`).bind(sid).all()).results || [];
+  const parts = [...leadParts(sid), ...clients.flatMap((c) => clientParts(c.id))];
+  const id = await toBin(env, "lead", s?.customer_name || "Unnamed lead", `${s?.customer_phone || ""}${clients.length ? " · booked couple" : ""}`.trim(), parts);
+  for (const c of clients) await purgeClient(env, c.id, { withLead: false });
+  const st = [`DELETE FROM quote_revisions WHERE quote_id IN (SELECT id FROM quotes WHERE session_id=?)`, `DELETE FROM quotes WHERE session_id=?`, `DELETE FROM quote_session_events WHERE session_id=?`, `DELETE FROM quote_sessions WHERE session_id=?`, `DELETE FROM lead_crm WHERE session_id=?`];
+  await env.DB.batch(st.map((q) => env.DB.prepare(q).bind(sid)));
+  return id;
+}
+export async function binSimple(env, kind, table, rowId, label, sub) {
+  const row = await env.DB.prepare(`SELECT id FROM ${table} WHERE id=?`).bind(rowId).first(); if (!row) return null;
+  const id = await toBin(env, kind, label, sub, [{ t: table, w: "id=?", b: [rowId] }]);
+  await env.DB.prepare(`DELETE FROM ${table} WHERE id=?`).bind(rowId).run(); return id;
+}
+export async function restoreBin(env, binId) {
+  const item = await env.DB.prepare(`SELECT * FROM recycle_bin WHERE id=?`).bind(binId).first(); if (!item) return null;
+  const data = JSON.parse(item.data), st = [];
+  for (const t of RESTORE_ORDER) for (const row of data[t] || []) {
+    const cols = Object.keys(row);
+    st.push(env.DB.prepare(`INSERT OR REPLACE INTO ${t} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`).bind(...cols.map((c) => row[c])));
+  }
+  st.push(env.DB.prepare(`DELETE FROM recycle_bin WHERE id=?`).bind(binId));
+  for (let i = 0; i < st.length; i += 80) await env.DB.batch(st.slice(i, i + 80));
+  return item;
+}
