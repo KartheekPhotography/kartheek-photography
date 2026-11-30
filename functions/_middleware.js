@@ -62,6 +62,7 @@ export async function onRequest(context) {
   const response = await next();
   const headers = new Headers(response.headers);
   securityHeaders(headers, isCrmHost);
+  if (isCrmHost && path.startsWith("/crm/img/")) headers.set("Cache-Control", "private, max-age=604800");   // background artwork: cache on the phone
 
   // Block repo internals on both hosts
   if (isBlockedPath(path)) {
@@ -71,7 +72,7 @@ export async function onRequest(context) {
   // CRM host routing
   if (isCrmHost) {
     // Allow CRM routes
-    const allowedPrefixes = ["/crm/", "/api/auth/", "/api/crm/", "/_static/", "/favicon", "/logo", "/assets/"];
+    const allowedPrefixes = ["/crm/", "/src/effects/", "/api/auth/", "/api/crm/", "/_static/", "/favicon", "/logo", "/assets/"];
     const isAllowed = allowedPrefixes.some(p => path.startsWith(p)) || path === "/";
 
     if (!isAllowed) {

@@ -13,8 +13,8 @@ const INTERESTS = ["Hot", "Warm", "Cold"];
 const tsOf = (t) => Date.parse(String(t || "").replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(String(t || "")) ? "" : "Z")) || 0;
 const isActive = (l) => { if (!l || l.booking_id) return false; const st = l.lead_status || "New"; if (!["Contacted", "Follow-up", "Negotiation", "Lost"].includes(st)) return false; const t = tsOf(l.last_activity_at); if (!t || Date.now() - t > 48 * 36e5) return false; const lc = String(l.last_contacted_date || "").slice(0, 10); return !lc || ymd(new Date(t)) > lc; };
 const ago = (t) => { const m = Math.max(1, Math.round((Date.now() - tsOf(t)) / 60000)); return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} hr ago` : `${Math.round(m / 1440)} day ago`; };
-const heatTag = (l) => (l.interest ? `<span class="heat h-${esc(l.interest)}" title="${esc(l.interest_note || l.interest)}"><i></i>${esc(l.interest)}</span>` : "");
-const activeTag = (l) => (isActive(l) ? `<span class="heat h-act" title="Opened the website after your last contact">${ic("pulse")} Back ${ago(l.last_activity_at)}</span>` : "");
+const heatTag = (l) => (l.interest ? `<span class="itag h-${esc(l.interest)}" title="${esc(l.interest_note || l.interest)}"><i></i>${esc(l.interest)}</span>` : "");
+const activeTag = (l) => (isActive(l) ? `<span class="itag h-act" title="Opened the website after your last contact">${ic("pulse")} Back ${ago(l.last_activity_at)}</span>` : "");
 register("overview", async () => {
   const [o, bk] = await Promise.all([api.get("/overview?range=" + RANGE), api.get("/bookings")]);
   const k = o.kpis, r = o.range, hr = new Date(Date.now() + 330 * 60000).getUTCHours();

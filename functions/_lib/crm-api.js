@@ -819,7 +819,9 @@ export async function handle({ request, env, params }) {
       } else if (!b) {
         if (m === "GET") { const q = await getQuote(env, id); return q ? ok({ quote: q }) : fail(404, "quote_not_found"); }
         if (m === "PATCH") return patchQuote(env, id, body);
-        if (m === "DELETE") { const q = await one(env, `SELECT q.id, q.total, q.version, c.name FROM crm_quotes q LEFT JOIN clients c ON c.id=q.client_id WHERE q.id=? AND q.booking_id IS NULL`, id); if (q) await binSimple(env, "quotation", "crm_quotes", id, `${q.name || "Client"} · quotation v${q.version}`, "₹" + Math.round(q.total).toLocaleString("en-IN")); return ok(); }
+        if (m === "DELETE") { const q = await one(env, `SELECT q.id, q.total, q.version, q.booking_id, q.status, c.name FROM crm_quotes q LEFT JOIN clients c ON c.id=q.client_id WHERE q.id=?`, id); if (!q) return fail(404, "quote_not_found");
+          if (q.booking_id) { const bk = await one(env, `SELECT final_quote_id FROM bookings WHERE id=?`, q.booking_id); if (bk && bk.final_quote_id === id) return fail(409, "quote_in_use", "This is the accepted quotation for a booking, so it can't be deleted. Delete the booking (or accept a newer version) first."); }
+          await binSimple(env, "quotation", "crm_quotes", id, `${q.name || "Client"} · quotation v${q.version}`, "₹" + Math.round(q.total).toLocaleString("en-IN")); await audit(env, "delete_quote", "quote", id, { version: q.version }); return ok(); }
       } else if (b === "send" && m === "POST") return sendQuote(env, id, body);
       else if (b === "accept" && m === "POST") return ok(await bookFromQuote(env, id, { title: text(body.title, 160) }));
       else if (b === "pdf" && m === "GET") {

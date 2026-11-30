@@ -346,13 +346,13 @@ h1,h2,h3{line-height:1.22}
 html{-webkit-tap-highlight-color:transparent}
 @media (hover:none),(pointer:coarse),(max-width:760px){
   .fx-bg svg.aperture{display:none}
-  .fx-bg .ap2{display:block;opacity:.5}
+  .fx-bg .ap2{display:block;opacity:.7}
   .fx-bg .orb{filter:none;will-change:auto;animation:none!important;background-image:radial-gradient(circle,currentColor,transparent 68%)}
   .fx-bg .o1{background-color:transparent;color:rgba(224,169,109,.16);transform:translate3d(5vw,-7vh,0) scale(1.1)}
   .fx-bg .o2{background-color:transparent;color:rgba(127,154,168,.14);transform:translate3d(-4.5vw,8vh,0) scale(1.1)}
   .fx-grain,.fx-glow{display:none}
   *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-  .gl{background:rgba(22,22,26,.94)}
+  .gl{background:rgba(20,20,24,.70)}
   .mnav{background:rgba(18,18,21,.97)}
   .top.scrolled{background:rgba(10,10,12,.96)}
   .scrim{background:rgba(4,4,6,.78)}
@@ -367,7 +367,7 @@ html{-webkit-tap-highlight-color:transparent}
 .dvt .chev{display:inline-flex;transition:transform .3s var(--ease);color:var(--amber);transform:rotate(90deg)}
 .dvg.shut .dvt .chev{transform:none}
 .dvg.shut .dvbody{display:none}
-.dvg .dvt .mo{display:block}
+.dvt h3+.mo{display:block}.dvt{align-items:center}.dvt .chev svg{display:block}.dvt .mo{white-space:nowrap}
 
 /* shoot calendar: month + weekday labels and day numbers */
 .heatwrap{display:flex;flex-direction:column;gap:6px}.hm{display:flex;gap:5px;padding-left:32px;font:500 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}.hm span{flex:1;min-width:0;white-space:nowrap}
@@ -376,11 +376,18 @@ html{-webkit-tap-highlight-color:transparent}
 .hc{display:grid;place-items:center;font:500 clamp(8px,.9vw,11px) var(--mono);color:rgba(239,234,226,.28)}.hc.on{color:#17130e;font-weight:700}.hc.off{color:transparent}
 
 /* lead interest + back-on-website tags */
-.heat{display:inline-flex;align-items:center;gap:6px;margin-left:8px;padding:2px 9px;border-radius:100px;font:600 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;vertical-align:middle;white-space:nowrap;border:1px solid transparent}
-.heat i{width:7px;height:7px;border-radius:50%;background:currentColor}
-.heat .ic{width:12px;height:12px}
+.itag{display:inline-flex;align-items:center;gap:6px;margin-left:8px;padding:2px 9px;border-radius:100px;font:600 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;vertical-align:middle;white-space:nowrap;border:1px solid transparent}
+.itag i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.itag .ic{width:12px;height:12px}
 .h-Hot{color:#ff9d8a;background:rgba(229,100,80,.14);border-color:rgba(229,100,80,.4)}.h-Hot i{box-shadow:0 0 8px currentColor}
 .h-Warm{color:#f0c58f;background:rgba(224,169,109,.13);border-color:rgba(224,169,109,.4)}
 .h-Cold{color:#9fb7c4;background:rgba(127,154,168,.12);border-color:rgba(127,154,168,.35)}
 .h-act{color:#17130e;background:linear-gradient(135deg,#f0c58f,#e0a96d);border-color:transparent}
-.kan .heat,.card .heat{margin-left:0}
+.kan .itag,.card .itag{margin-left:0}
+
+/* Leads table: the sticky delete column gets a solid background so it never sits on top of the text beside it */
+.tbl td.rowact{z-index:3;background:#151518;box-shadow:-16px 0 14px -8px #151518;padding-left:14px}
+.tbl th:last-child{position:sticky;right:0;background:#151518;z-index:4}
+.tbl tr.r:hover td.rowact{background:#1d1914;box-shadow:-16px 0 14px -8px #1d1914}
+@media (max-width:760px){.tbl td.rowact{background:none;box-shadow:none;position:static}.tbl th:last-child{position:static}}
+.qdel{margin-left:6px}
