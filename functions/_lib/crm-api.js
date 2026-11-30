@@ -4,7 +4,8 @@ import {
   allocateMilestones, priceQuote, bookingMoney, audit, getSettings, nextInvoiceNumber, purgeClient, binClient, binSimple, restoreBin,
 } from "./crm-core.js";
 import { sendEmail, logFailedEmail } from "./email.js";
-import { quotationEmail, invoiceEmail, paymentReminderEmail, driveLinkEmail } from "./emailTemplates.js";
+import { quotationEmail, invoiceEmail, paymentReminderEmail, driveLinkEmail, termSheetEmail } from "./emailTemplates.js";
+import { standardStages, splitByPct, termStages } from "./term-sheet.js";
 import pdf from "./pdf.js";
 
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store, private" } });
@@ -41,7 +42,7 @@ const COLLECTIONS = {
   costs: { table: "booking_costs", order: "rowid", fields: {
     component: ENUM("albums", "primary_team", "secondary_team", "travelling", "live", "led_screens", "editing", "other"),
     label: T(160), planned_amount: I, actual_amount: IN, payee: T(160), paid_on: D, notes: T(500), event_id: T(60) }, required: ["component"] },
-  milestones: { table: "payment_milestones", order: "sort_order, due_date", fields: { label: T(120), due_date: D, amount: I, sort_order: I }, required: ["label", "amount"] },
+  milestones: { table: "payment_milestones", order: "sort_order, due_date", fields: { label: T(160), due_date: D, amount: I, sort_order: I, terms: T(500) }, required: ["label", "amount"] },
   payments: { table: "payments", order: "received_on, created_at", fields: {
     received_on: D, amount: I, mode: T(40), reference: T(120), note: T(500), milestone_id: T(60), invoice_id: T(60) }, required: ["received_on", "amount"] },
   deliverables: { table: "deliverables", order: "due_date, created_at", fields: {
@@ -406,6 +407,48 @@ async function sendInvoice(env, id, body) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Term sheet ("Payment Schedule & Terms")                             */
+/* ------------------------------------------------------------------ */
+async function termSheetBytes(env, bookingId) {
+  const d = await bookingDetail(env, bookingId);
+  if (!d) return null;
+  const dates = d.events.map((e) => e.event_date).filter(Boolean).sort();
+  const total = d.money.total;
+  const bytes = pdf.buildTermSheetPdf({
+    client: { name: d.client.name + (d.client.partner_name ? " & " + d.client.partner_name : ""), city: d.client.city || "", phone: d.client.phone || "", email: d.client.email || "" },
+    event_label: d.booking.event_type || "Wedding", issued_on: istParts().ymd, event_date: dates[0] || "", total,
+    stages: termStages(d.milestones.map((m) => ({ label: m.label, terms: m.terms, amount: m.amount, due_date: m.due_date })), total),
+  });
+  return { bytes, d, filename: `Payment_Schedule_Terms_${safeName(d.client.name)}.pdf` };
+}
+
+async function sendTermSheet(env, bookingId, body) {
+  const t = await termSheetBytes(env, bookingId);
+  if (!t) return fail(404, "booking_not_found");
+  const to = text(body.to || t.d.client.email, 254).toLowerCase();
+  if (!isValidEmail(to)) return fail(400, "no_email", "This client has no valid email. Download the PDF and send it yourself.");
+  const sum = t.d.milestones.reduce((n, m) => n + m.amount, 0);
+  if (sum !== t.d.money.total) return fail(400, "schedule_mismatch", "The payment stages do not add up to the agreed total yet. Tap Balance stages first.");
+  const tpl = termSheetEmail({ clientName: t.d.client.name, eventLabel: t.d.booking.event_type || "event", total: t.d.money.total, stages: termStages(t.d.milestones.map((m) => ({ label: m.label, terms: m.terms, amount: m.amount, due_date: m.due_date })), t.d.money.total), pdfFilename: t.filename });
+  await mail(env, { to, kind: "term_sheet", relatedType: "booking", relatedId: bookingId, tpl, attachments: [{ filename: t.filename, content: toBase64(t.bytes) }] });
+  await audit(env, "send_term_sheet", "booking", bookingId, { to });
+  return ok({ sent_to: to });
+}
+
+/* Replace the payment schedule with the standard stages for this booking's events (Pre-Wedding / Engagement / Wedding). */
+async function applyStandardSchedule(env, bookingId) {
+  const d = await bookingDetail(env, bookingId);
+  if (!d) return fail(404, "booking_not_found");
+  const stages = standardStages({ events: d.events, deliverables: d.deliverables, bookedOn: d.booking.booked_on });
+  const amounts = splitByPct(stages.map((x) => x.pct), d.money.total);
+  const st = [env.DB.prepare(`UPDATE payments SET milestone_id=NULL WHERE booking_id=?`).bind(bookingId), env.DB.prepare(`DELETE FROM payment_milestones WHERE booking_id=?`).bind(bookingId)];
+  stages.forEach((x, i) => st.push(env.DB.prepare(`INSERT INTO payment_milestones (id, booking_id, label, due_date, amount, sort_order, terms) VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(uid(), bookingId, x.label, x.due_date, amounts[i], i, x.terms)));
+  await env.DB.batch(st);
+  await audit(env, "standard_schedule", "booking", bookingId, { stages: stages.length });
+  return ok({ stages: stages.length });
+}
+
+/* ------------------------------------------------------------------ */
 /* Reminders, Drive links                                              */
 /* ------------------------------------------------------------------ */
 async function sendReminder(env, bookingId, body) {
@@ -600,6 +643,9 @@ export async function handle({ request, env, params }) {
           return ok();
         }
       } else if (b === "remind" && m === "POST") return sendReminder(env, id, body);
+      else if (b === "term-sheet" && m === "GET") { const t = await termSheetBytes(env, id); return t ? pdfResponse(t.bytes, t.filename) : fail(404, "booking_not_found"); }
+      else if (b === "term-sheet" && m === "POST") return sendTermSheet(env, id, body);
+      else if (b === "standard-schedule" && m === "POST") return applyStandardSchedule(env, id);
       else if (b === "drive-link" && m === "POST") return sendDriveLink(env, id, body);
       else if (b === "notes" && m === "POST") {
         const t = text(body.body, 2000); if (!t) return fail(400, "empty_note");

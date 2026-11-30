@@ -133,6 +133,25 @@ export function invoiceEmail({ clientName, invoice, pdfFilename, payment }) {
   return { subject: `Invoice ${invoice.number} from Kartheek Photography – ₹${inr(invoice.invoice_amount)}`, html, text };
 }
 
+/* Term sheet email (to customer) */
+export function termSheetEmail({ clientName, eventLabel, total, stages, pdfFilename }) {
+  const rows = stages.map((st) => `<tr><td style="padding:8px 0;border-bottom:1px solid #E7E0D6;font-size:14px;color:#2B2622;">${escapeHtml(st.title)}</td><td style="padding:8px 0;border-bottom:1px solid #E7E0D6;font-size:14px;color:#2B2622;text-align:right;white-space:nowrap;">₹${inr(st.amount)}</td></tr>`).join("");
+  const html = wrapEmail({
+    preheader: `Payment schedule and terms for your ${eventLabel} – Kartheek Photography`,
+    header: "Payment Schedule & Terms",
+    intro: `Dear ${escapeHtml(clientName)},<br><br>Please find the payment schedule and terms for your ${escapeHtml(eventLabel)} attached as a PDF. A summary is below.`,
+    body: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}<tr><td style="padding:10px 0;font-size:14px;font-weight:bold;color:#2B2622;">Total</td><td style="padding:10px 0;font-size:14px;font-weight:bold;color:#2B2622;text-align:right;">₹${inr(total)}</td></tr></table>
+      <p style="margin-top:16px;font-size:14px;color:#5A524A;">If you have any questions, please contact us at +91 8309667795 or kartheekphotography.kp@gmail.com.</p>`,
+    footer: "",
+  });
+  const text = plainTextFallback({
+    header: "Payment Schedule & Terms",
+    intro: `Dear ${clientName},\n\nPlease find the payment schedule and terms for your ${eventLabel} attached as a PDF.`,
+    body: stages.map((st) => `${st.title}: ₹${inr(st.amount)}`).join("\n") + `\nTotal: ₹${inr(total)}\n\nIf you have any questions, please contact us at +91 8309667795 or kartheekphotography.kp@gmail.com.`,
+  });
+  return { subject: `Payment schedule & terms – ${eventLabel} – Kartheek Photography`, html, text };
+}
+
 /* 4. Payment reminder email (to customer) */
 export function paymentReminderEmail({ clientName, eventLabel, milestoneLabel, amountDue, dueDate, balance, invoiceNumber, payment }) {
   const pay = paymentBlock(payment);

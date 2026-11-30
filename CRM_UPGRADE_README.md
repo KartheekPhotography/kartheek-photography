@@ -38,3 +38,7 @@ Note: the old test in tests/session-tracking-regression.test.js expects 90-day a
 3. **No 90-day auto-delete:** filters removed from `functions/api/crm/workspace.js` and `functions/api/crm-sync.js`. Quotations stay until you delete them.
 4. Delete button on every lead row; status changes (drawer or pipeline drag) ask for confirmation.
 5. Lead drawer shows every website quotation with line items, plus negotiated quotations.
+
+## Term sheet (Payment Schedule & Terms)
+Run once: `npx.cmd wrangler d1 migrations apply kartheek-quotes --remote` (adds migration 0010, stage wording column), then deploy and hard-refresh.
+Booking → Payments tab: **Term sheet PDF**, **Email term sheet**, **Apply standard schedule** (case 1: 10/15/10/50/10/5, case 2: 10/15/55/15/5, case 3: 10/65/15/10). Each stage's wording is editable ("Term wording", use {amount} and {pct}).

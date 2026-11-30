@@ -279,6 +279,65 @@ function layoutInvoice(invoice, booking, client) {
   return pages;
 }
 
+
+/* ---------- Term sheet ("Payment Schedule & Terms") layout: same look as the invoice and quotation ---------- */
+function layoutTermSheet({ client, event_label, issued_on, event_date, total, stages }) {
+  const pages = []; const PAGE_BG = [0.976, 0.980, 0.988], GREY = [0.37, 0.39, 0.44], RULE = [0.86, 0.87, 0.89];
+  const cx = 17, cw = W - 34, L = cx + 22, R = cx + cw - 22, cardTop = 100, footH = 56, footTop = H - 30 - footH, cardBottom = footTop - 14, cardH = cardBottom - cardTop;
+  const ymd = (v) => { if (!v) return ''; const d = new Date(String(v).slice(0, 10) + 'T00:00:00Z'); return two(d.getUTCDate()) + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
+  const newPage = (first) => {
+    const p = new Page(); pages.push(p);
+    p.rrect(0, 0, W, H, 0, { fill: PAGE_BG });
+    const logoH = 40, logoW = logoH * ASSETS.logo.w / ASSETS.logo.h;
+    p.image('Im1', 34, 30, logoW, logoH);
+    p.text('PAYMENT SCHEDULE & TERMS' + (first ? '' : ' (continued)'), W - 34, 30 + logoH / 2 + 5, 'bold', 13, C.accent, { align: 'right', tc: 0.5 });
+    p.line(34, 82, W - 34, 82, RULE, 0.9);
+    p.rrect(cx, cardTop, cw, cardH, 16, { fill: C.white });
+    p.rrect(cx, footTop, cw, footH, 12, { fill: C.box });
+    p.text(CFG.PDF.thanks, cx + 20, footTop + 24, 'bold', 13, C.ink);
+    p.text(CFG.PDF.studio + '  |  +91 8309667795', cx + 20, footTop + 41, 'regular', 9.5, GREY);
+    const ig = CFG.PDF.instagram, igW = width('medium', ig, 10.5);
+    p.text(ig, cx + cw - 20, footTop + footH / 2 + 4, 'medium', 10.5, C.ink, { align: 'right' });
+    instagramIcon(p, cx + cw - 20 - igW - 8 - 16, footTop + footH / 2 - 8, 16, C.accent);
+    return p;
+  };
+  let p = newPage(true), y = cardTop + 30;
+  /* prepared for | agreed total */
+  p.text('Prepared for', L, y, 'regular', 9.5, GREY);
+  p.text('Agreed total (INR)', R, y, 'regular', 9.5, GREY, { align: 'right' });
+  wrap('bold', client.name || 'Client', 12.5, 250).slice(0, 2).forEach((l, i) => p.text(l, L, y + 18 + i * 15, 'bold', 12.5, C.ink));
+  let ly = y + 35 + (width('bold', client.name || '', 12.5) > 250 ? 15 : 0);
+  [client.city, client.phone, client.email].filter(Boolean).forEach((t) => { p.text(t, L, ly, 'regular', 9.5, GREY); ly += 15; });
+  p.text('₹' + inr(total), R, y + 30, 'bold', 25, C.accent, { align: 'right' });
+  /* event | issued | event date */
+  y = ly + 12; const MID = 270;
+  p.text('Event', L, y, 'regular', 9.5, GREY); p.text('Issued on', MID, y, 'regular', 9.5, GREY); p.text('Event date', R, y, 'regular', 9.5, GREY, { align: 'right' });
+  p.text(event_label || 'Wedding', L, y + 17, 'bold', 10.5, C.ink); p.text(ymd(issued_on), MID, y + 17, 'bold', 10.5, C.ink); p.text(event_date ? ymd(event_date) : 'To be confirmed', R, y + 17, 'bold', 10.5, C.ink, { align: 'right' });
+  y += 44; p.line(L, y, R, y, RULE, 0.8);
+  p.text('PAYMENT STAGES', L, y + 17, 'regular', 8, C.ink, { tc: 0.5 }); p.text('AMOUNT', R, y + 17, 'regular', 8, C.ink, { align: 'right', tc: 0.5 });
+  p.line(L, y + 28, R, y + 28, RULE, 0.8);
+  y += 28;
+  const LEAD = 13, bodyW = R - L - 90, limit = () => cardBottom - 24;
+  stages.forEach((s) => {
+    const lines = wrap('regular', s.sentence, 9.3, bodyW), titleLines = wrap('bold', s.title, 10.3, R - L - 100);
+    const h = 8 + titleLines.length * 14 + lines.length * LEAD + 16;
+    if (y + h > limit()) { p = newPage(false); y = cardTop + 28; }
+    let ty = y + 20;
+    titleLines.forEach((l, i) => p.text(l, L, ty + i * 14, 'bold', 10.3, C.ink));
+    p.text('₹' + inr(s.amount), R, ty, 'bold', 10.5, C.ink, { align: 'right' });
+    if (s.due_date) p.text('Due ' + ymd(s.due_date), R, ty + 14, 'regular', 8.5, GREY, { align: 'right' });
+    ty += titleLines.length * 14 + 1;
+    lines.forEach((l, i) => p.text(l, L, ty + i * LEAD, 'regular', 9.3, GREY));
+    y += h; p.line(L, y, R, y, RULE, 0.6);
+  });
+  if (y + 34 > limit() + 10) { p = newPage(false); y = cardTop + 28; }
+  const sum = stages.reduce((n, s) => n + s.amount, 0);
+  p.text('Total', L, y + 26, 'bold', 10.5, C.ink); p.text('₹' + inr(sum), R, y + 26, 'bold', 10.5, C.ink, { align: 'right' });
+  return pages;
+}
+
+function buildTermSheetPdf(data) { return writePdf(layoutTermSheet(data), 'Payment Schedule & Terms'); }
+
 /* ---------- PDF writer (shared) ---------- */
 function writePdf(pages, title) {
   const objs = []; const reserve = () => { objs.push(null); return objs.length; };
@@ -344,4 +403,4 @@ function buildInvoicePdf({ invoice, booking, client }) {
   return writePdf(pages, 'Invoice ' + invoice.number);
 }
 
-module.exports = { buildQuotationPdf, buildInvoicePdf, fmtDate, inr, width, wrap };
+module.exports = { buildQuotationPdf, buildInvoicePdf, buildTermSheetPdf, fmtDate, inr, width, wrap };
