@@ -126,11 +126,11 @@ export async function onRequestPatch({ request, env, params }) {
     await env.DB.prepare(`UPDATE lead_crm SET ${updates.join(", ")} WHERE session_id = ?`).bind(...values).run();
     await recordAudit(env, "owner", "update_lead", "lead", sessionId, { fields: Object.keys(body) });
     // Booked means booked: make sure the couple has a booking (timeline, costs, payments, deliverables).
-    let booking_id = null;
+    let booking_id = null, choice = null;
     if (body.lead_status === "Booked") {
-      try { const r = await bookFromSession(env, sessionId); booking_id = r.booking_id || null; if (r.error) console.error("auto-book failed:", r.error); } catch (e) { console.error("auto-book failed:", e); }
+      try { const r = await bookFromSession(env, sessionId); booking_id = r.booking_id || null; if (r.choice) choice = r; if (r.error) console.error("auto-book failed:", r.error); } catch (e) { console.error("auto-book failed:", e); }
     }
-    return json(200, { success: true, booking_id });
+    return json(200, { success: true, booking_id, ...(choice ? { choice: true, existing: choice.existing } : {}) });
   } catch (error) {
     console.error("Leads PATCH error:", error);
     return json(500, { success: false, code: "update_failed" });

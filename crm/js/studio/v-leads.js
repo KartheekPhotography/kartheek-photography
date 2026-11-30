@@ -1,5 +1,5 @@
 import { api, register, setHead, go, act, S } from "./core.js";
-import { $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, donutSvg, areaChart, tripleRing, heatCal, toast, copyText, overlay, confirmBox, readForm, attachDates, ftime, initials } from "./ui.js";
+import { $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, donutSvg, areaChart, tripleRing, heatCal, toast, copyText, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials } from "./ui.js";
 
 const STATUSES = ["New", "Contacted", "Follow-up", "Negotiation", "Booked", "Lost", "Not Interested"];
 
@@ -51,6 +51,17 @@ register("overview", async () => {
     <section class="gl pad rv"><div class="row sp"><h2>Shoots ahead</h2><span class="mo">per month</span></div>${o.events_by_month.length ? `<div class="funnel" style="margin-top:12px">${o.events_by_month.map((e) => `<div class="fr"><span class="mo" style="min-width:42px">${MON3[+e.month.slice(5) - 1]} ${e.month.slice(2, 4)}</span><div class="pbar" style="flex:1"><i data-w="${Math.max(8, e.n / evMax * 100)}"></i></div><b class="mo">${e.n}</b></div>`).join("")}</div>` : `<div class="empty">No events scheduled.</div>`}</section></div>`,
     after(page) { const rg = $("#rg"); rg.onclick = (e) => { const b = e.target.closest("[data-r]"); if (b) { RANGE = b.dataset.r; window.dispatchEvent(new HashChangeEvent("hashchange")); } }; $("#rf").onclick = () => window.dispatchEvent(new HashChangeEvent("hashchange")); } };
 });
+/* Turn a lead into a booking. If the same phone number already has a booking, ask: add to it, replace it, or create a new one. */
+async function bookLead(sid) {
+  let r = await api.post("/bookings", { session_id: sid });
+  if (!r.choice) return r.booking_id;
+  const ex = r.existing[0];
+  const mode = await pickOption({ title: "This client already has a booking", kicker: "Existing booking found", message: `<b>${esc(ex.title)}</b> (${inr(ex.total)}) is already booked with the same phone number. What should this quotation do?`,
+    options: [{ id: "add", label: "Add to the existing booking", hint: "Adds its events and amount on top of the current booking" }, { id: "replace", label: "Replace the existing booking", hint: "Updates the current booking to this quotation; removed events are marked cancelled, nothing is deleted" }, { id: "new", label: "Create a new booking", hint: "A separate booking with its own payments and term sheet" }] });
+  if (!mode) return null;
+  r = await api.post("/bookings", { session_id: sid, mode, booking_id: ex.id });
+  return r.booking_id;
+}
 export function bookCard(b) {
   const pct = b.agreed_total ? Math.round(b.paid / b.agreed_total * 100) : 0, d = daysTo(b.next_event);
   return `<a class="gl hv bk rv" href="#/bookings/${b.id}" style="text-decoration:none"><div class="top2"><div><span class="mo">${esc(b.event_type || "Wedding")}</span><h3>${esc(b.client_name)}${b.partner_name ? ` <em class="amb">&</em> ${esc(b.partner_name)}` : ""}</h3></div>${pill(b.status)}</div>
@@ -121,7 +132,7 @@ async function openLead(sid) {
   o.box.addEventListener("click", (e) => { const cb = e.target.closest("[data-copy]"); if (cb) copyText(cb.dataset.copy); });
   attachDates(o.box); const form = $("#lfm", o.box);
   const toPatch = () => { const d = readForm(form); return { lead_status: d.lead_status, next_follow_up: d.next_follow_up || null, last_contacted_date: d.last_contacted_date || null, follow_up_count: +d.follow_up_count || 0, booking_value: d.booking_value === "" ? null : +d.booking_value, lost_reason: d.lost_reason, follow_up_notes: d.follow_up_notes }; };
-  const bookIt = (btn) => act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); const r = await api.post("/bookings", { session_id: sid }); o.close(); go("/bookings/" + r.booking_id); }, "Couple booked");
+  const bookIt = (btn) => act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); const bid = await bookLead(sid); if (!bid) return; o.close(); go("/bookings/" + bid); }, "Couple booked");
   $("#d-save", o.box).onclick = async (e) => { const btn = e.currentTarget, from = l.lead_status || "New", to = toPatch().lead_status;
     if (to === "Booked" && !l.booking_id) { if (await confirmBox({ title: "Book this couple?", message: `Marking <b>${esc(l.customer_name || "this lead")}</b> as Booked also creates the booking: client, event timeline, cost sheet and payment schedule from the latest quotation, so they appear in Bookings and Deliverables.`, confirm: "Book couple" })) bookIt(btn); return; }
     if (to !== from && !(await confirmBox({ title: "Change lead status?", message: `${esc(l.customer_name || "This lead")} will move from <b>${esc(from)}</b> to <b>${esc(to)}</b>.${from === "Booked" ? " The couple stays in Bookings, but the lead will no longer show as Booked." : ""}`, confirm: "Change status" }))) return;
@@ -129,7 +140,7 @@ async function openLead(sid) {
   const toQuote = async (btn) => act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); const r = await api.post("/quotes", { session_id: sid }); o.close(); go("/quotes/" + r.id); });
   $("#d-quote", o.box)?.addEventListener("click", (e) => toQuote(e.currentTarget));
   $("#d-book", o.box)?.addEventListener("click", async (e) => { if (!(await confirmBox({ title: "Book this couple?", message: "Creates the client, booking, event timeline, cost sheet and payment schedule from the latest quotation. You can edit everything after.", confirm: "Book couple" }))) return;
-    act(e.currentTarget, async () => { const r = await api.post("/bookings", { session_id: sid }); o.close(); go("/bookings/" + r.booking_id); }, "Couple booked"); });
+    act(e.currentTarget, async () => { const bid = await bookLead(sid); if (!bid) return; o.close(); go("/bookings/" + bid); }, "Couple booked"); });
   $("#d-del", o.box).onclick = async () => { if (await deleteLead(l)) { o.close(); $("#lt") && ($("#lt").innerHTML = leadTable()); } };
 }
 
@@ -142,7 +153,7 @@ register("pipeline", async () => {
       let drag = null; page.addEventListener("dragstart", (e) => { const c = e.target.closest(".card"); if (c) { drag = c; c.classList.add("drag"); e.dataTransfer.setData("text/plain", c.dataset.sid); } });
       page.addEventListener("dragend", () => { drag?.classList.remove("drag"); $$(".col", page).forEach((c) => c.classList.remove("over")); });
       $$(".col", page).forEach((col) => { col.ondragover = (e) => { e.preventDefault(); col.classList.add("over"); }; col.ondragleave = () => col.classList.remove("over");
-        col.ondrop = async (e) => { e.preventDefault(); col.classList.remove("over"); if (!drag) return; const sid = drag.dataset.sid, s = col.dataset.s, card = drag, from = card.closest(".col")?.dataset.s; if (from === s) return; const nm = card.querySelector("b")?.textContent; if (s === "Booked" && !bkOf[sid]) { if (!(await confirmBox({ title: "Book this couple?", message: `Moving <b>${esc(nm)}</b> to Booked also creates the booking (client, timeline, costs, payment schedule) so it shows in Bookings and Deliverables.`, confirm: "Book couple" }))) return; try { const r = await api.post("/bookings", { session_id: sid }); toast("Couple booked"); go("/bookings/" + r.booking_id); } catch (er) { toast(er.message, true); } return; } if (!(await confirmBox({ title: "Change lead status?", message: `${esc(nm)} will move from <b>${esc(from)}</b> to <b>${esc(s)}</b>.`, confirm: "Move" }))) return; col.append(card); try { await api.patch("/leads/" + encodeURIComponent(sid), { lead_status: s }); toast(`Moved to ${s}`); } catch (er) { toast(er.message, true); route2(); } }; });
+        col.ondrop = async (e) => { e.preventDefault(); col.classList.remove("over"); if (!drag) return; const sid = drag.dataset.sid, s = col.dataset.s, card = drag, from = card.closest(".col")?.dataset.s; if (from === s) return; const nm = card.querySelector("b")?.textContent; if (s === "Booked" && !bkOf[sid]) { if (!(await confirmBox({ title: "Book this couple?", message: `Moving <b>${esc(nm)}</b> to Booked also creates the booking (client, timeline, costs, payment schedule) so it shows in Bookings and Deliverables.`, confirm: "Book couple" }))) return; try { const bid = await bookLead(sid); if (!bid) { route2(); return; } toast("Couple booked"); go("/bookings/" + bid); } catch (er) { toast(er.message, true); } return; } if (!(await confirmBox({ title: "Change lead status?", message: `${esc(nm)} will move from <b>${esc(from)}</b> to <b>${esc(s)}</b>.`, confirm: "Move" }))) return; col.append(card); try { await api.patch("/leads/" + encodeURIComponent(sid), { lead_status: s }); toast(`Moved to ${s}`); } catch (er) { toast(er.message, true); route2(); } }; });
       page.addEventListener("click", (e) => { const c = e.target.closest(".card"); if (c) go("/leads?open=" + encodeURIComponent(c.dataset.sid)); });
     } };
 });

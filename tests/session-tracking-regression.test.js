@@ -17,8 +17,8 @@ assert(/INSERT INTO quote_session_events/.test(api), 'Build and download actions
 assert(/action === "submit" \? "download" : "build"/.test(api), 'Build and Download activity types are selected correctly');
 assert(/UPDATE quote_sessions SET inactivity_count=inactivity_count\+1/.test(worker), 'Inactivity increments the session summary');
 assert(/VALUES \(\?, \?, 'inactive', \?, \?, \?\)/.test(worker), 'Inactivity event is recorded');
-assert(/DELETE FROM quote_session_events[\s\S]*last_activity_at <= datetime\('now', '-90 days'\)/.test(worker), 'Expired session event history is deleted after 90 days of inactivity');
-assert(/DELETE FROM quote_sessions[\s\S]*last_activity_at <= datetime\('now', '-90 days'\)/.test(worker), 'Expired CRM session summaries are deleted after 90 days of inactivity');
+assert(!/DELETE FROM/i.test(worker), 'Nothing is deleted automatically: the worker has no DELETE statements');
+assert(!/-90 days/.test(worker), 'No 90-day retention anywhere in the worker');
 assert(/const SESSION_STORAGE_KEY = 'kp_quote_session_v1'/.test(form), 'Session reference uses stable browser storage key');
 assert(/saved\.expiresAt = now \+ 24 \* 60 \* 60 \* 1000/.test(form), 'Session uses rolling 24-hour expiry');
 const reset = form.slice(form.indexOf('function resetQuotationForm()'), form.indexOf("qb.addEventListener('keydown'"));

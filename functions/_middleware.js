@@ -17,6 +17,7 @@ const BLOCKED_PATHS = [
 ];
 
 function isBlockedPath(path) {
+  if (path.startsWith("/src/logo/")) return false;   // favicon, apple-touch-icon and logo are public
   return BLOCKED_PATHS.some(p => path.startsWith(p));
 }
 
@@ -34,7 +35,8 @@ function securityHeaders(headers, isCrmHost) {
     "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
     "font-src 'self' https://fonts.gstatic.com; " +
-    "img-src 'self' data: https://images.kartheekphotography.com; " +
+    "img-src 'self' data: https://images.kartheekphotography.com https://i.ytimg.com; " +
+    "frame-src https://www.youtube.com https://www.youtube-nocookie.com; " +
     "connect-src 'self' https://api.resend.com;"
   );
 }

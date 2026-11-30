@@ -23,6 +23,7 @@ const P = {
   file: '<path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   rupee: '<path d="M7 5h10M7 9h10M7 5c5 0 7 2 7 4s-2 4-7 4l7 7"/>',
   wa: '<path d="M4 20l1.3-4.2A8 8 0 1 1 8.3 18.8z"/><path d="M9 9.5c.3 2.5 2.5 4.7 5 5l1.2-1.2-1.8-.9-.8.6a4 4 0 0 1-1.6-1.6l.6-.8-.9-1.8z"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
@@ -61,6 +62,14 @@ export function overlay({ title, kicker, body, footer, kind = "modal", wide, onC
 }
 export function closeAll() { [...stack].forEach((o) => o.close()); $(".cal")?.remove(); }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { const c = $(".cal"); if (c) return c.remove(); stack.at(-1)?.close(); } });
+/* Pick one of several actions. Resolves to the option id, or null if cancelled. */
+export function pickOption({ title, kicker = "Choose", message = "", options }) {
+  return new Promise((res) => {
+    let done = false; const fin = (v) => { if (done) return; done = true; res(v); };
+    const o = overlay({ title, kicker, body: `<p class="mut">${message}</p><div class="stack gap-s" style="margin-top:16px">${options.map((x, i) => `<button class="btn ${i ? "ghost" : ""}" data-o="${x.id}">${x.label}${x.hint ? `<small style="display:block;font-weight:400;opacity:.7;margin-top:2px">${x.hint}</small>` : ""}</button>`).join("")}</div>`, onClose: () => fin(null) });
+    o.box.addEventListener("click", (e) => { const b = e.target.closest("[data-o]"); if (b) { fin(b.dataset.o); o.close(); } });
+  });
+}
 export function confirmBox({ title, message, confirm = "Confirm", danger, typed, check }) {
   return new Promise((res) => {
     const o = overlay({ title, kicker: danger ? "Permanent action" : "Please confirm", body: `<p class="mut">${message}</p>${typed ? `<div class="fld" style="margin-top:16px"><label>Type <b class="amb">${esc(typed)}</b> to confirm</label><input class="in" id="cf" autocomplete="off"></div>` : ""}${check ? `<label class="ckrow"><input type="checkbox" id="ck"><span>${esc(check)}</span></label>` : ""}`,

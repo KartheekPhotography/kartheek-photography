@@ -42,3 +42,10 @@ Note: the old test in tests/session-tracking-regression.test.js expects 90-day a
 ## Term sheet (Payment Schedule & Terms)
 Run once: `npx.cmd wrangler d1 migrations apply kartheek-quotes --remote` (adds migration 0010, stage wording column), then deploy and hard-refresh.
 Booking → Payments tab: **Term sheet PDF**, **Email term sheet**, **Apply standard schedule** (case 1: 10/15/10/50/10/5, case 2: 10/15/55/15/5, case 3: 10/65/15/10). Each stage's wording is editable ("Term wording", use {amount} and {pct}).
+
+## Latest batch
+- **Newer website quote**: booking page shows a banner "Use this quote" → Replace / Add / Separate booking. Nothing is deleted (removed events are marked cancelled).
+- **Booking an enquiry whose phone already has a booking** asks: add to it, replace it, or create a new booking.
+- **Term sheet Preview** button on the Payments tab; emailed term sheets keep a text record of the stages sent (activity log).
+- **Website fixes**: YouTube thumbnails/videos were blocked by the Content-Security-Policy (now allowed); favicon was blocked by the /src/ rule (now public). Redeploy and hard-refresh.
+- No auto-deletion anywhere; the old 90-day test now asserts there is none.

@@ -1,5 +1,5 @@
 -- Quotation records and revision history.
--- Customer data and quote snapshots expire 90 days after the latest update.
+-- (Retention removed in 0005: nothing is deleted automatically; expires_at is set to far future.)
 CREATE TABLE IF NOT EXISTS quotes (
   id TEXT PRIMARY KEY,
   access_token_hash TEXT NOT NULL,

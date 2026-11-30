@@ -166,7 +166,10 @@ async function bookingDetail(env, id) {
          OR (related_type='quote' AND related_id IN (SELECT id FROM crm_quotes WHERE booking_id=? OR client_id=?))
       ORDER BY id DESC LIMIT 100`, id, id, id, booking.client_id);
   const money = bookingMoney(booking, payments, costs);
-  return { booking, client, events, costs, milestones: allocateMilestones(milestones, money.paid), payments, invoices, deliverables, quotes, websiteQuotes, notes, emails, money };
+  const wLatest = websiteQuotes[0], applied = wLatest ? await one(env, `SELECT id FROM crm_quotes WHERE source_quote_id=? AND booking_id=?`, wLatest.id, id) : null;
+  const pendingWebsiteQuote = wLatest && !applied && wLatest.total > 0 && wLatest.total !== booking.agreed_total ? wLatest : null;
+  return { booking, client, events, costs, milestones: allocateMilestones(milestones, money.paid), payments, invoices, deliverables, quotes, websiteQuotes, pendingWebsiteQuote, notes, emails, money,
+    termPreview: termStages(milestones.map((m) => ({ label: m.label, terms: m.terms, amount: m.amount })), money.total) };
 }
 
 function defaultDeliverables(lines) {
@@ -438,7 +441,7 @@ async function sendTermSheet(env, bookingId, body) {
   if (sum !== t.d.money.total) return fail(400, "schedule_mismatch", "The payment stages do not add up to the agreed total yet. Tap Balance stages first.");
   const tpl = termSheetEmail({ clientName: t.d.client.name, eventLabel: t.d.booking.event_type || "event", total: t.d.money.total, stages: termStages(t.d.milestones.map((m) => ({ label: m.label, terms: m.terms, amount: m.amount, due_date: m.due_date })), t.d.money.total), pdfFilename: t.filename });
   await mail(env, { to, kind: "term_sheet", relatedType: "booking", relatedId: bookingId, tpl, attachments: [{ filename: t.filename, content: toBase64(t.bytes) }] });
-  await audit(env, "send_term_sheet", "booking", bookingId, { to });
+  await audit(env, "send_term_sheet", "booking", bookingId, { to, total: t.d.money.total, stages: t.d.termPreview.map((x) => ({ title: x.title, amount: x.amount, sentence: x.sentence })) });
   return ok({ sent_to: to });
 }
 
@@ -570,11 +573,71 @@ async function overview(env, range = "all") {
 /* Router                                                              */
 /* ------------------------------------------------------------------ */
 /* Booked means booked: one booking per lead. Idempotent. */
-export async function bookFromSession(env, sessionId, { quoteId = "", title = "" } = {}) {
+/* Apply a website quote to a booking: replace it, add to it, or start a separate booking. Nothing is deleted. */
+async function applyWebsiteQuote(env, bookingId, { wqId = "", sessionId = "", mode = "replace" } = {}) {
+  const b = await one(env, `SELECT * FROM bookings WHERE id=?`, bookingId);
+  if (!b) return fail(404, "booking_not_found");
+  const client = await one(env, `SELECT * FROM clients WHERE id=?`, b.client_id);
+  const sid = sessionId || client?.source_session_id;
+  const wq = wqId ? await one(env, `SELECT id, session_id, event_date, quote_json FROM quotes WHERE id=?`, wqId)
+    : sid ? await one(env, `SELECT id, session_id, event_date, quote_json FROM quotes WHERE session_id=? ORDER BY updated_at DESC LIMIT 1`, sid) : null;
+  if (!wq) return fail(404, "quote_not_found", "No website quotation found for this lead.");
+  const lines = (parse(wq.quote_json, {}).lines || []).map((l) => ({ key: l.key || "", name: l.name, services: l.services || [], amount: int(l.amount) })).filter((l) => l.name);
+  if (!lines.length) return fail(400, "no_lines", "That website quotation has no lines.");
+  const r = await (await createQuote(env, { client_id: b.client_id, lines })).json();
+  if (!r.success) return json(400, r);
+  const qid = r.id, eventDate = isoDate(wq.event_date), total = lines.reduce((n, l) => n + l.amount, 0);
+  await run(env, `UPDATE crm_quotes SET source_quote_id=?, event_date=? WHERE id=?`, wq.id, eventDate, qid);
+  if (mode === "new") {
+    const nb = await bookFromQuote(env, qid, {});
+    return ok({ booking_id: nb.booking_id, mode });
+  }
+  const evs = await all(env, `SELECT id, event_key, title, status FROM booking_events WHERE booking_id=?`, bookingId);
+  const evLines = lines.filter((l) => l.key !== "albums");
+  const wedIdx = Math.max(0, evLines.findIndex((l) => l.key === "wedding"));
+  const same = (e, l) => (l.key && e.event_key === l.key) || String(e.title || "").toLowerCase() === String(l.name || "").toLowerCase();
+  const st = [], used = new Set(); let order = evs.length;
+  evLines.forEach((l, i) => {
+    const e = evs.find((x) => same(x, l));
+    if (e) { used.add(e.id); if (e.status === "cancelled") st.push(env.DB.prepare(`UPDATE booking_events SET status='planned' WHERE id=?`).bind(e.id)); if (i === wedIdx && eventDate) st.push(env.DB.prepare(`UPDATE booking_events SET event_date=COALESCE(event_date, ?) WHERE id=?`).bind(eventDate, e.id)); }
+    else st.push(env.DB.prepare(`INSERT INTO booking_events (id, booking_id, event_key, title, event_date, city, status, sort_order) VALUES (?, ?, ?, ?, ?, ?, 'planned', ?)`).bind(uid(), bookingId, l.key || "", text(l.name, 160), i === wedIdx ? eventDate : null, client?.city || "", order++));
+  });
+  let newTotal = total;
+  if (mode === "replace") {
+    evs.filter((e) => !used.has(e.id) && e.status !== "cancelled").forEach((e) => st.push(env.DB.prepare(`UPDATE booking_events SET status='cancelled' WHERE id=?`).bind(e.id)));
+    if (b.final_quote_id) st.push(env.DB.prepare(`UPDATE crm_quotes SET status='superseded', updated_at=? WHERE id=? AND id!=?`).bind(nowText(), b.final_quote_id, qid));
+    st.push(env.DB.prepare(`UPDATE bookings SET final_quote_id=?, agreed_total=?, discount_total=0, updated_at=? WHERE id=?`).bind(qid, total, nowText(), bookingId));
+  } else {
+    newTotal = int(b.agreed_total) + total;
+    st.push(env.DB.prepare(`UPDATE bookings SET agreed_total=?, updated_at=? WHERE id=?`).bind(newTotal, nowText(), bookingId));
+  }
+  st.push(env.DB.prepare(`UPDATE crm_quotes SET booking_id=?, status='accepted', updated_at=? WHERE id=?`).bind(bookingId, nowText(), qid));
+  [client?.source_session_id, wq.session_id].filter(Boolean).forEach((sess) => {
+    st.push(env.DB.prepare(`INSERT OR IGNORE INTO lead_crm (session_id, lead_status) VALUES (?, 'New')`).bind(sess));
+    st.push(env.DB.prepare(`UPDATE lead_crm SET lead_status='Booked', booking_value=?, client_id=?, updated_at=? WHERE session_id=?`).bind(newTotal, b.client_id, nowText(), sess));
+  });
+  await env.DB.batch(st);
+  await rebalanceMilestones(env, bookingId, newTotal);
+  await audit(env, "apply_website_quote", "booking", bookingId, { mode, total: newTotal });
+  return ok({ booking_id: bookingId, mode, total: newTotal });
+}
+
+export async function bookFromSession(env, sessionId, { quoteId = "", title = "", mode = "", bookingId = "" } = {}) {
   const client = await ensureClientForSession(env, sessionId);
   if (!client) return { error: "lead_not_found", status: 404 };
   const live = await one(env, `SELECT id FROM bookings WHERE client_id=? AND status!='cancelled' ORDER BY created_at DESC LIMIT 1`, client.id);
   if (live) return { booking_id: live.id, existing: true };
+  /* Same phone number already has a live booking from another enquiry: ask whether to add to it, replace it, or start a new one. */
+  const ph = String(client.phone || "").replace(/\D/g, "").slice(-10);
+  if (ph.length === 10 && !mode) {
+    const others = await all(env, `SELECT b.id, b.title, b.agreed_total, b.booked_on FROM bookings b JOIN clients c ON c.id=b.client_id
+      WHERE b.status!='cancelled' AND c.id!=? AND substr(replace(replace(replace(c.phone,' ',''),'-',''),'+',''), -10)=? ORDER BY b.created_at DESC`, client.id, ph);
+    if (others.length) return { choice: true, existing: others.map((o) => ({ id: o.id, title: o.title, total: o.agreed_total, booked_on: o.booked_on })) };
+  }
+  if ((mode === "add" || mode === "replace") && bookingId) {
+    const r = await (await applyWebsiteQuote(env, bookingId, { sessionId, mode })).json();
+    return r.success ? { booking_id: bookingId, mode } : { error: r.code || "apply_failed", body: r };
+  }
   let qid = quoteId;
   if (!qid) {
     const existing = await one(env, `SELECT id FROM crm_quotes WHERE client_id=? AND booking_id IS NULL AND status IN ('draft','sent') ORDER BY version DESC LIMIT 1`, client.id);
@@ -621,7 +684,7 @@ export async function handle({ request, env, params }) {
       if (!id) {
         if (m === "GET") return listBookings(env);
         if (m === "POST") {   // convert a lead into a booking
-          const r = await bookFromSession(env, text(body.session_id, 80), { quoteId: text(body.quote_id, 60), title: text(body.title, 160) });
+          const r = await bookFromSession(env, text(body.session_id, 80), { quoteId: text(body.quote_id, 60), title: text(body.title, 160), mode: text(body.mode, 10), bookingId: text(body.booking_id, 60) });
           return r.error ? (r.body ? json(400, r.body) : fail(r.status || 400, r.error)) : ok(r);
         }
       } else if (!b) {
@@ -651,6 +714,7 @@ export async function handle({ request, env, params }) {
           return ok();
         }
       } else if (b === "remind" && m === "POST") return sendReminder(env, id, body);
+      else if (b === "apply-quote" && m === "POST") return applyWebsiteQuote(env, id, { wqId: text(body.quote_id, 80), mode: ["replace", "add", "new"].includes(body.mode) ? body.mode : "replace" });
       else if (b === "term-sheet" && m === "GET") { const t = await termSheetBytes(env, id); return t ? pdfResponse(t.bytes, t.filename) : fail(404, "booking_not_found"); }
       else if (b === "term-sheet" && m === "POST") return sendTermSheet(env, id, body);
       else if (b === "standard-schedule" && m === "POST") return applyStandardSchedule(env, id);
