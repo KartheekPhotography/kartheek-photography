@@ -5,7 +5,7 @@ import {
 } from "./crm-core.js";
 import { sendEmail, logFailedEmail } from "./email.js";
 import { quotationEmail, invoiceEmail, paymentReminderEmail, driveLinkEmail, termSheetEmail } from "./emailTemplates.js";
-import { standardStages, splitByPct, termStages } from "./term-sheet.js";
+import { standardStages, splitByPct, termStages, detectCase } from "./term-sheet.js";
 import pdf from "./pdf.js";
 
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store, private" } });
@@ -439,6 +439,7 @@ async function sendTermSheet(env, bookingId, body) {
 async function applyStandardSchedule(env, bookingId) {
   const d = await bookingDetail(env, bookingId);
   if (!d) return fail(404, "booking_not_found");
+  if (!detectCase(d.events).wed) return fail(400, "no_wedding", "The standard schedule needs a Wedding event on this booking. Add one under Timeline first (Pre-Wedding and Engagement are optional).");
   const stages = standardStages({ events: d.events, deliverables: d.deliverables, bookedOn: d.booking.booked_on });
   const amounts = splitByPct(stages.map((x) => x.pct), d.money.total);
   const st = [env.DB.prepare(`UPDATE payments SET milestone_id=NULL WHERE booking_id=?`).bind(bookingId), env.DB.prepare(`DELETE FROM payment_milestones WHERE booking_id=?`).bind(bookingId)];

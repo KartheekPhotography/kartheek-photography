@@ -1,20 +1,21 @@
 /* Term sheet ("Payment Schedule & Terms"): standard stage presets and wording. */
-const OF = "of the total amount";
+const OF = "of the total";
 export const STAGES = {
-  advance: { label: "Advance Payment", terms: `An initial payment of {amount} ({pct} ${OF}) is required to secure the booking and confirm the project.` },
-  pre: { label: "Payment After Pre-Wedding", terms: `After the Pre-Wedding / Post-Wedding is completed, {amount} ({pct} ${OF}) is due, allowing us to proceed with editing.` },
-  eng: { label: "Payment After Engagement", terms: `After the Engagement shoots are completed, {amount} ({pct} ${OF}) should be paid on the day of the event, allowing us to proceed with editing.` },
-  events: { label: "Payment After Completion of All Events", terms: `Once all events are completed, {amount} ({pct} ${OF}) should be paid, covering the event services.` },
-  deliv: { label: "Payment After All Deliverables, Except Albums and Final Wedding Video", terms: `After receiving all deliverables except the albums, a payment of {amount} ({pct} ${OF}) is required.` },
-  finalAlbum: { label: "Final Payment Before Album & Final Wedding Video Delivery", terms: `The final payment of {amount} ({pct} ${OF}) will be due once the albums are delivered.` },
-  engOnly: { label: "Payment After Engagement", terms: `After the Engagement is completed, {amount} ({pct} ${OF}) is due, allowing us to proceed with editing.` },
-  finalNoAlbum: { label: "Final Payment Before Final Wedding Video & Pendrive Delivery", terms: `The final payment of {amount} ({pct} ${OF}) will be due before the final wedding video and pendrive are delivered.` },
+  advance: { label: "Advance Payment", terms: `An advance of {amount} ({pct} ${OF}) secures your booking and reserves our team and your dates.` },
+  pre: { label: "Payment After Pre-Wedding", terms: `Upon completion of the Pre-Wedding / Post-Wedding shoot, {amount} ({pct} ${OF}) is payable, allowing us to begin the editing.` },
+  eng: { label: "Payment After Engagement", terms: `Upon completion of the Engagement shoot, {amount} ({pct} ${OF}) is payable on the day of the event, allowing us to begin the editing.` },
+  engOnly: { label: "Payment After Engagement", terms: `Upon completion of the Engagement shoot, {amount} ({pct} ${OF}) is payable, allowing us to begin the editing.` },
+  events: { label: "Payment After Completion of All Events", terms: `Once all events have been covered, {amount} ({pct} ${OF}) is payable towards our event coverage and services.` },
+  deliv: { label: "Payment After All Deliverables, Except Albums and Final Wedding Video", terms: `On delivery of all deliverables except the albums and final wedding video, {amount} ({pct} ${OF}) is payable.` },
+  finalAlbum: { label: "Final Payment Before Album & Final Wedding Video Delivery", terms: `The final {amount} ({pct} ${OF}) is payable before the albums and final wedding video are handed over.` },
+  finalNoAlbum: { label: "Final Payment Before Final Wedding Video & Pendrive Delivery", terms: `The final {amount} ({pct} ${OF}) is payable before the final wedding video and pendrive are handed over.` },
 };
 
 const has = (events, re) => events.filter((e) => e.status !== "cancelled").some((e) => re.test(`${e.title || ""} ${e.event_key || ""}`));
 export function detectCase(events) {
   const pre = has(events, /pre[\s-]*wedding|post[\s-]*wedding/i), eng = has(events, /engagement/i);
-  return { pre, eng, kind: pre && eng ? 1 : pre ? 2 : eng ? 3 : 4 };
+  const wed = has(events, /(?<!pre[\s-])(?<!post[\s-])wedding/i);
+  return { wed, pre, eng, kind: pre && eng ? 1 : pre ? 2 : eng ? 3 : 4 };
 }
 
 /* Percentages follow the three sheets you send today; edit any stage afterwards and the rest rebalance. */
@@ -37,7 +38,7 @@ const pctText = (amount, total) => (total ? Math.round(amount / total * 10000) /
 export function termStages(milestones, total) {
   return milestones.map((m) => {
     const amount = m.amount, pct = pctText(amount, total);
-    const fallback = `{amount} ({pct} ${OF}) is due.`;
+    const fallback = `{amount} ({pct} ${OF}) is payable at this stage.`;
     const sentence = String(m.terms || fallback).replace(/\{amount\}/g, "₹" + inr(amount)).replace(/\{pct\}/g, pct);
     return { title: `${m.label} (${pct})`, amount, sentence, due_date: null };
   });
