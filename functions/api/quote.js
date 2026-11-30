@@ -24,9 +24,10 @@ function isValidEmail(v) {
 
 import { notifyNewLead, notifySubmitted, notifyBackOnline } from "../_lib/notify.js";
 
-export async function onRequestPost({ request, env, waitUntil }) {
+export async function onRequestPost(context) {
+  const { request, env } = context;
   /* Owner notifications run in the background and can never affect the visitor's quotation. */
-  const bg = (p) => { try { const q = Promise.resolve(p).catch(() => {}); waitUntil ? waitUntil(q) : null; } catch {} };
+  const bg = (p) => { try { const q = Promise.resolve(p).catch(() => {}); if (typeof context.waitUntil === "function") context.waitUntil(q); } catch {} };
   if (!env.DB) return json(503, { success: false, code: "d1_not_configured", message: "Quotation storage is not connected yet." });
   try {
     const body = await request.json();
