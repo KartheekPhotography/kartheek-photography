@@ -1,0 +1,132 @@
+/* Studio UI kit: helpers, icons, overlays, date picker, charts. No dependencies. */
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+export const inr = (n) => "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
+export const inrK = (n) => { n = Number(n) || 0; return n >= 1e7 ? "₹" + (n / 1e7).toFixed(2) + "Cr" : n >= 1e5 ? "₹" + (n / 1e5).toFixed(n >= 1e6 ? 1 : 2).replace(/\.?0+$/, "") + "L" : inr(n); };
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export const ymd = (d = new Date()) => { const z = new Date(d.getTime() + 330 * 60000); return z.toISOString().slice(0, 10); };
+export const fdate = (s) => { if (!s) return "—"; const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[3]} ${MON[+m[2] - 1]} ${m[1]}` : esc(s); };
+export const fshort = (s) => { const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[3]} ${MON[+m[2] - 1]}` : "—"; };
+export const daysTo = (s) => { if (!s) return null; const a = new Date(s.slice(0, 10) + "T00:00:00Z"), b = new Date(ymd() + "T00:00:00Z"); return Math.round((a - b) / 864e5); };
+export const rel = (s) => { const d = daysTo(s); if (d === null) return ""; return d === 0 ? "Today" : d === 1 ? "Tomorrow" : d === -1 ? "Yesterday" : d > 0 ? `in ${d} days` : `${-d} days ago`; };
+export const ftime = (s) => { if (!s) return "—"; const d = new Date(String(s).replace(" ", "T") + "Z"); return isNaN(d) ? esc(s) : d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }); };
+export const initials = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
+
+const P = {
+  home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
+  board: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="10" rx="1.5"/><rect x="16" y="4" width="5" height="13" rx="1.5"/>',
+  cam: '<path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
+  file: '<path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  rupee: '<path d="M7 5h10M7 9h10M7 5c5 0 7 2 7 4s-2 4-7 4l7 7"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  down: '<path d="M12 4v12m0 0l-5-5m5 5l5-5M5 20h14"/>', send: '<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/>', out: '<path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M15 8l4 4-4 4M19 12H9"/>',
+  pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>', chev: '<path d="M9 5l7 7-7 7"/>', left: '<path d="M15 5l-7 7 7 7"/>', phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/>',
+  more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>', book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/>',
+};
+export const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
+
+/* ---------- toasts ---------- */
+export function toast(msg, err) {
+  let box = $(".toasts"); if (!box) { box = document.createElement("div"); box.className = "toasts"; box.setAttribute("aria-live", "polite"); document.body.append(box); }
+  const t = document.createElement("div"); t.className = "toast" + (err ? " err" : ""); t.textContent = msg; box.append(t);
+  setTimeout(() => { t.style.transition = "opacity .4s, transform .4s"; t.style.opacity = 0; t.style.transform = "translateY(10px)"; setTimeout(() => t.remove(), 450); }, err ? 4800 : 2600);
+}
+
+/* ---------- overlays ---------- */
+let stack = [];
+export function overlay({ title, kicker, body, footer, kind = "modal", wide, onClose }) {
+  const scrim = document.createElement("div"); scrim.className = "scrim";
+  const box = document.createElement("div"); box.className = `${kind} gl ${wide ? "wide" : ""}`; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+  box.innerHTML = `<div class="ov-h"><div class="t">${kicker ? `<span class="mo">${esc(kicker)}</span>` : ""}<h2>${title || ""}</h2></div><button class="ib" data-x aria-label="Close">${ic("x")}</button></div><div class="ov-b"></div>${footer ? `<div class="ov-f"></div>` : ""}`;
+  const b = $(".ov-b", box); if (typeof body === "string") b.innerHTML = body; else if (body) b.append(body);
+  const f = $(".ov-f", box); if (f && footer) { if (typeof footer === "string") f.innerHTML = footer; else f.append(footer); }
+  document.body.append(scrim, box);
+  const prevFocus = document.activeElement; document.documentElement.style.overflow = "hidden";
+  const api = { box, body: b, footer: f, close() { if (!box.isConnected) return; box.style.transition = "opacity .25s, transform .3s"; box.style.opacity = 0; scrim.style.opacity = 0; scrim.style.transition = "opacity .25s"; stack = stack.filter((x) => x !== api);
+    setTimeout(() => { box.remove(); scrim.remove(); if (!stack.length) document.documentElement.style.overflow = ""; prevFocus?.focus?.(); onClose?.(); }, 250); } };
+  scrim.onclick = () => api.close(); $("[data-x]", box).onclick = () => api.close(); stack.push(api);
+  setTimeout(() => ($("input,select,textarea", b) || $("[data-x]", box)).focus({ preventScroll: true }), 80);
+  return api;
+}
+export function closeAll() { [...stack].forEach((o) => o.close()); $(".cal")?.remove(); }
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { const c = $(".cal"); if (c) return c.remove(); stack.at(-1)?.close(); } });
+export function confirmBox({ title, message, confirm = "Confirm", danger, typed }) {
+  return new Promise((res) => {
+    const o = overlay({ title, kicker: danger ? "Permanent action" : "Please confirm", body: `<p class="mut">${message}</p>${typed ? `<div class="fld" style="margin-top:16px"><label>Type <b class="amb">${esc(typed)}</b> to confirm</label><input class="in" id="cf" autocomplete="off"></div>` : ""}`,
+      footer: `<button class="btn ghost" data-n>Cancel</button><button class="btn ${danger ? "danger" : ""}" data-y ${typed ? "disabled" : ""}>${confirm}</button>`, onClose: () => res(false) });
+    const y = $("[data-y]", o.box); if (typed) $("#cf", o.box).oninput = (e) => (y.disabled = e.target.value.trim().toLowerCase() !== typed.toLowerCase());
+    $("[data-n]", o.box).onclick = () => o.close(); y.onclick = () => { res(true); o.onClose = null; o.close(); };
+  });
+}
+
+/* ---------- date picker (themed calendar) ---------- */
+export function attachDates(root = document) {
+  $$("input.date", root).forEach((inp) => {
+    if (inp.dataset.dp) return; inp.dataset.dp = 1; inp.readOnly = true; inp.placeholder ||= "Pick a date";
+    const show = () => openCal(inp); inp.addEventListener("click", show); inp.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(); } if (e.key === "Backspace" || e.key === "Delete") { inp.value = ""; inp.dispatchEvent(new Event("change", { bubbles: true })); } });
+  });
+}
+function openCal(inp) {
+  $(".cal")?.remove(); const cal = document.createElement("div"); cal.className = "cal gl"; document.body.append(cal);
+  const cur = /^\d{4}-\d{2}-\d{2}$/.test(inp.value) ? inp.value : ymd(); let y = +cur.slice(0, 4), m = +cur.slice(5, 7) - 1;
+  const pos = () => { const r = inp.getBoundingClientRect(); const w = 292, h = 360; let l = Math.min(Math.max(8, r.left), innerWidth - w - 8), t = r.bottom + 8; if (t + h > innerHeight) t = Math.max(8, r.top - h - 8); cal.style.left = l + "px"; cal.style.top = t + "px"; };
+  const draw = () => {
+    const first = new Date(Date.UTC(y, m, 1)).getUTCDay(), n = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), today = ymd();
+    let g = "SMTWTFS".split("").map((d) => `<i>${d}</i>`).join("") + "<span></span>".repeat(first).replace(/<span><\/span>/g, "<i></i>");
+    for (let d = 1; d <= n; d++) { const s = `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`; g += `<button type="button" data-d="${s}" class="${s === today ? "td" : ""} ${s === inp.value ? "sel" : ""}">${d}</button>`; }
+    cal.innerHTML = `<div class="h"><button type="button" data-p>${ic("left")}</button><b>${MONTHS[m]} ${y}</b><button type="button" data-n>${ic("chev")}</button></div><div class="g">${g}</div><div class="f"><button type="button" data-t>Today</button><button type="button" data-c>Clear</button></div>`;
+    pos();
+  };
+  const set = (v) => { inp.value = v; inp.dispatchEvent(new Event("change", { bubbles: true })); inp.dispatchEvent(new Event("input", { bubbles: true })); cal.remove(); };
+  cal.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.d) set(b.dataset.d); else if ("p" in b.dataset) { m--; if (m < 0) { m = 11; y--; } draw(); } else if ("n" in b.dataset) { m++; if (m > 11) { m = 0; y++; } draw(); } else if ("t" in b.dataset) set(ymd()); else if ("c" in b.dataset) set(""); };
+  draw(); setTimeout(() => { const off = (e) => { if (!cal.contains(e.target) && e.target !== inp) { cal.remove(); document.removeEventListener("pointerdown", off); } }; document.addEventListener("pointerdown", off); }, 0);
+}
+
+/* ---------- motion helpers ---------- */
+export function countUp(el, to, fmt = inr, ms = 1100) {
+  if (matchMedia("(prefers-reduced-motion:reduce)").matches) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(); const step = (t) => { const p = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - p, 4); el.textContent = fmt(to * e); if (p < 1) requestAnimationFrame(step); else el.textContent = fmt(to); }; requestAnimationFrame(step);
+}
+export function animateIn(root) {
+  $$("[data-count]", root).forEach((el) => countUp(el, +el.dataset.count, el.dataset.fmt === "n" ? (v) => String(Math.round(v)) : el.dataset.fmt === "k" ? inrK : inr));
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    $$("[data-w]", root).forEach((el) => (el.style.width = el.dataset.w + "%")); $$("[data-h]", root).forEach((el) => (el.style.height = el.dataset.h + "%"));
+    $$("[data-dash]", root).forEach((el) => (el.style.strokeDasharray = el.dataset.dash)); $$("[data-off]", root).forEach((el) => (el.style.strokeDashoffset = el.dataset.off));
+  }));
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("shown"); io.unobserve(e.target); } }), { threshold: .08 });
+  $$(".rv", root).forEach((el, i) => { el.style.setProperty("--d", Math.min(i, 8) * .05 + "s"); io.observe(el); });
+  $$(".gl.hv", root).forEach((el) => { el.addEventListener("pointermove", (e) => { const r = el.getBoundingClientRect(); el.style.setProperty("--mx", e.clientX - r.left + "px"); el.style.setProperty("--my", e.clientY - r.top + "px"); }); });
+}
+
+/* ---------- charts (inline SVG) ---------- */
+export function sparkline(vals) {
+  if (!vals.length) vals = [0, 0]; if (vals.length < 2) vals = [vals[0], vals[0]]; const mx = Math.max(...vals, 1), w = 100, h = 30;
+  const pts = vals.map((v, i) => [i * (w / (vals.length - 1)), h - 3 - (v / mx) * (h - 8)]);
+  const d = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+  return `<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"><defs><linearGradient id="spk" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e0a96d" stop-opacity=".35"/><stop offset="1" stop-color="#e0a96d" stop-opacity="0"/></linearGradient></defs><path class="fill" d="${d} L100 30 L0 30Z"/><path d="${d}" vector-effect="non-scaling-stroke"/></svg>`;
+}
+export function ringSvg(pct, size = 74, stroke = 7, center = "") {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r, off = c * (1 - Math.max(0, Math.min(100, pct)) / 100);
+  return `<span class="ring" style="width:${size}px;height:${size}px"><svg width="${size}" height="${size}"><defs><linearGradient id="rg" x1="0" x2="1"><stop offset="0" stop-color="#f0c58f"/><stop offset="1" stop-color="#e0a96d"/></linearGradient></defs><circle class="tk" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}"/><circle class="fg" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-off="${off}"/></svg><span class="c"><b>${center || Math.round(pct) + "%"}</b></span></span>`;
+}
+export function donutSvg(parts, centerTop, centerSub) {
+  const R = 78, C = 2 * Math.PI * R, tot = parts.reduce((s, p) => s + p.v, 0) || 1; let acc = 0;
+  const segs = parts.map((p, i) => { const len = (p.v / tot) * C, gap = parts.filter((x) => x.v > 0).length > 1 && p.v > 0 ? 3 : 0; const s = `<circle class="c${i % 8}" data-i="${i}" cx="95" cy="95" r="${R}" stroke-dasharray="0 ${C}" data-dash="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-acc}"/>`; acc += len; return s; }).join("");
+  return `<div class="donut"><svg viewBox="0 0 190 190"><circle class="tk" cx="95" cy="95" r="${R}"/>${segs}</svg><div class="c"><div><b>${centerTop}</b><div class="mo" style="margin-top:4px">${centerSub}</div></div></div></div>`;
+}
+export const pill = (s) => `<span class="pill p-${esc(String(s).replace(/ /g, "\\ "))}">${esc(String(s).replace(/_/g, " "))}</span>`;
+export const chip = (label, on, attrs = "", n) => `<button class="chip ${on ? "on" : ""}" ${attrs}>${label}${n != null ? ` <i>${n}</i>` : ""}</button>`;
+export function readForm(root) {
+  const o = {}; $$("[name]", root).forEach((el) => { o[el.name] = el.type === "checkbox" ? el.checked : el.value; }); return o;
+}
+export function download(blob, name) { const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+export async function busy(btn, fn) { const t = btn.innerHTML; btn.disabled = true; btn.style.opacity = .6; btn.textContent = "Please wait…"; try { return await fn(); } finally { btn.disabled = false; btn.style.opacity = ""; btn.innerHTML = t; } }

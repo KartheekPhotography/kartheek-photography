@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kartheek Photography CRM</title>
+<link rel="icon" type="image/png" href="/crm/favicon.png">
+<link rel="apple-touch-icon" href="/crm/apple-touch-icon.png">
+<meta name="theme-color" content="#14110F">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/crm.css">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KP CRM">
+</head>
+<body>
+<div id="app"></div>
+
+<!-- Login screen template -->
+<template id="tpl-login">
+  <div class="login-screen" role="main">
+    <div class="login-card">
+      <div class="login-header">
+        <img src="https://images.kartheekphotography.com/src/logo/logo.webp" alt="Kartheek Photography" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'Kartheek Photography'}))" class="login-logo">
+        <h1>CRM Login</h1>
+        <p class="login-subtitle">Enter your email to receive a 6-digit code</p>
+      </div>
+      <form id="loginForm" novalidate>
+        <div class="field" id="emailStep">
+          <label for="loginEmail">Email address</label>
+          <input type="email" id="loginEmail" name="email" autocomplete="email" inputmode="email" required placeholder="kartheekphotography.kp@gmail.com">
+          <button type="submit" class="btn btn-primary btn-full" id="sendCodeBtn">Send code</button>
+          <p class="field-hint" id="resendHint" hidden>Resend available in <span id="resendTimer">60</span>s</p>
+        </div>
+        <div class="field" id="codeStep" hidden>
+          <label for="loginCode">6-digit code</label>
+          <div class="code-inputs" id="codeInputs" role="group" aria-label="Enter 6-digit code">
+            <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="one-time-code" aria-label="Digit 1">
+            <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="one-time-code" aria-label="Digit 2">
+            <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="one-time-code" aria-label="Digit 3">
+            <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="one-time-code" aria-label="Digit 4">
+            <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="one-time-code" aria-label="Digit 5">
+            <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="one-time-code" aria-label="Digit 6">
+          </div>
+          <p class="field-error" id="codeError" hidden></p>
+          <div class="code-actions">
+            <button type="button" class="btn btn-ghost" id="backToEmail">← Back</button>
+            <button type="button" class="btn btn-primary" id="verifyCodeBtn" disabled>Verify</button>
+          </div>
+        </div>
+      </form>
+      <p class="login-note">If this email is allowed, a code has been sent.</p>
+    </div>
+  </div>
+</template>
+
+<!-- Main CRM layout template -->
+<template id="tpl-main"><div class="app">
+  <nav class="side" id="sidebar" aria-label="CRM navigation">
+    <div class="logo"><img src="https://images.kartheekphotography.com/src/logo/logo.webp" alt="Kartheek Photography" onerror="this.replaceWith(document.createTextNode('Kartheek Photography'))"></div>
+    <button class="nav on" type="button" data-tab="overview">Overview</button>
+    <button class="nav" type="button" data-tab="pipeline">Pipeline</button>
+    <button class="nav" type="button" data-tab="customers">Customers</button>
+    <button class="nav" type="button" data-tab="quotes">Quotations</button>
+    <button class="nav" type="button" data-tab="activity">Activity</button>
+    <div class="crm-side-bottom">
+      <button class="ib" id="signOutBtn" type="button">Sign out</button>
+      <span>v1.0.0</span>
+    </div>
+  </nav>
+  <div id="userMenu" style="display:none"><button id="userAvatar" type="button">KP</button><div id="userDropdown" hidden></div></div>
+  <main>
+    <h1 id="pageTitle" hidden>Business overview</h1>
+    <div id="content"></div>
+  </main>
+</div></template>
+
+<!-- Toast container -->
+<div id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+<!-- Command palette -->
+<template id="tpl-cmd-palette">
+  <div class="cmd-palette" id="cmdPalette" hidden role="dialog" aria-modal="true" aria-label="Command palette">
+    <div class="cmd-backdrop"></div>
+    <div class="cmd-window">
+      <div class="cmd-header">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" class="cmd-input" id="cmdInput" placeholder="Search clients, quotations, invoices…" autocomplete="off" spellcheck="false">
+        <kbd class="kbd-hint">⎋ Close</kbd>
+      </div>
+      <div class="cmd-results" id="cmdResults"></div>
+    </div>
+  </div>
+</template>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 /* CRM PDF generation - adapted from js/quote-pdf.js for server-side use */
-const CFG = require('./quote-config.js');
-const ASSETS = require('./quote-assets.js');
+const CFG = require('../../js/quote-config.js');
+const ASSETS = require('../../js/quote-assets.js');
 
 const W = 595.276, H = 841.89, M = 42;           // A4 portrait, margin
 const C = {};
@@ -165,6 +165,17 @@ function layoutQuotation(client, quote, date) {
   closeFrame();
   top += 18;
 
+  /* subtotal and discount (only when a discount was given) */
+  const hasDisc = quote.discount_amount > 0;
+  if (hasDisc && top + 40 + 56 > BOTTOM) { newPage(); }
+  if (hasDisc) {
+    p.text('Subtotal', M + 22, top + 4, 'regular', 11, C.grey);
+    p.text('₹' + inr(quote.subtotal), W - M - 22, top + 4, 'regular', 11, C.grey, { align: 'right' });
+    p.text('Discount' + (quote.discount_label ? ' (' + quote.discount_label + ')' : ''), M + 22, top + 22, 'regular', 11, C.grey);
+    p.text('-₹' + inr(quote.discount_amount), W - M - 22, top + 22, 'regular', 11, C.grey, { align: 'right' });
+    top += 36;
+  }
+
   /* total box */
   const totalH = 56;
   if (top + totalH > BOTTOM) { newPage(); }
@@ -201,115 +212,75 @@ function layoutQuotation(client, quote, date) {
   return pages;
 }
 
-/* ---------- Invoice PDF layout (matches sample KP0906-01) ---------- */
+/* ---------- Invoice PDF layout (matches the sample invoice KP0906-01) ---------- */
 function layoutInvoice(invoice, booking, client) {
-  const pages = [new Page()]; let p = pages[0];
-  const contentW = W - 2 * M;
-  let top = M;
+  const pages = [new Page()]; const p = pages[0];
+  const PAGE_BG = [0.976, 0.980, 0.988], GREY = [0.37, 0.39, 0.44], RULE = [0.86, 0.87, 0.89];
+  p.rrect(0, 0, W, H, 0, { fill: PAGE_BG });
 
-  /* Light grey page background */
-  p.rrect(0, 0, W, H, 0, { fill: [0.95, 0.94, 0.91] }); // #F2EFE8
+  /* logo sits on the page, above the card */
+  const logoH = 45, logoW = logoH * ASSETS.logo.w / ASSETS.logo.h;
+  p.image('Im1', 32, 40, logoW, logoH);
 
-  /* White rounded card */
-  const cardX = M, cardY = M, cardW = contentW, cardH = H - 2 * M;
-  p.rrect(cardX, cardY, cardW, cardH, 16, { fill: C.white });
+  /* white card */
+  const cx = 17, cy = 118, cw = W - 34, ch = 643, L = cx + 20, R = cx + cw - 20, MID = 260;
+  p.rrect(cx, cy, cw, ch, 16, { fill: C.white });
 
-  top = cardY + 36;
+  /* row 1: billed to | invoice number | invoice of */
+  let y = cy + 30;
+  p.text('Billed to', L, y, 'regular', 9.5, GREY);
+  p.text('Invoice number', MID, y, 'regular', 9.5, GREY);
+  p.text('Invoice of (INR)', R, y, 'regular', 9.5, GREY, { align: 'right' });
+  p.text(client.name, L, y + 18, 'bold', 11, C.ink);
+  let ly = y + 35;
+  [client.city, client.phone, client.email].filter(Boolean).forEach((t) => { p.text(t, L, ly, 'regular', 9.5, GREY); ly += 15.5; });
+  p.text('#' + invoice.number, MID, y + 18, 'bold', 10.5, C.ink);
+  p.text('₹' + inr(invoice.invoice_amount), R, y + 29, 'bold', 25, C.accent, { align: 'right' });
 
-  /* Logo */
-  const logoH = 36, logoW = logoH * ASSETS.logo.w / ASSETS.logo.h;
-  p.image('Im1', cardX + 36, top, logoW, logoH);
-  top += logoH + 24;
+  /* row 2: event | invoice date | due date */
+  y = cy + 143;
+  p.text('Event', L, y, 'regular', 9.5, GREY);
+  p.text('Invoice date', MID, y, 'regular', 9.5, GREY);
+  p.text('Due date', R, y, 'regular', 9.5, GREY, { align: 'right' });
+  const ymdDate = (v) => { if (!v) return ''; const d = new Date(String(v).slice(0, 10) + 'T00:00:00Z'); return two(d.getUTCDate()) + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()] + ', ' + d.getUTCFullYear(); };
+  p.text(invoice.event_label || 'Wedding', L, y + 18, 'bold', 10.5, C.ink);
+  p.text(ymdDate(invoice.issued_on), MID, y + 18, 'bold', 10.5, C.ink);
+  p.text(invoice.due_date ? ymdDate(invoice.due_date) : 'On receipt', R, y + 18, 'bold', 10.5, C.ink, { align: 'right' });
 
-  /* Row 1: Billed to | Invoice number | Invoice of (INR) */
-  const col1X = cardX + 36;
-  const col2X = cardX + cardW / 2 - 80;
-  const col3X = cardX + cardW - 36 - 180;
+  /* item table */
+  y = cy + 190;
+  p.line(L, y, R, y, RULE, 0.8);
+  p.text('ITEM DETAIL', L, y + 17, 'regular', 8, C.ink, { tc: 0.5 });
+  p.text('AMOUNT', R, y + 17, 'regular', 8, C.ink, { align: 'right', tc: 0.5 });
+  p.line(L, y + 28, R, y + 28, RULE, 0.8);
+  let ry = y + 52;
+  const rows = [['Total Amount', invoice.total_amount]];
+  if (invoice.discount_amount > 0) rows.push(['Discount', -invoice.discount_amount]);
+  rows.push(['Paid Amount', invoice.paid_amount]);
+  rows.forEach(([label, amt]) => {
+    p.text(label, L, ry, 'bold', 9.5, C.ink);
+    p.text((amt < 0 ? '-₹' : '₹') + inr(Math.abs(amt)), R, ry, 'regular', 9.5, C.ink, { align: 'right' });
+    ry += 42;
+  });
+  p.line(L, ry - 20, R, ry - 20, RULE, 0.8);
+  p.text('Amount Due', MID + 63, ry + 4, 'bold', 9.5, C.ink);
+  p.text('₹' + inr(invoice.amount_due), R, ry + 4, 'bold', 9.5, C.ink, { align: 'right' });
+  if (invoice.notes) wrap('regular', invoice.notes, 9, R - L).slice(0, 4).forEach((l, i) => p.text(l, L, ry + 52 + i * 13, 'regular', 9, GREY));
 
-  // Left: Billed to
-  p.text('Billed to', col1X, top, 'regular', 9, C.grey, { tc: 1 });
-  top += 14;
-  p.text(client.name, col1X, top, 'bold', 14, C.ink);
-  top += 20;
-  p.text(client.city, col1X, top, 'regular', 11, C.grey);
-  top += 16;
-  p.text(client.phone, col1X, top, 'regular', 11, C.grey);
-  if (client.email) {
-    top += 16;
-    p.text(client.email, col1X, top, 'regular', 11, C.grey);
-  }
+  /* thanks */
+  p.text('Thanks for the business.', L, cy + ch - 28, 'bold', 9.5, C.ink);
 
-  // Center: Invoice number
-  let rowTop = cardY + 36 + logoH + 24;
-  p.text('Invoice number', col2X, rowTop, 'regular', 9, C.grey, { tc: 1 });
-  rowTop += 14;
-  p.text(invoice.number, col2X, rowTop, 'bold', 18, C.ink);
-
-  // Right: Invoice of (INR) - large orange amount
-  rowTop = cardY + 36 + logoH + 24;
-  p.text('Invoice of (INR)', col3X, rowTop, 'regular', 9, C.grey, { tc: 1, align: 'right' });
-  rowTop += 14;
-  p.text('₹' + inr(invoice.invoice_amount), col3X, rowTop, 'bold', 28, [0.9, 0.5, 0.1], { align: 'right' }); // orange accent
-
-  top = cardY + 36 + logoH + 24 + 56;
-
-  /* Row 2: Event | Invoice date | Due date */
-  p.line(cardX + 36, top, cardX + cardW - 36, top, C.line, 0.6);
-  top += 18;
-  p.text('Event', col1X, top, 'regular', 9, C.grey, { tc: 1 });
-  p.text('Invoice date', col2X, top, 'regular', 9, C.grey, { tc: 1 });
-  p.text('Due date', col3X, top, 'regular', 9, C.grey, { tc: 1, align: 'right' });
-  top += 14;
-  p.text(invoice.event_label, col1X, top, 'bold', 12, C.ink);
-  p.text(fmtDate(new Date(invoice.issued_on.replace(/-/g, '/')), '. '), col2X, top, 'regular', 11, C.ink);
-  p.text(invoice.due_date ? fmtDate(new Date(invoice.due_date.replace(/-/g, '/')), '. ') : 'On receipt', col3X, top, 'regular', 11, C.ink, { align: 'right' });
-
-  top += 32;
-
-  /* Table: ITEM DETAIL / AMOUNT */
-  p.text('ITEM DETAIL', cardX + 36, top, 'bold', 10, C.ink, { tc: 0.8 });
-  p.text('AMOUNT', cardX + cardW - 36, top, 'bold', 10, C.ink, { align: 'right', tc: 0.8 });
-  top += 18;
-  p.line(cardX + 36, top, cardX + cardW - 36, top, C.line, 0.9);
-  top += 12;
-
-  // Total Amount row
-  p.text('Total Amount', cardX + 36, top, 'regular', 12, C.ink);
-  p.text('₹' + inr(invoice.total_amount), cardX + cardW - 36, top, 'regular', 12, C.ink, { align: 'right' });
-  top += 28;
-
-  // Paid Amount row
-  p.text('Paid Amount', cardX + 36, top, 'regular', 12, C.ink);
-  p.text('₹' + inr(invoice.paid_amount), cardX + cardW - 36, top, 'regular', 12, C.ink, { align: 'right' });
-  top += 28;
-
-  // Divider
-  p.line(cardX + 36, top, cardX + cardW - 36, top, C.line, 0.9);
-  top += 14;
-
-  // Amount Due (bold, right aligned)
-  p.text('Amount Due', cardX + 36, top, 'bold', 14, C.ink);
-  p.text('₹' + inr(invoice.amount_due), cardX + cardW - 36, top, 'bold', 14, C.ink, { align: 'right' });
-
-  top += 40;
-
-  /* Thank you */
-  p.text('Thanks for the business.', cardX + 36, top, 'regular', 12, C.grey);
-
-  /* Page footer - business details */
-  const footY = cardY + cardH - 30;
-  p.text(CFG.PDF.studio, cardX + 36, footY, 'regular', 10, C.grey);
-  p.text('+91 8309667795 | kartheekphotography.kp@gmail.com', cardX + 36, footY + 16, 'regular', 10, C.grey);
-  // Instagram icon + handle
-  const ig = CFG.PDF.instagram, igW = width('medium', ig, 11);
-  p.text(ig, cardX + cardW - 36, footY + 8, 'medium', 11, C.ink, { align: 'right' });
-  instagramIcon(p, cardX + cardW - 36 - igW - 8 - 17, footY - 8.5, 17, C.accent);
-
+  /* page footer */
+  p.text(CFG.PDF.studio, cx + 14, 797, 'regular', 9.5, GREY);
+  p.text('+91 8309667795  |  kartheekphotography.kp@gmail.com', cx + 14, 814, 'regular', 9.5, C.ink);
+  const ig = CFG.PDF.instagram, igW = width('regular', ig, 9.5);
+  p.text(ig, cx + cw - 14, 814, 'regular', 9.5, GREY, { align: 'right' });
+  instagramIcon(p, cx + cw - 14 - igW - 8 - 14, 800.5, 14, GREY);
   return pages;
 }
 
 /* ---------- PDF writer (shared) ---------- */
-function writePdf(pages) {
+function writePdf(pages, title) {
   const objs = []; const reserve = () => { objs.push(null); return objs.length; };
   const set = (n, dict, stream) => { objs[n - 1] = { dict, stream }; };
   const add = (dict, stream) => { const n = reserve(); set(n, dict, stream); return n; };
@@ -342,7 +313,7 @@ function writePdf(pages) {
     return add(`<< /Type /Page /Parent ${pagesRoot} 0 R /MediaBox [0 0 ${f2(W)} ${f2(H)}] /Resources ${resources} /Contents ${content} 0 R >>`);
   });
   set(pagesRoot, `<< /Type /Pages /Kids [${pageRefs.map(n => n + ' 0 R').join(' ')}] /Count ${pageRefs.length} >>`);
-  const info = add(`<< /Title <FEFF${[...('Invoice - ' + (invoice?.number || 'Quotation'))].map(ch => hex4(ch.charCodeAt(0))).join('')}> /Producer (Kartheek Photography) >>`);
+  const info = add(`<< /Title <FEFF${[...String(title || 'Kartheek Photography')].map(ch => hex4(ch.charCodeAt(0))).join('')}> /Producer (Kartheek Photography) >>`);
   set(catalog, `<< /Type /Catalog /Pages ${pagesRoot} 0 R >>`);
 
   /* serialise */
@@ -365,12 +336,12 @@ function writePdf(pages) {
 /* ---------- Public API ---------- */
 function buildQuotationPdf({ client, quote, date = new Date() }) {
   const pages = layoutQuotation(client, quote, date);
-  return writePdf(pages);
+  return writePdf(pages, 'Quotation');
 }
 
 function buildInvoicePdf({ invoice, booking, client }) {
   const pages = layoutInvoice(invoice, booking, client);
-  return writePdf(pages);
+  return writePdf(pages, 'Invoice ' + invoice.number);
 }
 
 module.exports = { buildQuotationPdf, buildInvoicePdf, fmtDate, inr, width, wrap };

@@ -1,0 +1,117 @@
+import { api, register, setHead, go, act, S } from "./core.js";
+import { $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, toast, overlay, confirmBox, readForm, attachDates, ftime, initials } from "./ui.js";
+
+const STATUSES = ["New", "Contacted", "Follow-up", "Negotiation", "Booked", "Lost", "Not Interested"];
+
+/* ================= OVERVIEW ================= */
+register("overview", async () => {
+  const [o, bk] = await Promise.all([api.get("/overview"), api.get("/bookings")]);
+  const k = o.kpis, hr = new Date(Date.now() + 330 * 60000).getUTCHours();
+  setHead(fdate(o.today), (hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening") + ", Kartheek");
+  const mArr = o.months.map((m) => m.total), maxM = Math.max(...mArr, 1);
+  const kp = (l, v, s, spark, fmt = "") => `<div class="gl kpi hv rv"><span class="mo">${l}</span><div class="v" data-count="${v}" ${fmt}>0</div><div class="s">${s}</div>${spark || ""}</div>`;
+  const pay = o.due_milestones, att = [
+    ...pay.map((m) => ({ ic: "rupee", t: `${m.client_name} · ${m.label}`, s: `${inr(m.due)} ${m.overdue ? "overdue since " : "due "}${fshort(m.due_date)}`, bad: m.overdue, h: "/bookings/" + m.booking_id })),
+    ...o.followups.map((f) => ({ ic: "phone", t: `Follow up · ${f.customer_name || "Lead"}`, s: `${f.lead_status || "New"} · due ${fshort(f.due_on)}`, bad: daysTo(f.due_on) < 0, h: "/leads?open=" + encodeURIComponent(f.session_id) })),
+    ...o.deliverables_due.map((d) => ({ ic: "cam", t: `${d.title}`, s: `${d.booking_title} · due ${fshort(d.due_date)}`, bad: daysTo(d.due_date) < 0, h: "/bookings/" + d.booking_id })),
+  ];
+  const tot = o.pipeline.reduce((s, p) => s + p.n, 0) || 1;
+  const pl = STATUSES.map((s) => ({ s, n: o.pipeline.find((p) => p.status === s)?.n || 0 }));
+  const live = bk.bookings.filter((b) => b.status !== "cancelled" && b.status !== "completed").slice(0, 3);
+  return { html: `
+  <section class="gl orbit hero rv" style="margin-top:6px"><div><span class="mo">Studio pulse</span><h1 style="margin-top:6px">${k.bookings ? `<em>${k.bookings}</em> couples booked,<br>${inrK(k.pending)} still to collect.` : "Your studio, <em>in focus.</em>"}</h1><p class="mut" style="margin-top:10px;max-width:56ch">${k.events_30d} shoot${k.events_30d === 1 ? "" : "s"} in the next 30 days · ${k.leads_new_7d} new enquir${k.leads_new_7d === 1 ? "y" : "ies"} this week · ${att.length} item${att.length === 1 ? "" : "s"} need${att.length === 1 ? "s" : ""} attention.</p>
+    <div class="row" style="margin-top:18px"><a class="btn" href="#/leads">${ic("users")} Open leads</a><a class="btn ghost" href="#/bookings">${ic("cam")} Booked couples</a></div></div>${ringSvg(k.booked_value ? Math.round(k.received / k.booked_value * 100) : 0, 132, 10, "")}</section>
+  <div class="grid4 st" style="margin-top:18px">
+    ${kp("Booked value", k.booked_value, k.bookings + " booking" + (k.bookings === 1 ? "" : "s"), (mArr.length > 2 ? sparkline(mArr) : ""), 'data-fmt="k"')}
+    ${kp("Received", k.received, inr(k.received_this_month) + " this month", "", 'data-fmt="k"')}
+    ${kp("Pending", k.pending, "to collect from clients", "", 'data-fmt="k"')}
+    ${kp("Net profit", k.profit, k.margin + "% margin after team & costs", "", 'data-fmt="k"')}
+  </div>
+  <div class="split" style="margin-top:18px">
+    <div class="stack">
+      <section class="gl pad rv"><div class="row sp"><h2>Needs attention</h2><span class="mo">${att.length} open</span></div>${att.length ? att.slice(0, 9).map((a) => `<a class="li" href="#${a.h}" style="text-decoration:none"><span class="dot-ic" ${a.bad ? 'style="color:var(--bad);border-color:rgba(229,138,124,.45);background:rgba(229,138,124,.08)"' : ""}>${ic(a.ic)}</span><div class="t"><b>${esc(a.t)}</b><span ${a.bad ? 'style="color:var(--bad)"' : ""}>${esc(a.s)}</span></div>${ic("chev")}</a>`).join("") : `<div class="empty"><h3>All clear</h3>No overdue payments, follow-ups or deliverables.</div>`}</section>
+      <section class="gl pad rv"><div class="row sp"><h2>Collections</h2><span class="mo">last 6 months</span></div><div class="bars">${(o.months.length ? o.months : [{ month: ymd().slice(0, 7), total: 0 }]).map((m, i, a) => `<div class="b ${i === a.length - 1 ? "cur" : ""}"><em>${inrK(m.total)}</em><i data-h="${Math.max(4, m.total / maxM * 100)}"></i><span>${["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][+m.month.slice(5) - 1]}</span></div>`).join("")}</div></section>
+    </div>
+    <div class="stack">
+      <section class="gl pad rv"><div class="row sp"><h2>Coming up</h2><span class="mo">next shoots</span></div>${o.upcoming.length ? o.upcoming.slice(0, 6).map((e) => `<a class="li" href="#/bookings/${e.booking_id}" style="text-decoration:none"><div class="datebox"><b>${+e.event_date.slice(8, 10)}</b><span>${fshort(e.event_date).split(" ")[1]}</span></div><div class="t"><b>${esc(e.client_name)} · ${esc(e.title)}</b><span>${esc([e.venue, e.city].filter(Boolean).join(", ") || "Venue to be added")}</span></div><span class="cd">${rel(e.event_date)}</span></a>`).join("") : `<div class="empty">No upcoming events. Book a couple from Leads.</div>`}</section>
+      <section class="gl pad rv"><div class="row sp"><h2>Pipeline</h2><a class="mo amb" href="#/pipeline">Open board</a></div><div class="funnel" style="margin-top:12px">${pl.map((p) => `<div class="r"><span>${p.s}</span><div class="t"><i data-w="${p.n / tot * 100}"></i></div><b class="mono mo" style="text-align:right">${p.n}</b></div>`).join("")}</div></section>
+    </div>
+  </div>
+  ${live.length ? `<div class="sec"><h2>Active bookings</h2><a class="mo amb" href="#/bookings">View all</a></div><div class="grid3 st">${live.map(bookCard).join("")}</div>` : ""}` };
+});
+export function bookCard(b) {
+  const pct = b.agreed_total ? Math.round(b.paid / b.agreed_total * 100) : 0, d = daysTo(b.next_event);
+  return `<a class="gl hv bk rv" href="#/bookings/${b.id}" style="text-decoration:none"><div class="top2"><div><span class="mo">${esc(b.event_type || "Wedding")}</span><h3>${esc(b.client_name)}${b.partner_name ? ` <em class="amb">&</em> ${esc(b.partner_name)}` : ""}</h3></div>${pill(b.status)}</div>
+  <div class="row sp sm"><span class="mut">${b.next_event ? `${ic("cal")} ${fdate(b.next_event)}` : "No upcoming event"}</span>${b.next_event ? `<span class="cd">${rel(b.next_event)}</span>` : ""}</div>
+  <div class="mini"><div><span class="mo">Total</span><b>${inrK(b.agreed_total)}</b></div><div><span class="mo">Paid</span><b>${inrK(b.paid)}</b></div><div><span class="mo">Due</span><b ${b.due ? 'class="amb"' : ""}>${inrK(b.due)}</b></div></div>
+  <div><div class="pbar"><i data-w="${pct}"></i></div><div class="row sp mo" style="margin-top:6px"><span>${pct}% collected</span><span>Profit ${inrK(b.profit)} · ${b.margin}%</span></div></div></a>`;
+}
+
+/* ================= LEADS ================= */
+let L = { filter: "All", q: "", sort: "recent", rows: [] };
+register("leads", async ({ q }) => {
+  setHead("Enquiries from the website", "Leads");
+  const w = await api.get("/workspace"); L.rows = w.leads || []; L.quotes = w.quotes || [];
+  const counts = (s) => (s === "All" ? L.rows.length : L.rows.filter((r) => (r.lead_status || "New") === s).length);
+  return { html: `<div class="bar rv"><div class="sfield grow">${ic("search")}<input class="in" id="lq" placeholder="Search name, phone, email, location…" value="${esc(L.q)}"></div><select class="in" id="ls" style="width:auto"><option value="recent">Latest activity</option><option value="event">Event date</option><option value="value">Quote value</option><option value="follow">Follow-up due</option></select></div>
+  <div class="chips scroll rv" id="lf" style="margin-bottom:16px">${["All", ...STATUSES].map((s) => chip(s, L.filter === s, `data-f="${s}"`, counts(s))).join("")}</div><div id="lt"></div>`,
+    after(page) { $("#ls", page).value = L.sort; const draw = () => { $("#lt", page).innerHTML = leadTable(); }; draw();
+      $("#lq", page).oninput = (e) => { L.q = e.target.value; draw(); }; $("#ls", page).onchange = (e) => { L.sort = e.target.value; draw(); };
+      $("#lf", page).onclick = (e) => { const c = e.target.closest("[data-f]"); if (!c) return; L.filter = c.dataset.f; $$("#lf .chip", page).forEach((x) => x.classList.toggle("on", x === c)); draw(); };
+      $("#lt", page).onclick = (e) => { const r = e.target.closest("[data-sid]"); if (r) openLead(r.dataset.sid); };
+      if (q.get("open")) openLead(q.get("open")); } };
+});
+function leadTable() {
+  let r = L.rows.filter((x) => L.filter === "All" || (x.lead_status || "New") === L.filter);
+  const t = L.q.trim().toLowerCase(); if (t) r = r.filter((x) => [x.customer_name, x.customer_phone, x.customer_email, x.event_location].join(" ").toLowerCase().includes(t));
+  const key = { recent: (x) => -(Date.parse((x.last_activity_at || "").replace(" ", "T")) || 0), event: (x) => x.event_date || "9999", value: (x) => -(x.latest_quotation_value || 0), follow: (x) => x.next_follow_up || x.next_contact_date || "9999" }[L.sort];
+  r = [...r].sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0));
+  if (!r.length) return `<div class="gl empty"><h3>No leads here</h3>Try another filter or search.</div>`;
+  return `<div class="gl tw"><table class="tbl"><thead><tr><th>Customer</th><th>Status</th><th>Event date</th><th class="n">Quote</th><th>Next follow-up</th><th>Phone</th><th>Email</th><th>Location</th><th>Last activity</th><th class="n">Quotes</th><th class="n">Builds</th><th class="n">PDFs</th></tr></thead><tbody>
+  ${r.map((x) => `<tr class="r" data-sid="${esc(x.session_id)}"><td class="nm" data-l="Customer">${esc(x.customer_name || "Unnamed")}</td><td data-l="Status">${pill(x.lead_status || "New")}</td><td data-l="Event">${fdate(x.event_date)}</td><td class="n" data-l="Quote">${x.latest_quotation_value ? inr(x.latest_quotation_value) : "—"}</td><td data-l="Follow-up" ${daysTo(x.next_follow_up) < 0 && x.next_follow_up ? 'style="color:var(--bad)"' : ""}>${fdate(x.next_follow_up || x.next_contact_date)}</td><td data-l="Phone">${esc(x.customer_phone || "—")}</td><td class="hide-m">${esc(x.customer_email || "—")}</td><td class="hide-m">${esc(x.event_location || "—")}</td><td class="hide-m">${ftime(x.last_activity_at)}</td><td class="n hide-m">${x.quote_count || 0}</td><td class="n hide-m">${x.build_count || 0}</td><td class="n hide-m">${x.download_count || 0}</td></tr>`).join("")}</tbody></table></div><div class="cnt">${r.length} of ${L.rows.length} leads</div>`;
+}
+
+async function openLead(sid) {
+  const l = L.rows.find((x) => x.session_id === sid); if (!l) return toast("Lead not found", true);
+  const qs = (L.quotes || []).filter((q) => q.session_id === sid);
+  const booked = !!l.booking_id;
+  const o = overlay({ kind: "drawer", kicker: l.lead_status || "New", title: esc(l.customer_name || "Unnamed lead"), body: `
+  <div class="row" style="margin-bottom:14px">${l.customer_phone ? `<a class="chip" href="tel:${esc(l.customer_phone)}">${ic("phone")} ${esc(l.customer_phone)}</a>` : ""}${l.customer_phone ? `<a class="chip" target="_blank" rel="noopener" href="https://wa.me/91${esc(String(l.customer_phone).replace(/\D/g, "").slice(-10))}">WhatsApp</a>` : ""}${l.customer_email ? `<a class="chip" href="mailto:${esc(l.customer_email)}">${ic("mail")} ${esc(l.customer_email)}</a>` : ""}</div>
+  <div class="mini" style="margin-bottom:16px"><div><span class="mo">Quote</span><b>${l.latest_quotation_value ? inrK(l.latest_quotation_value) : "—"}</b></div><div><span class="mo">Event</span><b style="font-size:15px">${fdate(l.event_date)}</b></div><div><span class="mo">Location</span><b style="font-size:15px">${esc(l.event_location || "—")}</b></div></div>
+  <form id="lfm" class="stack"><div class="fgrid"><div class="fld"><label>Status</label><select class="in" name="lead_status">${STATUSES.map((s) => `<option ${s === (l.lead_status || "New") ? "selected" : ""}>${s}</option>`).join("")}</select></div>
+  <div class="fld"><label>Next follow-up</label><input class="in date" name="next_follow_up" value="${esc((l.next_follow_up || "").slice(0, 10))}"></div>
+  <div class="fld"><label>Last contacted</label><input class="in date" name="last_contacted_date" value="${esc((l.last_contacted_date || "").slice(0, 10))}"></div>
+  <div class="fld"><label>Follow-ups made</label><input class="in" name="follow_up_count" type="number" min="0" value="${l.follow_up_count || 0}"></div>
+  <div class="fld"><label>Booking value ₹</label><input class="in" name="booking_value" type="number" min="0" value="${l.booking_value || ""}"></div>
+  <div class="fld"><label>Lost reason</label><input class="in" name="lost_reason" value="${esc(l.lost_reason || "")}"></div></div>
+  <div class="fld"><label>Follow-up notes</label><textarea class="in" name="follow_up_notes">${esc(l.follow_up_notes || "")}</textarea></div></form>
+  <div class="divider"></div><div class="row sp"><h3>Quotations</h3><span class="mo">${qs.length} on website</span></div>
+  ${qs.length ? qs.map((q) => `<div class="li"><div class="t"><b>Rev ${q.revision} · ${inr(q.quote_total)}</b><span>${esc(q.selected_services || "")}</span></div>${pill(q.status)}</div>`).join("") : `<p class="mut sm">No website quotation yet.</p>`}
+  <div class="mo" style="margin-top:14px">First seen ${ftime(l.first_seen_at)} · Last active ${ftime(l.last_activity_at)} · ${l.inactivity_count || 0} inactivity pings${l.latest_comments ? ` · “${esc(l.latest_comments)}”` : ""}</div>`,
+    footer: `<button class="btn danger s" id="d-del" aria-label="Delete lead">${ic("trash")}</button><span style="flex:1"></span>${booked ? `<a class="btn ghost" href="#/bookings/${l.booking_id}">${ic("cam")} Open booking</a>` : `<button class="btn ghost" id="d-quote">${ic("file")} Quotation</button><button class="btn" id="d-book">${ic("check")} Book couple</button>`}<button class="btn" id="d-save">Save</button>` });
+  attachDates(o.box); const form = $("#lfm", o.box);
+  const toPatch = () => { const d = readForm(form); return { lead_status: d.lead_status, next_follow_up: d.next_follow_up || null, last_contacted_date: d.last_contacted_date || null, follow_up_count: +d.follow_up_count || 0, booking_value: d.booking_value === "" ? null : +d.booking_value, lost_reason: d.lost_reason, follow_up_notes: d.follow_up_notes }; };
+  $("#d-save", o.box).onclick = (e) => act(e.currentTarget, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); Object.assign(l, toPatch()); $("#lt") && ($("#lt").innerHTML = leadTable()); o.close(); }, "Lead saved");
+  const toQuote = async (btn) => act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); const r = await api.post("/quotes", { session_id: sid }); o.close(); go("/quotes/" + r.id); });
+  $("#d-quote", o.box)?.addEventListener("click", (e) => toQuote(e.currentTarget));
+  $("#d-book", o.box)?.addEventListener("click", async (e) => { if (!(await confirmBox({ title: "Book this couple?", message: "Creates the client, booking, event timeline, cost sheet and payment schedule from the latest quotation. You can edit everything after.", confirm: "Book couple" }))) return;
+    act(e.currentTarget, async () => { const r = await api.post("/bookings", { session_id: sid }); o.close(); go("/bookings/" + r.booking_id); }, "Couple booked"); });
+  $("#d-del", o.box).onclick = async () => { if (!(await confirmBox({ title: "Delete this lead?", message: "Removes the enquiry, its website quotations and any CRM client records linked to it from the database. This cannot be undone.", confirm: "Delete forever", danger: true, typed: "delete" }))) return;
+    try { await api.delete("/leads/" + encodeURIComponent(sid)); L.rows = L.rows.filter((x) => x !== l); o.close(); $("#lt") && ($("#lt").innerHTML = leadTable()); toast("Lead deleted"); } catch (e) { toast(e.message, true); } };
+}
+
+/* ================= PIPELINE ================= */
+register("pipeline", async () => {
+  setHead("Drag a card to move it", "Pipeline");
+  const w = await api.get("/workspace"); const rows = w.leads || [];
+  return { html: `<div class="kan">${STATUSES.map((s) => { const c = rows.filter((r) => (r.lead_status || "New") === s); return `<section class="gl col" data-s="${s}"><header><b>${s}</b><span class="mo">${c.length} · ${inrK(c.reduce((a, r) => a + (r.latest_quotation_value || 0), 0))}</span></header>${c.map(kcard).join("") || `<p class="mut sm" style="padding:10px">Nothing here</p>`}</section>`; }).join("")}</div>`,
+    after(page) {
+      let drag = null; page.addEventListener("dragstart", (e) => { const c = e.target.closest(".card"); if (c) { drag = c; c.classList.add("drag"); e.dataTransfer.setData("text/plain", c.dataset.sid); } });
+      page.addEventListener("dragend", () => { drag?.classList.remove("drag"); $$(".col", page).forEach((c) => c.classList.remove("over")); });
+      $$(".col", page).forEach((col) => { col.ondragover = (e) => { e.preventDefault(); col.classList.add("over"); }; col.ondragleave = () => col.classList.remove("over");
+        col.ondrop = async (e) => { e.preventDefault(); col.classList.remove("over"); if (!drag) return; const sid = drag.dataset.sid, s = col.dataset.s; col.append(drag); try { await api.patch("/leads/" + encodeURIComponent(sid), { lead_status: s }); toast(`Moved to ${s}`); } catch (er) { toast(er.message, true); route2(); } }; });
+      page.addEventListener("click", (e) => { const c = e.target.closest(".card"); if (c) go("/leads?open=" + encodeURIComponent(c.dataset.sid)); });
+    } };
+});
+const route2 = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
+const kcard = (r) => `<div class="card" draggable="true" data-sid="${esc(r.session_id)}"><b>${esc(r.customer_name || "Unnamed")}</b><div class="row"><span>${r.latest_quotation_value ? inr(r.latest_quotation_value) : "No quote"}</span><span>${r.event_date ? fshort(r.event_date) : ""}</span></div>${r.next_follow_up ? `<div class="row mo" style="margin-top:6px;${daysTo(r.next_follow_up) < 0 ? "color:var(--bad)" : ""}">${ic("bell")} ${fshort(r.next_follow_up)}</div>` : ""}</div>`;

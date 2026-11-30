@@ -1,0 +1,72 @@
+import { api, register, setHead, go, act, pdf, errMsg } from "./core.js";
+import { $, $$, esc, inr, inrK, fdate, ic, pill, chip, toast, confirmBox, attachDates, ftime, readForm } from "./ui.js";
+import { invoiceTable, wireInvoiceRows } from "./v-book.js";
+
+const reload = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
+
+/* ================= QUOTATIONS ================= */
+register("quotes", async ({ parts }) => {
+  if (parts[0]) return quoteEditor(parts[0]);
+  setHead("Every version, with negotiated amounts", "Quotations");
+  const { quotes } = await api.get("/quotes");
+  const tot = quotes.reduce((s, q) => s + q.total, 0);
+  return { html: `<div class="stats st"><div class="gl stat"><span class="mo">Quotations</span><b>${quotes.length}</b></div><div class="gl stat"><span class="mo">Sent</span><b>${quotes.filter((q) => q.sent_at).length}</b></div><div class="gl stat"><span class="mo">Accepted</span><b>${quotes.filter((q) => q.status === "accepted").length}</b></div><div class="gl stat"><span class="mo">Total quoted</span><b>${inrK(tot)}</b></div></div>
+  ${quotes.length ? `<div class="gl tw"><table class="tbl"><thead><tr><th>Client</th><th>Version</th><th>Status</th><th>Event date</th><th class="n">Subtotal</th><th class="n">Discount</th><th class="n">Total</th><th>Sent</th><th></th></tr></thead><tbody>${quotes.map((q) => `<tr class="r" data-q="${q.id}"><td class="nm" data-l="Client">${esc(q.client_name || "—")}</td><td data-l="Version">v${q.version}</td><td data-l="Status">${pill(q.status)}</td><td data-l="Event">${fdate(q.event_date)}</td><td class="n" data-l="Subtotal">${inr(q.subtotal)}</td><td class="n" data-l="Discount">${q.discount_amount ? "− " + inr(q.discount_amount) : "—"}</td><td class="n" data-l="Total"><b>${inr(q.total)}</b></td><td data-l="Sent">${q.sent_at ? ftime(q.sent_at) : "—"}</td><td data-l=""><button class="btn ghost xs" data-qp="${q.id}">${ic("down")} PDF</button></td></tr>`).join("")}</tbody></table></div>` : `<div class="gl empty"><h3>No quotations yet</h3>Open a lead and choose “Quotation” to start negotiating.</div>`}`,
+    after(p) { p.onclick = (e) => { const b = e.target.closest("[data-qp]"); if (b) return pdf(`/quotes/${b.dataset.qp}/pdf`, "Quotation.pdf"); const r = e.target.closest("[data-q]"); if (r) go("/quotes/" + r.dataset.q); }; } };
+});
+
+async function quoteEditor(id) {
+  const { quote: q } = await api.get("/quotes/" + id); const c = q.client || {}; const locked = false;
+  setHead(`Quotation v${q.version} · ${q.status}`, c.name || "Quotation", `<a class="ib" href="#/quotes" aria-label="Back">${ic("left")}</a>`);
+  const html = `<div class="split"><section class="gl pad rv"><div class="row sp"><h2>Line items</h2><button class="btn ghost xs" id="addl">${ic("plus")} Add line</button></div><p class="mut sm" style="margin:4px 0 14px">Edit amounts to negotiate. Services listed under each line stay as quoted.</p><div id="lines"></div></section>
+  <aside class="stack"><section class="gl orbit pad rv"><span class="mo">Quotation total</span><div class="num" id="tot" style="font-size:46px;color:var(--amber);line-height:1.1;margin:6px 0">${inr(q.total)}</div><div class="row sp sm"><span class="mut">Subtotal</span><b id="sub">${inr(q.subtotal)}</b></div><div class="row sp sm"><span class="mut">Discount</span><b id="dis">− ${inr(q.discount_amount)}</b></div>
+    <div class="divider"></div><div class="fgrid" style="grid-template-columns:1fr 1fr"><div class="fld"><label>Discount</label><select class="in" id="dt"><option value="none">None</option><option value="flat">Flat ₹</option><option value="percent">Percent %</option></select></div><div class="fld"><label>Value</label><input class="in" id="dv" type="number" min="0" value="${q.discount_value || 0}"></div></div>
+    <div class="fld" style="margin-top:12px"><label>Reason (shown to nobody)</label><input class="in" id="dr" value="${esc(q.discount_reason || "")}" placeholder="e.g. Festival offer, referral"></div><div class="fld" style="margin-top:12px"><label>Event date</label><input class="in date" id="ed" value="${esc(q.event_date || "")}"></div>
+    <div class="fld" style="margin-top:12px"><label>Internal notes</label><textarea class="in" id="qn">${esc(q.notes || "")}</textarea></div></section>
+  <section class="gl pad rv"><div class="stack gap-s"><button class="btn" id="qs">${ic("check")} Save changes</button><button class="btn ghost" id="qp">${ic("down")} Download PDF</button><button class="btn ghost" id="qm">${ic("send")} Email to ${esc(c.email || "client")}</button>${q.booking_id ? `<a class="btn ghost" href="#/bookings/${q.booking_id}">${ic("cam")} Open booking</a>` : `<button class="btn" id="qa">${ic("cam")} Accept &amp; book</button><button class="btn danger s" id="qd">${ic("trash")} Delete draft</button>`}</div>${c.email ? "" : `<p class="sm" style="color:var(--bad);margin-top:10px">No email on file — download the PDF instead, or add an email to the client.</p>`}</section></aside></div>`;
+  return { html, after(page) {
+    let lines = q.lines.map((l) => ({ ...l })); const dt = $("#dt", page), dv = $("#dv", page); dt.value = q.discount_type || "none";
+    const calc = () => { const sub = lines.reduce((s, l) => s + (+l.amount || 0), 0); let dis = dt.value === "flat" ? +dv.value || 0 : dt.value === "percent" ? Math.round(sub * Math.min(100, +dv.value || 0) / 100) : 0; dis = Math.min(sub, dis); $("#sub", page).textContent = inr(sub); $("#dis", page).textContent = "− " + inr(dis); $("#tot", page).textContent = inr(sub - dis); dv.disabled = dt.value === "none"; };
+    const draw = () => { $("#lines", page).innerHTML = lines.map((l, i) => `<div class="gl pad-s" style="margin-bottom:10px;background:rgba(10,10,12,.4)"><div class="row" style="flex-wrap:nowrap"><div class="fld" style="flex:1"><input class="in" data-n="${i}" value="${esc(l.name)}" aria-label="Line name"></div><div class="fld" style="width:150px"><input class="in" type="number" min="0" data-a="${i}" value="${l.amount}" aria-label="Amount" style="text-align:right"></div><button class="ib" style="width:38px;height:38px" data-rm="${i}" aria-label="Remove">${ic("x")}</button></div>${l.services?.length ? `<p class="mut sm" style="margin-top:8px;line-height:1.5">${l.services.map(esc).join(" · ")}</p>` : ""}</div>`).join(""); calc(); };
+    draw(); const body = $("#lines", page);
+    body.oninput = (e) => { const t = e.target; if (t.dataset.a !== undefined) lines[t.dataset.a].amount = Math.max(0, +t.value || 0); if (t.dataset.n !== undefined) lines[t.dataset.n].name = t.value; calc(); };
+    body.onclick = (e) => { const r = e.target.closest("[data-rm]"); if (r && lines.length > 1) { lines.splice(+r.dataset.rm, 1); draw(); } };
+    $("#addl", page).onclick = () => { lines.push({ key: "", name: "Additional service", services: [], amount: 0 }); draw(); body.lastElementChild.querySelector("input").select(); };
+    dt.onchange = dv.oninput = calc;
+    const payload = () => ({ lines: lines.filter((l) => l.name.trim()), discount_type: dt.value, discount_value: +dv.value || 0, discount_reason: $("#dr", page).value, event_date: $("#ed", page).value || null, notes: $("#qn", page).value });
+    const save = () => api.patch("/quotes/" + id, payload());
+    $("#qs", page).onclick = (e) => act(e.currentTarget, async () => { await save(); reload(); }, "Quotation saved");
+    $("#qp", page).onclick = async (e) => { try { await save(); } catch (er) { return toast(errMsg(er), true); } pdf(`/quotes/${id}/pdf`, `Quotation_${(c.name || "client").replace(/\W+/g, "_")}.pdf`); };
+    $("#qm", page).onclick = async (e) => { if (!c.email) return toast("No email on file — download the PDF instead.", true); if (!(await confirmBox({ title: "Email this quotation?", message: `Sends the quotation PDF to ${esc(c.email)} with the current amounts${dt.value !== "none" ? " and discount" : ""}.`, confirm: "Send email" }))) return; act(e.currentTarget, async () => { await save(); await api.post(`/quotes/${id}/send`, {}); reload(); }, "Quotation emailed"); };
+    $("#qa", page)?.addEventListener("click", async (e) => { if (!(await confirmBox({ title: "Accept and book?", message: "Locks in these amounts and creates the booking with event timeline, costs and payment schedule.", confirm: "Accept & book" }))) return; act(e.currentTarget, async () => { await save(); const r = await api.post(`/quotes/${id}/accept`, {}); go("/bookings/" + r.booking_id); }, "Booked"); });
+    $("#qd", page)?.addEventListener("click", async () => { if (await confirmBox({ title: "Delete this draft?", message: "Removes the quotation from the database.", confirm: "Delete", danger: true })) { await api.delete("/quotes/" + id); toast("Deleted"); go("/quotes"); } });
+  } };
+}
+
+/* ================= INVOICES ================= */
+let IF = "all";
+register("invoices", async () => {
+  setHead("Numbered KP + date", "Invoices");
+  const { invoices } = await api.get("/invoices");
+  const due = invoices.filter((i) => i.status !== "void").reduce((s, i) => s + (i.status === "paid" ? 0 : i.invoice_amount), 0);
+  const view = () => invoices.filter((i) => IF === "all" || i.status === IF);
+  return { html: `<div class="stats st"><div class="gl stat"><span class="mo">Invoices</span><b>${invoices.length}</b></div><div class="gl stat"><span class="mo">Awaiting payment</span><b class="amb">${inrK(due)}</b></div><div class="gl stat"><span class="mo">Emailed</span><b>${invoices.filter((i) => i.sent_at).length}</b></div><div class="gl stat"><span class="mo">Paid</span><b>${invoices.filter((i) => i.status === "paid").length}</b></div></div>
+  <p class="mut sm" style="margin-bottom:14px">Create invoices from a booking (Booked couples → couple → Invoices).</p><div class="chips scroll" id="if" style="margin-bottom:16px">${["all", "draft", "sent", "paid", "void"].map((s) => chip(s[0].toUpperCase() + s.slice(1), IF === s, `data-f="${s}"`)).join("")}</div><div id="it"></div>`,
+    after(p) { const draw = () => { $("#it", p).innerHTML = view().length ? invoiceTable(view(), true) : `<div class="gl empty"><h3>No invoices</h3></div>`; $$("#if .chip", p).forEach((c) => c.classList.toggle("on", c.dataset.f === IF)); }; draw(); $("#if", p).onclick = (e) => { const c = e.target.closest("[data-f]"); if (c) { IF = c.dataset.f; draw(); } }; wireInvoiceRows(p, reload); } };
+});
+
+/* ================= ACTIVITY ================= */
+register("emails", async () => {
+  setHead("Everything the system has sent", "Emails & activity");
+  const { emails } = await api.get("/emails");
+  return { html: emails.length ? `<div class="gl pad-s">${emails.map((e) => `<div class="li"><span class="dot-ic">${ic("mail")}</span><div class="t"><b>${esc(e.subject || e.kind)}</b><span>${esc(e.to_email)} · ${esc(e.kind)} · ${ftime(e.created_at)}${e.error ? " · " + esc(e.error) : ""}</span></div>${pill(e.status)}</div>`).join("")}</div>` : `<div class="gl empty"><h3>No emails yet</h3>Quotations, invoices, reminders and Drive links will be logged here.</div>` };
+});
+
+/* ================= SETTINGS ================= */
+register("settings", async () => {
+  setHead("Shown on invoices and payment reminders", "Settings");
+  const { settings: s } = await api.get("/settings");
+  return { html: `<div class="grid2"><section class="gl orbit pad rv"><h2>Payment details</h2><p class="mut sm" style="margin:4px 0 16px">These appear in every invoice and payment-reminder email.</p><form class="stack" id="sf"><div class="fld"><label>UPI ID</label><input class="in" name="upi_id" value="${esc(s.upi_id || "")}" placeholder="name@bank"></div><div class="fld"><label>Bank details</label><textarea class="in" name="bank_details" rows="5" placeholder="Account name&#10;Account number&#10;IFSC">${esc(s.bank_details || "")}</textarea></div><div class="fld"><label>Note to clients</label><textarea class="in" name="payment_note" placeholder="e.g. Please share the screenshot after payment.">${esc(s.payment_note || "")}</textarea></div><button class="btn" type="submit">${ic("check")} Save details</button></form></section>
+  <section class="gl pad rv"><h2>Account</h2><p class="mut sm" style="margin:4px 0 16px">Signed in with a one-time code.</p><div class="stack"><a class="btn ghost" href="/crm/classic.html">Open classic CRM</a><p class="mut sm">Classic view keeps the original dashboard if you ever need it.</p></div></section></div>`,
+    after(p) { $("#sf", p).onsubmit = (e) => { e.preventDefault(); act($("button", e.target), () => api.put("/settings", readForm(e.target)), "Payment details saved"); }; } };
+});

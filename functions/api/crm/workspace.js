@@ -10,22 +10,21 @@ export async function onRequestGet({ env }) {
         qs.quote_count, qs.build_count, qs.download_count, qs.inactivity_count,
         qs.quote_ids_json, lc.lead_status, lc.next_follow_up, lc.next_contact_date,
         lc.last_contacted_date, lc.follow_up_count, lc.follow_up_notes,
-        lc.booking_value, lc.lost_reason,
+        lc.booking_value, lc.lost_reason, lc.client_id,
+        (SELECT b.id FROM clients c JOIN bookings b ON b.client_id=c.id WHERE c.source_session_id=qs.session_id ORDER BY b.created_at DESC LIMIT 1) AS booking_id,
         (SELECT q.event_date FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS event_date,
         (SELECT CAST(json_extract(q.quote_json,'$.total') AS REAL) FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS latest_quotation_value,
         (SELECT q.status FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS latest_quotation_status,
         (SELECT q.comments FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS latest_comments,
         (SELECT COUNT(*) FROM quote_revisions qr JOIN quotes q ON q.id=qr.quote_id WHERE q.session_id=qs.session_id) AS version_count
       FROM quote_sessions qs LEFT JOIN lead_crm lc ON lc.session_id=qs.session_id
-      WHERE qs.last_activity_at > datetime('now','-90 days')
       ORDER BY qs.first_seen_at DESC LIMIT 5000`).all(),
       env.DB.prepare(`SELECT id AS quote_id, session_id, customer_name, customer_phone,
         customer_email, event_location, event_date, comments, revision, status,
         created_at, updated_at, expires_at, quote_json FROM quotes
-        WHERE expires_at > datetime('now') ORDER BY updated_at DESC LIMIT 10000`).all(),
+        ORDER BY updated_at DESC LIMIT 10000`).all(),
       env.DB.prepare(`SELECT id, session_id, quote_id, event_type, revision, amount, created_at
         FROM quote_session_events
-        WHERE session_id IN (SELECT session_id FROM quote_sessions WHERE last_activity_at > datetime('now','-90 days'))
         ORDER BY created_at DESC LIMIT 20000`).all()
     ]);
 

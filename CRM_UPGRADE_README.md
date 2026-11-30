@@ -1,0 +1,31 @@
+# Kartheek Photography — Studio CRM upgrade
+
+New Noir-Gold CRM at crm.kartheekphotography.com that uses the website's own design language
+(aperture, drifting orbs, grid, grain, glass panels, pill buttons, DM Serif / DM Sans / DM Mono).
+It sits on the SAME Cloudflare Pages project and the SAME D1 database. The website flow is untouched.
+The previous CRM is kept at /crm/classic.html.
+
+## Deploy
+1. Copy these files over your project (same paths). Nothing is deleted.
+2. Add the new database tables:  `npx wrangler d1 migrations apply kartheek-quotes --remote`   (migration 0008 only adds a settings table)
+3. Secrets (if not already set): RESEND_API_KEY, OTP_PEPPER.
+4. Deploy as usual, open crm.kartheekphotography.com, sign in with the email OTP.
+5. Settings -> enter UPI ID / bank details / note (used in invoices and payment reminders).
+
+## New / changed files
+New:      crm/css/studio.css, crm/js/studio/*, crm/classic.html, functions/_lib/crm-api.js, crm-core.js,
+          functions/api/crm/[[path]].js, migrations/0008_crm_settings.sql, tools/crm-dev-server.js, tools/d1-shim.js, tests/crm-api.test.js
+Changed:  crm/index.html (new shell), crm/manifest.json (colours), functions/_lib/pdf.js (invoice layout like KP0906-01, discount lines),
+          functions/_lib/emailTemplates.js (payment block from Settings), functions/api/crm/workspace.js + leads.js (no 90-day expiry; manual delete)
+
+## Features
+Overview, Leads (all sheet columns, filters, edit drawer), Pipeline (drag between stages), Booked couples
+(timeline, costs & profit donut, payment schedule, payments, all quotations, invoices, deliverables + Drive-link email,
+emails log, notes), editable quotation with flat/% discount (download or email), invoices KPddmm-NN (email or download, stored in D1),
+payment-reminder emails, Settings, Ctrl+K search, manual delete (removes from DB; no auto-delete).
+
+## Preview locally
+`node tools/crm-dev-server.js` then open http://localhost:8799/crm/ (seeded sample data, emails faked).
+`node tests/crm-api.test.js` runs the backend end-to-end check.
+
+Note: the old test in tests/session-tracking-regression.test.js expects 90-day auto-deletion; that rule was removed on purpose.

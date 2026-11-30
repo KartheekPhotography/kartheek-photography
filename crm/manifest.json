@@ -4,8 +4,8 @@
   "description": "Private CRM for Kartheek Photography - manage leads, clients, quotations, bookings, payments, invoices and deliverables",
   "start_url": "/crm/",
   "display": "standalone",
-  "background_color": "#14110F",
-  "theme_color": "#14110F",
+  "background_color": "#0a0a0c",
+  "theme_color": "#0a0a0c",
   "orientation": "portrait-primary",
   "icons": [
     {

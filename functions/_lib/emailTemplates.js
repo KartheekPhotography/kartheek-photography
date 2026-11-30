@@ -12,6 +12,21 @@ import {
   REPLY_TO,
 } from "./email.js";
 
+
+/* Payment details come from CRM settings (Settings page). Nothing is hard-coded. */
+function paymentBlock(payment = {}) {
+  const upi = String(payment.upi_id || "").trim(), bank = String(payment.bank_details || "").trim(), note = String(payment.payment_note || "").trim();
+  const htmlParts = [], textParts = [];
+  if (upi) { htmlParts.push(`UPI: <a href="upi://pay?pa=${encodeURIComponent(upi)}" style="color:#C9A46A;">${escapeHtml(upi)}</a>`); textParts.push(`UPI: ${upi}`); }
+  if (bank) { htmlParts.push(`Bank transfer:<br>${escapeHtml(bank).replace(/\n/g, "<br>")}`); textParts.push(`Bank transfer:\n${bank}`); }
+  if (note) { htmlParts.push(escapeHtml(note)); textParts.push(note); }
+  if (!htmlParts.length) { htmlParts.push("To pay, please contact us at +91 8309667795."); textParts.push("To pay, please contact us at +91 8309667795."); }
+  return {
+    html: `<p style="margin-top:24px;font-size:14px;color:#5A524A;">Payment details:<br>${htmlParts.join("<br>")}</p>`,
+    text: `Payment details:\n${textParts.join("\n")}`,
+  };
+}
+
 /* 1. Login OTP email (to owner) */
 export function otpEmail(code) {
   const html = wrapEmail({
@@ -82,7 +97,8 @@ export function quotationEmail({ clientName, quote, discount, pdfFilename }) {
 }
 
 /* 3. Invoice email (to customer) */
-export function invoiceEmail({ clientName, invoice, pdfFilename }) {
+export function invoiceEmail({ clientName, invoice, pdfFilename, payment }) {
+  const pay = paymentBlock(payment);
   const html = wrapEmail({
     preheader: `Invoice ${invoice.number} from Kartheek Photography – ₹${inr(invoice.invoice_amount)}`,
     header: `Invoice ${invoice.number}`,
@@ -96,11 +112,7 @@ export function invoiceEmail({ clientName, invoice, pdfFilename }) {
         Invoice date: ${escapeHtml(invoice.issued_on)}<br>
         Due date: ${escapeHtml(invoice.due_date || "On receipt")}
       </p>
-      <p style="margin-top:24px;font-size:14px;color:#5A524A;">
-        Payment details:<br>
-        UPI: <a href="upi://pay?pa=kartheekphotography@upi" style="color:#C9A46A;">kartheekphotography@upi</a><br>
-        Bank: HDFC Bank, Account: 1234567890, IFSC: HDFC0001234
-      </p>
+      ${pay.html}
       <p style="margin-top:16px;font-size:14px;color:#5A524A;">If you have any questions, please contact us at +91 8309667795 or kartheekphotography.kp@gmail.com.</p>
     `,
     footer: "",
@@ -115,14 +127,15 @@ export function invoiceEmail({ clientName, invoice, pdfFilename }) {
       `\n\nEvent: ${invoice.event_label}` +
       `\nInvoice date: ${invoice.issued_on}` +
       `\nDue date: ${invoice.due_date || "On receipt"}` +
-      `\n\nPayment details:\nUPI: kartheekphotography@upi\nBank: HDFC Bank, Account: 1234567890, IFSC: HDFC0001234` +
+      `\n\n${pay.text}` +
       `\n\nIf you have any questions, please contact us at +91 8309667795 or kartheekphotography.kp@gmail.com.`,
   });
   return { subject: `Invoice ${invoice.number} from Kartheek Photography – ₹${inr(invoice.invoice_amount)}`, html, text };
 }
 
 /* 4. Payment reminder email (to customer) */
-export function paymentReminderEmail({ clientName, eventLabel, milestoneLabel, amountDue, dueDate, balance, invoiceNumber }) {
+export function paymentReminderEmail({ clientName, eventLabel, milestoneLabel, amountDue, dueDate, balance, invoiceNumber, payment }) {
+  const pay = paymentBlock(payment);
   const html = wrapEmail({
     preheader: `Payment reminder: ₹${inr(amountDue)} due for ${eventLabel}`,
     header: "Payment Reminder",
@@ -151,10 +164,7 @@ export function paymentReminderEmail({ clientName, eventLabel, milestoneLabel, a
         </tr>
       </table>
       ${invoiceNumber ? `<p style="font-size:13px;color:#81766A;">Invoice reference: ${escapeHtml(invoiceNumber)}</p>` : ""}
-      <p style="margin-top:24px;font-size:14px;color:#5A524A;">
-        You can pay via UPI: <a href="upi://pay?pa=kartheekphotography@upi" style="color:#C9A46A;">kartheekphotography@upi</a><br>
-        Or bank transfer: HDFC Bank, Account: 1234567890, IFSC: HDFC0001234
-      </p>
+      ${pay.html}
       <p style="margin-top:16px;font-size:14px;color:#5A524A;">If you've already made this payment, please ignore this reminder. For any questions, contact us at +91 8309667795.</p>
     `,
     footer: "",
@@ -164,7 +174,7 @@ export function paymentReminderEmail({ clientName, eventLabel, milestoneLabel, a
     intro: `Dear ${clientName},\n\nThis is a friendly reminder about an upcoming payment for your ${eventLabel}.`,
     body: `Event: ${eventLabel}\nMilestone: ${milestoneLabel}\nAmount Due: ₹${inr(amountDue)}\nDue Date: ${dueDate}\nOutstanding Balance: ₹${inr(balance)}` +
       (invoiceNumber ? `\nInvoice reference: ${invoiceNumber}` : "") +
-      `\n\nYou can pay via UPI: kartheekphotography@upi\nOr bank transfer: HDFC Bank, Account: 1234567890, IFSC: HDFC0001234` +
+      `\n\n${pay.text}` +
       `\n\nIf you've already made this payment, please ignore this reminder. For any questions, contact us at +91 8309667795.`,
   });
   return { subject: `Payment reminder: ₹${inr(amountDue)} due for ${eventLabel}`, html, text };

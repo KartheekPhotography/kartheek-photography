@@ -1,5 +1,6 @@
 /* CRM Leads API - GET /api/crm/leads, PATCH /api/crm/leads/:sessionId, DELETE /api/crm/leads/:sessionId */
 import { json, recordAudit } from "../../_lib/db.js";
+import { purgeClient } from "../../_lib/crm-core.js";
 
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
@@ -142,6 +143,10 @@ export async function onRequestDelete({ request, env, params }) {
       env.DB.prepare(`SELECT COUNT(*) as c FROM quote_session_events WHERE session_id = ?`).bind(sessionId).first(),
       env.DB.prepare(`SELECT COUNT(*) as c FROM lead_crm WHERE session_id = ?`).bind(sessionId).first(),
     ]);
+
+    // Remove any CRM client / booking records created from this enquiry
+    const linked = await env.DB.prepare(`SELECT id FROM clients WHERE source_session_id = ?`).bind(sessionId).all();
+    for (const c of linked.results || []) await purgeClient(env, c.id, { withLead: false });
 
     // Delete from all tables
     await env.DB.prepare(`DELETE FROM quote_revisions WHERE quote_id IN (SELECT id FROM quotes WHERE session_id = ?)`).bind(sessionId).run();
