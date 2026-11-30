@@ -563,10 +563,15 @@ async function overview(env, range = "all") {
     safe(all(env, `SELECT b.id, c.name AS client_name, b.agreed_total AS total, (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.booking_id=b.id) AS paid FROM bookings b JOIN clients c ON c.id=b.client_id WHERE b.status!='cancelled' ORDER BY (b.agreed_total - (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.booking_id=b.id)) DESC LIMIT 6`), [], "outstanding"),
     safe(all(env, `SELECT substr(e.event_date,1,7) AS month, COUNT(*) AS n FROM booking_events e JOIN bookings b ON b.id=e.booking_id WHERE e.event_date >= ? AND e.status!='cancelled' AND b.status!='cancelled' GROUP BY substr(e.event_date,1,7) ORDER BY month LIMIT 6`, ymd), [], "events"),
     safe(all(env, `SELECT substr(first_seen_at,1,10) AS d, COUNT(*) AS n FROM quote_sessions WHERE substr(first_seen_at,1,10) >= ? GROUP BY substr(first_seen_at,1,10)`, addDays(ymd, -13)), [], "leadsdaily"),
-    safe(all(env, `SELECT qs.session_id, qs.customer_name, qs.customer_phone, qs.last_activity_at, COALESCE(lc.lead_status,'New') AS lead_status,
+    safe((async () => {
+      /* Leads that need a call: marked Hot, or back on the website after our last contact. Works before migration 0012 too (no interest column). */
+      const q = (cols) => `SELECT qs.session_id, qs.customer_name, qs.customer_phone, qs.last_activity_at, COALESCE(lc.lead_status,'New') AS lead_status, lc.last_contacted_date${cols} AS interest_cols,
         (SELECT CAST(json_extract(q.quote_json,'$.total') AS REAL) FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS value,
         (SELECT q.event_date FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS event_date
-      FROM quote_sessions qs LEFT JOIN lead_crm lc ON lc.session_id=qs.session_id WHERE COALESCE(lc.lead_status,'New') NOT IN ('Booked','Lost','Not Interested') ORDER BY qs.last_activity_at DESC LIMIT 6`), [], "hot"),
+      FROM quote_sessions qs LEFT JOIN lead_crm lc ON lc.session_id=qs.session_id WHERE COALESCE(lc.lead_status,'New') NOT IN ('Booked','Not Interested') ORDER BY qs.last_activity_at DESC LIMIT 300`;
+      try { return await all(env, q(", lc.interest, lc.interest_note").replace(" AS interest_cols", "")); }
+      catch (e) { if (!/interest/i.test(String(e && e.message))) throw e; return await all(env, q("").replace(" AS interest_cols", "")); }
+    })(), [], "hot"),
     safe(all(env, `SELECT e.event_date AS d, COUNT(*) AS n FROM booking_events e JOIN bookings b ON b.id=e.booking_id WHERE e.event_date >= ? AND e.event_date <= ? AND e.status!='cancelled' AND b.status!='cancelled' GROUP BY e.event_date`, ymd, addDays(ymd, 83)), [], "eventdays"),
     safe(one(env, `SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN d.status='delivered' THEN 1 ELSE 0 END),0) AS done FROM deliverables d JOIN bookings b ON b.id=d.booking_id WHERE b.status!='cancelled'`), { total: 0, done: 0 }, "dv"),
   ]);

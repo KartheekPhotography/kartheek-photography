@@ -183,9 +183,14 @@ export function tripleRing(rings, size = 190) {
   return `<div class="trw"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg)">${defs}${arcs}</svg><div class="trl">${rings.map((r, i) => `<div><i style="background:${["#e0a96d", "#7f9aa8", "#efeae2"][i]}"></i><span>${r.label}</span><b>${Math.round(r.pct)}%</b></div>`).join("")}</div></div>`;
 }
 export function heatCal(counts, start) {
-  const map = Object.fromEntries(counts.map((c) => [c.d, c.n])), d0 = new Date(start + "T00:00:00Z"), pad = (d0.getUTCDay() + 6) % 7; let out = "";
-  for (let w = 0; w < 12; w++) { out += `<div class="hw">`; for (let d = 0; d < 7; d++) { const i = w * 7 + d - pad; if (i < 0 || i > 83) { out += `<i class="hc off"></i>`; continue; } const dt = new Date(d0.getTime() + i * 864e5), k = dt.toISOString().slice(0, 10), n = map[k] || 0; out += `<i class="hc ${n ? "on l" + Math.min(n, 3) : ""} ${i === 0 ? "td" : ""}" title="${k}${n ? " · " + n + " shoot" + (n > 1 ? "s" : "") : ""}"></i>`; } out += `</div>`; }
-  return `<div class="heat">${out}</div><div class="legend"><span><i style="background:rgba(255,255,255,.07)"></i>Free</span><span><i style="background:#e0a96d"></i>Shoot</span><span><i style="background:#f6dcb4"></i>2+ shoots</span></div>`;
+  const map = Object.fromEntries(counts.map((c) => [c.d, c.n])), d0 = new Date(start + "T00:00:00Z"), pad = (d0.getUTCDay() + 6) % 7, M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]; let out = "", months = "", last = -1;
+  for (let w = 0; w < 12; w++) {
+    const first = new Date(d0.getTime() + Math.max(0, w * 7 + 3 - pad) * 864e5), mo = first.getUTCMonth(); months += `<span>${mo !== last ? M[mo] : ""}</span>`; last = mo;
+    out += `<div class="hw">`;
+    for (let d = 0; d < 7; d++) { const i = w * 7 + d - pad; if (i < 0 || i > 83) { out += `<i class="hc off"></i>`; continue; } const dt = new Date(d0.getTime() + i * 864e5), k = dt.toISOString().slice(0, 10), n = map[k] || 0; out += `<i class="hc ${n ? "on l" + Math.min(n, 3) : ""} ${i === 0 ? "td" : ""}" title="${k}${n ? " · " + n + " shoot" + (n > 1 ? "s" : "") : ""}">${dt.getUTCDate()}</i>`; }
+    out += `</div>`;
+  }
+  return `<div class="heatwrap"><div class="hm"><span></span>${months}</div><div class="heatrow"><div class="hd"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div><div class="heat">${out}</div></div></div><div class="legend"><span><i style="background:rgba(255,255,255,.07)"></i>Free</span><span><i style="background:#e0a96d"></i>Shoot</span><span><i style="background:#f6dcb4"></i>2+ shoots</span></div>`;
 }
 
 export async function copyText(t) {
@@ -204,3 +209,8 @@ export const inRange = (k, ds) => {
   const today = ymd(); return r === "today" ? day === today : day.slice(0, 7) === today.slice(0, 7);
 };
 document.addEventListener("click", (e) => { const b = e.target.closest(".rseg [data-r]"); if (!b) return; RSTORE[b.parentElement.dataset.rk] = b.dataset.r; try { sessionStorage.setItem("kp_range", JSON.stringify(RSTORE)); } catch {} window.dispatchEvent(new HashChangeEvent("hashchange")); });
+
+/* ---- collapsible event groups (Deliverables page + booking Deliverables tab) ---- */
+const SHUT = (() => { try { return new Set(JSON.parse(sessionStorage.getItem("kp_shut") || "[]")); } catch { return new Set(); } })();
+export const dvShut = (k) => SHUT.has(k);
+document.addEventListener("click", (e) => { const t = e.target.closest("[data-dvtog]"); if (!t) return; e.stopPropagation(); const g = t.closest(".dvg"), k = t.dataset.dvtog, shut = !g.classList.contains("shut"); g.classList.toggle("shut", shut); t.setAttribute("aria-expanded", String(!shut)); shut ? SHUT.add(k) : SHUT.delete(k); try { sessionStorage.setItem("kp_shut", JSON.stringify([...SHUT])); } catch {} }, true);

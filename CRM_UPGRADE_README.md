@@ -55,3 +55,8 @@ Booking → Payments tab: **Term sheet PDF**, **Email term sheet**, **Apply stan
 - Costs & profit tab: **Profit left = profit − (received − expenses paid)**, so it starts equal to Profit and reaches 0 when fully paid; "Mark paid" on each cost. Profit itself (total − cost) never changes.
 - Deliverables are generated per event (see the Deliverables tab → "Add standard deliverables"; Deliverables page → "Fill standard deliverables").
 - Leads on phones: "All details" on each card. Pipeline on phones: "Move" button on each card. OTP screen fits phones.
+
+## Lead interest (Hot / Warm / Cold) + "back on website" flag
+- New migration `0012_lead_interest.sql` (adds `interest`, `interest_note` to `lead_crm`). Apply: `npx.cmd wrangler d1 migrations apply kartheek-quotes --remote`. Until applied, everything still loads; only saving an interest returns "migration_needed".
+- Set Interest (+ optional reason) in the lead drawer. Shown as a coloured tag on Leads, Pipeline cards and the drawer; filter row "Interest" on Leads.
+- "Back on website" = lead in Contacted / Follow-up / Negotiation / Lost with website activity in the last 48 h that is after the last-contacted date. Such leads (and Hot leads) appear at the top of Overview > Needs attention.
