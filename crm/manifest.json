@@ -4,7 +4,7 @@
   "description": "Kartheek Photography CRM: leads, quotations, bookings, payments and reminders",
   "start_url": "/crm/",
   "display": "standalone",
-  "background_color": "#0a0a0c",
+  "background_color": "#000000",
   "theme_color": "#0a0a0c",
   "orientation": "portrait-primary",
   "icons": [
