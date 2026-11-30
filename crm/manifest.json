@@ -1,7 +1,7 @@
 {
-  "name": "Kartheek Photography Studio",
-  "short_name": "KP Studio",
-  "description": "Private CRM for Kartheek Photography - manage leads, clients, quotations, bookings, payments, invoices and deliverables",
+  "name": "KP CRM",
+  "short_name": "KP CRM",
+  "description": "Kartheek Photography CRM: leads, quotations, bookings, payments and reminders",
   "start_url": "/crm/",
   "display": "standalone",
   "background_color": "#0a0a0c",

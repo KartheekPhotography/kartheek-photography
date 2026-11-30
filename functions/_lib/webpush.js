@@ -66,6 +66,7 @@ export async function sendPush(env, sub, payload, { ttl = 86400, urgency = "norm
     const headers = { Authorization: await vapidAuthorization(sub.endpoint, vapid), TTL: String(ttl), Urgency: urgency, "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream" };
     if (topic) headers.Topic = String(topic).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
     const res = await fetch(sub.endpoint, { method: "POST", headers, body });
-    return { ok: res.status >= 200 && res.status < 300, status: res.status, gone: res.status === 404 || res.status === 410 };
+    const ok = res.status >= 200 && res.status < 300; let detail = ""; if (!ok) { try { detail = (await res.text()).slice(0, 160); } catch {} }
+    return { ok, status: res.status, gone: res.status === 404 || res.status === 410, detail };
   } catch (e) { return { ok: false, status: 0, error: String(e && e.message || e) }; }
 }

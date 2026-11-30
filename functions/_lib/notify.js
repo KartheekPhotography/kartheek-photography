@@ -28,13 +28,13 @@ export async function notify(env, { kind, title, body = "", url = "/crm/#/overvi
     if (ins && ins.meta && ins.meta.changes === 0) return { skipped: "duplicate" };
     if (!vapidFromEnv(env)) return { id, sent: 0, failed: 0, note: "vapid_not_configured" };
     const subs = (await env.DB.prepare(`SELECT id, endpoint, p256dh, auth FROM push_subscriptions`).all()).results || [];
-    let sent = 0, failed = 0;
+    let sent = 0, failed = 0; const errors = [];
     await Promise.all(subs.map(async (s) => {
       const r = await sendPush(env, s, { id, kind, title, body, url, tag: dedupe || id }, { urgency, topic: kind });
       if (r.ok) { sent++; await env.DB.prepare(`UPDATE push_subscriptions SET last_ok_at=?, fail_count=0 WHERE id=?`).bind(stamp(), s.id).run(); }
-      else { failed++; if (r.gone) await env.DB.prepare(`DELETE FROM push_subscriptions WHERE id=?`).bind(s.id).run(); else await env.DB.prepare(`UPDATE push_subscriptions SET fail_count=fail_count+1 WHERE id=?`).bind(s.id).run(); }
+      else { failed++; errors.push(`${r.status || "error"} ${r.detail || r.error || ""}`.trim()); if (r.gone) await env.DB.prepare(`DELETE FROM push_subscriptions WHERE id=?`).bind(s.id).run(); else await env.DB.prepare(`UPDATE push_subscriptions SET fail_count=fail_count+1 WHERE id=?`).bind(s.id).run(); }
     }));
-    return { id, sent, failed };
+    return { id, sent, failed, errors };
   } catch (e) { console.error("notify failed", e); return { error: String(e && e.message || e) }; }
 }
 
