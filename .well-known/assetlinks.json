@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.kartheekphotography.crm.twa",
+    "sha256_cert_fingerprints": ["D7:65:8B:A9:31:9A:B1:B2:52:44:D8:81:2D:B2:10:2B:46:D0:1E:B5:D3:D2:42:C7:88:25:94:59:80:DB:42:89"]
+  }
+}]
