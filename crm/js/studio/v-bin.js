@@ -29,7 +29,7 @@ register("bin", async () => {
       $("#br", page).onclick = async (e) => { const ids = sel(); if (!ids.length) return; const r = await act(e.currentTarget, () => api.post("/bin/restore", { ids }), "Restored"); if (r) go("/bin"); };
       $("#bd", page).onclick = async (e) => {
         const ids = sel(); if (!ids.length) return;
-        if (!(await confirmBox({ title: `Delete ${ids.length} item${ids.length === 1 ? "" : "s"} permanently?`, message: "This removes them from the database for good. It cannot be undone.", confirm: "Delete permanently", danger: true, typed: "delete" }))) return;
+        if (!(await confirmBox({ title: `Delete ${ids.length} item${ids.length === 1 ? "" : "s"} permanently?`, message: "This removes them from the database for good. It cannot be undone.", confirm: "Delete permanently", danger: true, check: "I understand these will be deleted from the database and cannot be recovered." }))) return;
         const r = await act(e.currentTarget, () => api.post("/bin/purge", { ids }), "Deleted permanently"); if (r) go("/bin");
       };
       draw();

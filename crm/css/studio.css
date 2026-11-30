@@ -289,3 +289,4 @@ h2{font-size:clamp(24px,2.6vw,30px)}.kpi .v{font-size:clamp(28px,3vw,36px)}
 @media (max-width:760px){
   .hero .bh-act{gap:10px}.hero .bh-act .btn{padding:0 14px;font-size:13px;gap:8px;min-height:44px}.hero .bh-act .btn .ic{width:16px;height:16px;flex:none}
 }
+.ckrow{display:flex;gap:10px;align-items:flex-start;margin-top:16px;cursor:pointer;font-size:14px;line-height:1.45}.ckrow input{accent-color:#e0a96d;width:18px;height:18px;margin-top:1px;flex:none}
