@@ -20,7 +20,7 @@ const LEADS_SQL_NO_INTEREST = LEADS_SQL.replace(", lc.interest, lc.interest_note
 
 export async function onRequestGet({ env }) {
   try {
-    const [sessions, quotes, events, revisions] = await Promise.all([
+    const [sessions, quotes, events, revisions, crmQuotes] = await Promise.all([
       env.DB.prepare(LEADS_SQL).all().catch(async (e) => {
         /* Migration 0012 (interest columns) not applied yet: still return the leads, just without the interest tag. */
         if (!/interest/i.test(String(e && e.message))) throw e;
@@ -36,7 +36,10 @@ export async function onRequestGet({ env }) {
       /* Every saved version of every quotation (Rev 1 = what the "New Quotation" mail showed, Rev 2+ = later edits). */
       env.DB.prepare(`SELECT qr.quote_id, q.session_id, qr.revision, qr.quote_json, qr.created_at
         FROM quote_revisions qr JOIN quotes q ON q.id=qr.quote_id
-        ORDER BY qr.created_at DESC, qr.revision DESC LIMIT 20000`).all().catch(() => ({ results: [] }))
+        ORDER BY qr.created_at DESC, qr.revision DESC LIMIT 20000`).all().catch(() => ({ results: [] })),
+      /* Quotations you edited or sent from the CRM (they continue the website's revision numbers). */
+      env.DB.prepare(`SELECT id, session_id, event_date, lines_json, discount_amount, total, sent_at, created_at, updated_at
+        FROM crm_quotes WHERE session_id IS NOT NULL AND status <> 'superseded' ORDER BY created_at ASC LIMIT 5000`).all().catch(() => ({ results: [] }))
     ]);
 
     const quoteRows = (quotes.results || []).map(q => {
@@ -58,6 +61,17 @@ export async function onRequestGet({ env }) {
     const revs = all.filter(r => r.revision === 1 || mailed.has(r.quote_id + ":" + r.revision))
       .map(r => { let t = 0; try { t = Number(JSON.parse(r.quote_json || "{}").total) || 0; } catch {} return { ...r, quote_total: t }; })
       .sort((x, y) => (String(y.created_at).localeCompare(String(x.created_at))) || (y.revision - x.revision));
+    /* CRM versions: counted only once you have saved a change or sent them, numbered after the website revisions of that lead. */
+    const webMax = {}; for (const r of revs) webMax[r.session_id] = Math.max(webMax[r.session_id] || 0, r.revision);
+    const bySession = {};
+    for (const c of (crmQuotes.results || [])) {
+      if (!c.sent_at && String(c.updated_at || "") <= String(c.created_at || "")) continue;
+      let j = {}; try { j = JSON.parse(c.lines_json || "{}"); } catch {}
+      const n = (bySession[c.session_id] = (bySession[c.session_id] || 0) + 1);
+      revs.unshift({ quote_id: c.id, session_id: c.session_id, revision: (webMax[c.session_id] || 0) + n, source: "crm", crm_status: c.sent_at ? "Sent to client" : "Edited in CRM",
+        event_date: c.event_date, quote_json: JSON.stringify({ lines: j.lines || [], discount: c.discount_amount || 0, total: c.total }), quote_total: c.total, created_at: c.sent_at || c.updated_at });
+    }
+    revs.sort((x, y) => (String(y.created_at).localeCompare(String(x.created_at))) || (y.revision - x.revision));
     const top = {};   // newest mailed revision per session -> headline value
     for (const r of revs) { const c = top[r.session_id]; if (!c || r.created_at > c.created_at || (r.created_at === c.created_at && r.revision > c.revision)) top[r.session_id] = r; }
     for (const l of (sessions.results || [])) if (top[l.session_id]) l.latest_quotation_value = top[l.session_id].quote_total;

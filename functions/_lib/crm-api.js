@@ -308,6 +308,16 @@ async function getQuote(env, id) {
   return { ...q, lines: p.lines || [], terms: p.terms || [], installments: p.installments ?? null, client, lines_json: undefined };
 }
 
+/* Keep the "divided into N installments" term in step with the installment count (add it, change it, or drop it). */
+const INST_RE = /(divided into )\d+( installments)/i;
+function termsWithInstallments(terms, n) {
+  const list = [...(terms || [])];
+  if (!n) return list.filter((t) => !INST_RE.test(t));
+  if (list.some((t) => INST_RE.test(t))) return list.map((t) => t.replace(INST_RE, `$1${n}$2`));
+  list.splice(Math.min(1, list.length), 0, `For your convenience, the total amount will be divided into ${n} installments, based on this quotation.`);
+  return list;
+}
+
 async function patchQuote(env, id, body) {
   const q = await getQuote(env, id);
   if (!q) return fail(404, "quote_not_found");
@@ -315,6 +325,7 @@ async function patchQuote(env, id, body) {
     ? body.lines.map((l) => ({ key: text(l.key, 40), name: text(l.name, 160), services: (l.services || []).map((s) => text(s, 200)).slice(0, 30), amount: Math.max(0, int(l.amount)) })).filter((l) => l.name)
     : q.lines;
   if (!lines.length) return fail(400, "no_lines", "A quotation needs at least one line.");
+  const inst = body.installments === undefined ? q.installments : (int(body.installments) >= 1 ? Math.min(24, int(body.installments)) : null);
   const dt = ["none", "flat", "percent"].includes(body.discount_type) ? body.discount_type : q.discount_type;
   const dv = body.discount_value !== undefined ? int(body.discount_value) : q.discount_value;
   const price = priceQuote(lines, dt, dv);
@@ -322,7 +333,7 @@ async function patchQuote(env, id, body) {
   const notes = body.notes !== undefined ? text(body.notes, 1000) : q.notes;
   const eventDate = body.event_date !== undefined ? isoDate(body.event_date) : q.event_date;
   await run(env, `UPDATE crm_quotes SET lines_json=?, subtotal=?, discount_type=?, discount_value=?, discount_amount=?, discount_reason=?, total=?, notes=?, event_date=?, updated_at=? WHERE id=?`,
-    JSON.stringify({ lines, terms: q.terms, installments: q.installments }), price.subtotal, price.discount_type, price.discount_value, price.discount_amount, reason, price.total, notes, eventDate, nowText(), id);
+    JSON.stringify({ lines, terms: inst === q.installments ? q.terms : termsWithInstallments(q.terms, inst), installments: inst }), price.subtotal, price.discount_type, price.discount_value, price.discount_amount, reason, price.total, notes, eventDate, nowText(), id);
   if (q.booking_id) {   // the accepted quotation drives the booking's agreed amount
     const b = await one(env, `SELECT final_quote_id FROM bookings WHERE id=?`, q.booking_id);
     if (b && b.final_quote_id === id) {

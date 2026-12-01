@@ -126,7 +126,8 @@ const revList = (qs, sid) => {
   const revs = (L.revisions || []).filter((r) => r.session_id === sid);
   if (!revs.length) return qs.map(qDetail).join("");
   const byId = Object.fromEntries(qs.map((q) => [q.id || q.quote_id, q]));
-  return revs.map((r) => { const q = byId[r.quote_id] || {}; const latest = q.revision === r.revision;
+  return revs.map((r) => { if (r.source === "crm") return qDetail({ revision: r.revision, quote_json: r.quote_json, quote_total: r.quote_total, event_date: r.event_date, updated_at: r.created_at, status: r.crm_status });
+    const q = byId[r.quote_id] || {}; const latest = q.revision === r.revision;
     return qDetail({ ...q, revision: r.revision, quote_json: r.quote_json, quote_total: r.quote_total, updated_at: r.created_at, created_at: r.created_at,
       status: latest && q.status === "submitted" ? "Submitted" : r.revision === 1 ? "New quotation" : "Updated", selected_services: "" }); }).join(""); };
 const crmDetail = (q) => `<div class="li"><div class="t"><b>Quotation v${q.version} · ${inr(q.total)}</b><span>${inr(q.subtotal)} subtotal${q.discount_amount ? ` − ${inr(q.discount_amount)} discount` : ""}${q.sent_at ? " · sent " + fshort(q.sent_at) : ""}</span></div>${pill(q.status)}<a class="btn ghost s" href="#/quotes/${q.id}">Open</a></div>`;

@@ -1,0 +1,57 @@
+/* CRM quotation editing: catalogue of remaining events, custom event, description edits, PDF, email, and the CRM revision in the lead. Run: node tests/quote-edit.test.mjs */
+import assert from "node:assert/strict";
+import { makeDb } from "../tools/d1-shim.js";
+import { handle } from "../functions/_lib/crm-api.js";
+import { onRequestGet as workspace } from "../functions/api/crm/workspace.js";
+import { readFileSync } from "node:fs";
+
+const db = makeDb(new URL("../migrations", import.meta.url).pathname);
+const sent = []; globalThis.fetch = async (u, o) => { sent.push(JSON.parse(o.body)); return new Response(JSON.stringify({ id: "re" + sent.length }), { status: 200 }); };
+const env = { DB: db, RESEND_API_KEY: "t" };
+const call = async (method, path, body) => { const res = await handle({ request: new Request("https://crm.test/api/crm/" + path, { method, body: body ? JSON.stringify(body) : undefined }), env, params: { path: path.split("?")[0].split("/") } });
+  return res.headers.get("Content-Type") === "application/pdf" ? { status: res.status, pdf: new Uint8Array(await res.arrayBuffer()) } : { status: res.status, ...(await res.json()) }; };
+
+/* catalogue: events the client did not pick */
+globalThis.window = {}; const cfg = (await import("node:module")).createRequire(import.meta.url)("../js/quote-config.js"); window.QUOTE_CONFIG = cfg;
+const { catalog, taken, suggestInstallments } = await import("../crm/js/studio/catalog.js");
+const items = await catalog();
+const ramya = [{ key: "pellikuthuru", name: "Pellikuthuru", amount: 15000 }, { key: "haldi_bride", name: "Bride Haldi", amount: 20000 }, { key: "wedding", name: "Wedding", amount: 70000 }, { key: "reception", name: "Reception - 4 persons", amount: 35000 }];
+const left = items.filter((i) => !taken(i, ramya)).map((i) => i.name + "|" + i.label);
+assert.ok(!left.some((x) => /^Wedding|^Pellikuthuru|^Bride Haldi|^Reception/.test(x)), "chosen events are not offered again");
+for (const n of ["Engagement - 2 persons|2 Persons Coverage", "Sangeeth|4 Persons Coverage", "Mehandi|2 Persons Coverage", "Albums|100 sheets", "Pre-Wedding|Photos"]) assert.ok(left.includes(n), n + " offered");
+const eng = items.find((i) => i.key === "engagement" && i.label.startsWith("2")); assert.equal(eng.amount, 20000); assert.ok(eng.services[0].includes("Cinematic Video"));
+
+/* a website lead, then the CRM quotation */
+const quote = { total: 140000, lines: ramya.map((l) => ({ ...l, services: ["Traditional Photography & Videography"] })) };
+await db.prepare(`INSERT INTO quote_sessions (session_id, customer_name, customer_phone, customer_email, event_location) VALUES ('sess-R','Ramya','9123570900','ramya@example.com','Vijayawada')`).run();
+await db.prepare(`INSERT INTO quotes (id, access_token_hash, session_id, customer_name, customer_phone, customer_email, event_location, event_date, selection_json, quote_json, expires_at, revision, status)
+  VALUES ('qR','h','sess-R','Ramya','9123570900','ramya@example.com','Vijayawada','2027-02-24','{}',?, '9999-12-31 00:00:00',1,'submitted')`).bind(JSON.stringify(quote)).run();
+await db.prepare(`INSERT INTO quote_revisions (quote_id, revision, selection_json, quote_json) VALUES ('qR',1,'{}',?)`).bind(JSON.stringify(quote)).run();
+let r = await call("POST", "quotes", { session_id: "sess-R" }); const id = r.id; assert.ok(id);
+const ws = async () => (await (await workspace({ env })).json()).revisions.filter((x) => x.session_id === "sess-R");
+assert.deepEqual((await ws()).map((x) => x.revision), [1], "an untouched CRM draft is not a revision");
+
+/* edit: wedding for 2 persons with its own price + description, add Sangeeth from the list, add a custom post-wedding shoot */
+const lines = [
+  { key: "pellikuthuru", name: "Pellikuthuru", services: ["Traditional Photography & Videography"], amount: 15000 },
+  { key: "wedding", name: "Wedding - 2 persons", services: ["Candid and Traditional coverage for 15 guests", "Wedding Highlights Video"], amount: 40000 },
+  { key: "", name: "Post-Wedding Shoot", services: ["Outdoor couple shoot", "Edited photos"], amount: 25000 }];
+await new Promise((x) => setTimeout(x, 1200));   /* timestamps are per second */
+r = await call("PATCH", "quotes/" + id, { lines }); assert.equal(r.total, 80000);
+r = await call("GET", "quotes/" + id); assert.deepEqual(r.quote.lines[1].services, lines[1].services); assert.equal(r.quote.lines[2].name, "Post-Wedding Shoot");
+r = await call("GET", `quotes/${id}/pdf`); assert.equal(r.status, 200); assert.equal(String.fromCharCode(...r.pdf.slice(0, 4)), "%PDF");
+let v = await ws(); assert.deepEqual(v.map((x) => [x.revision, x.source || "web", x.quote_total]), [[2, "crm", 80000], [1, "web", 140000]]);
+assert.equal(v[0].crm_status, "Edited in CRM");
+
+/* installments: written into the terms (added, changed, removed) */
+const insts = async (n) => { await call("PATCH", "quotes/" + id, { installments: n }); const q = (await call("GET", "quotes/" + id)).quote; return [q.installments, (q.terms || []).filter((t) => /installments/i.test(t))]; };
+let [n1, t1] = await insts(5); assert.equal(n1, 5); assert.equal(t1.length, 1); assert.ok(t1[0].includes("divided into 5 installments"));
+[n1, t1] = await insts(6); assert.ok(t1.length === 1 && t1[0].includes("divided into 6 installments"));
+[n1, t1] = await insts(null); assert.equal(n1, null); assert.equal(t1.length, 0);
+await insts(6);
+assert.equal(await suggestInstallments(lines), 4); assert.equal(await suggestInstallments([...lines, { key: "engagement", name: "Engagement - 2 persons" }, { key: "prewedding", name: "Pre-Wedding" }]), 6); assert.equal(await suggestInstallments([{ key: "mehandi", name: "Mehandi" }]), null);
+
+/* email to the client -> sent, shown as the next revision */
+r = await call("POST", `quotes/${id}/send`, {}); assert.equal(r.success, true, JSON.stringify(r));
+v = await ws(); assert.equal(v[0].crm_status, "Sent to client"); assert.ok(JSON.stringify(sent.at(-1)).includes("6 installments"), "email says 6 installments"); assert.equal(v[0].revision, 2);
+console.log("PASS quote editing (catalogue, custom event, descriptions, PDF, email, lead revision)");
