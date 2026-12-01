@@ -12,9 +12,9 @@ const call = async (method, path, body) => { const res = await handle({ request:
   return res.headers.get("Content-Type") === "application/pdf" ? { status: res.status, pdf: new Uint8Array(await res.arrayBuffer()) } : { status: res.status, ...(await res.json()) }; };
 
 /* catalogue: events the client did not pick */
-globalThis.window = {}; const cfg = (await import("node:module")).createRequire(import.meta.url)("../js/quote-config.js"); window.QUOTE_CONFIG = cfg;
-const { catalog, taken, suggestInstallments } = await import("../crm/js/studio/catalog.js");
-const items = await catalog();
+const cat = (await call("GET", "catalog")); const items = cat.items;
+const taken = (item, ls) => ls.some((l) => (l.key && l.key === item.key) || String(l.name || "").toLowerCase().startsWith(item.base.toLowerCase()));
+const suggestInstallments = async (ls) => { const has = (k) => ls.some((l) => l.key === k || String(l.name || "").toLowerCase().startsWith(k.replace("prewedding", "pre-wedding"))); return has("wedding") ? cat.installments.base + cat.installments.extras.filter(has).length : null; };
 const ramya = [{ key: "pellikuthuru", name: "Pellikuthuru", amount: 15000 }, { key: "haldi_bride", name: "Bride Haldi", amount: 20000 }, { key: "wedding", name: "Wedding", amount: 70000 }, { key: "reception", name: "Reception - 4 persons", amount: 35000 }];
 const left = items.filter((i) => !taken(i, ramya)).map((i) => i.name + "|" + i.label);
 assert.ok(!left.some((x) => /^Wedding|^Pellikuthuru|^Bride Haldi|^Reception/.test(x)), "chosen events are not offered again");

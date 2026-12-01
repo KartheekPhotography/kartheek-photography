@@ -413,3 +413,9 @@ html{-webkit-tap-highlight-color:transparent}
 .nwrap{position:relative}.nwrap .nrow{padding-right:52px}
 .nx{position:absolute;top:50%;right:8px;transform:translateY(-50%);width:34px;height:34px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--hair2,rgba(239,234,226,.16));background:#1a1a1f;color:var(--mut,#9a958c);cursor:pointer;padding:0}
 .nx .ic{width:14px;height:14px;margin:0}.nx:hover,.nx:active{color:var(--fg,#efeae2);background:#26211a}
+
+/* pop-ups and drawers: the solid header/footer must not poke out of the rounded corners */
+.modal.gl{border-radius:24px;overflow:hidden}
+.drawer.gl{border-radius:28px 0 0 28px;overflow:hidden}
+@media (max-width:860px){.drawer.gl{border-radius:26px 26px 0 0}}
+.modal .ov-h,.drawer .ov-h{border-radius:0}

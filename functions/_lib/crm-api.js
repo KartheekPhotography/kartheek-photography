@@ -7,6 +7,7 @@ import { sendEmail, logFailedEmail } from "./email.js";
 import { quotationEmail, invoiceEmail, paymentReminderEmail, driveLinkEmail, termSheetEmail } from "./emailTemplates.js";
 import { standardStages, splitByPct, termStages, detectCase } from "./term-sheet.js";
 import pdf from "./pdf.js";
+import { buildCatalog } from "./catalog.js";
 import { notify, getPrefs, setPrefs, runReminders } from "./notify.js";
 
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store, private" } });
@@ -900,6 +901,7 @@ export async function handle({ request, env, params }) {
       }
       if (id && b === "read" && m === "POST") { await run(env, `UPDATE notifications SET read_at=COALESCE(read_at, ?) WHERE id=?`, nowText(), id); return ok({}); }
     }
+    if (a === "catalog" && m === "GET") return ok(buildCatalog());
     if (a === "notify-prefs") { if (m === "GET") return ok({ prefs: await getPrefs(env) }); if (m === "PUT" || m === "PATCH") return ok({ prefs: await setPrefs(env, body) }); }
     if (a === "emails" && m === "GET") return ok({ emails: await all(env, `SELECT id, to_email, kind, subject, status, error, created_at FROM email_log ORDER BY id DESC LIMIT 200`) });
     return fail(404, "not_found");
