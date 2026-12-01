@@ -39,13 +39,23 @@ async function quoteEditor(id) {
     const addLine = (l) => { lines.push({ key: l.key || "", name: l.name, services: l.services || [], amount: l.amount || 0 }); draw(); autoInst(); const last = body.lastElementChild; last && last.scrollIntoView({ behavior: "smooth", block: "center" }); };
     $("#addl", page).onclick = async () => {
       let items = []; try { items = await catalog(); } catch (er) { toast(errMsg(er) + " — you can still add a custom event.", true); }
-      const left = items.filter((it) => !taken(it, lines)), pick = (it, i) => `<button class="li nrow" data-pk="${i}" type="button" style="width:100%;text-align:left"><div class="t"><b>${esc(it.name)}</b><span>${esc(it.label)}</span></div><span class="mo">${inr(it.amount)}</span></button>`;
-      const o = overlay({ title: "Add an event", kicker: "Quotation", kind: "modal", body: `<h3 style="margin:0 0 6px">Not selected yet</h3><p class="mut sm" style="margin:0 0 10px">Tap one to add it with its standard price and description. You can edit both afterwards.</p>
-        <div id="pkl">${left.length ? left.map((it) => pick(it, items.indexOf(it))).join("") : `<p class="mut sm">Every standard event is already on this quotation.</p>`}</div>
+      /* one row per event (like the website); events with choices open to their options (2 / 4 persons, Photos / Video, sheets...) */
+      const left = items.filter((it) => !taken(it, lines)), groups = [];
+      left.forEach((it) => { let g = groups.find((x) => x.name === it.group); if (!g) groups.push((g = { name: it.group, opts: [] })); g.opts.push(it); });
+      const row = (g, gi) => g.opts.length === 1
+        ? `<button class="li nrow" data-o="${items.indexOf(g.opts[0])}" type="button" style="width:100%;text-align:left"><div class="t"><b>${esc(g.name)}</b><span>${esc(g.opts[0].label)}</span></div><span class="mo">${inr(g.opts[0].amount)}</span></button>`
+        : `<button class="li nrow" data-g="${gi}" type="button" style="width:100%;text-align:left"><div class="t"><b>${esc(g.name)}</b><span>${g.opts.length} options · from ${inr(Math.min(...g.opts.map((x) => x.amount)))}</span></div><span class="mo ch">${ic("chev")}</span></button>
+          <div class="popts" data-gb="${gi}" hidden>${g.opts.map((x) => `<button class="li nrow" data-o="${items.indexOf(x)}" type="button"><div class="t"><b>${esc(x.label)}</b></div><span class="mo">${inr(x.amount)}</span></button>`).join("")}</div>`;
+      const o = overlay({ title: "Add an event", kicker: "Quotation", kind: "modal", body: `<h3 style="margin:0 0 6px">Not selected yet</h3><p class="mut sm" style="margin:0 0 10px">Tap an event, choose its option if it has one, and it's added with the standard price and description. You can edit both afterwards.</p>
+        <div id="pkl">${groups.length ? groups.map(row).join("") : `<p class="mut sm">Every standard event is already on this quotation.</p>`}</div>
         <div class="divider"></div><h3 style="margin:0 0 6px">Custom event</h3><p class="mut sm" style="margin:0 0 10px">Something that isn't on the price list, e.g. Post-wedding shoot.</p>
         <div class="fld"><label>Event name</label><input class="in" id="cn" placeholder="Post-Wedding Shoot"></div><div class="fld" style="margin-top:10px"><label>Description (shown on the PDF)</label><textarea class="in" id="cd" rows="3" placeholder="Candid and Traditional Photography & Videography"></textarea></div><div class="fld" style="margin-top:10px"><label>Price ₹</label><input class="in" id="cp" type="number" min="0" inputmode="numeric" placeholder="0"></div>`,
         footer: `<button class="btn" id="cadd" type="button">${ic("plus")} Add custom event</button>` });
-      $("#pkl", o.box).onclick = (e) => { const b = e.target.closest("[data-pk]"); if (!b) return; addLine(items[+b.dataset.pk]); o.close(); };
+      $("#pkl", o.box).onclick = (e) => {
+        const ob = e.target.closest("[data-o]"); if (ob) { addLine(items[+ob.dataset.o]); o.close(); return; }
+        const gb = e.target.closest("[data-g]"); if (!gb) return; const box = $(`[data-gb="${gb.dataset.g}"]`, o.box), open = box.hidden;
+        $$(".popts", o.box).forEach((x) => (x.hidden = true)); $$("[data-g]", o.box).forEach((x) => x.classList.remove("on")); if (open) { box.hidden = false; gb.classList.add("on"); }
+      };
       $("#cadd", o.box).onclick = () => { const name = $("#cn", o.box).value.trim(); if (!name) return toast("Give the event a name.", true); addLine({ key: "", name, services: $("#cd", o.box).value.split("\n").map((x) => x.trim()).filter(Boolean), amount: Math.max(0, +$("#cp", o.box).value || 0) }); o.close(); };
     };
     dt.onchange = dv.oninput = calc;

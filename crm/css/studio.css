@@ -419,3 +419,9 @@ html{-webkit-tap-highlight-color:transparent}
 .drawer.gl{border-radius:28px 0 0 28px;overflow:hidden}
 @media (max-width:860px){.drawer.gl{border-radius:26px 26px 0 0}}
 .modal .ov-h,.drawer .ov-h{border-radius:0}
+
+/* "Add an event": options open under their event */
+.popts{margin:2px 0 8px 14px;padding-left:12px;border-left:2px solid var(--hair2,rgba(239,234,226,.16))}
+.popts .li{padding-top:8px;padding-bottom:8px}
+.nrow .ch{transition:transform .2s}.nrow .ch .ic{width:16px;height:16px;transform:rotate(90deg)}.nrow.on .ch .ic{transform:rotate(-90deg)}
+.popts .li{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left}.popts .li .t{flex:1}
