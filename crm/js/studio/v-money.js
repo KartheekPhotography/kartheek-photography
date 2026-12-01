@@ -33,7 +33,9 @@ async function quoteEditor(id) {
     /* events with options (2 / 4 persons, Photos / Video, sheets, haldi type): a switch that swaps the name, price and description */
     let cat = []; catalog().then((c) => { cat = c; draw(); }).catch(() => {});
     const sib = (l) => { const m = cat.find((it) => String(l.name || "").toLowerCase() === it.name.toLowerCase() || (l.key && l.key === it.key)) || cat.find((it) => String(l.name || "").toLowerCase().startsWith(it.base.toLowerCase())); return m ? cat.filter((it) => it.group === m.group) : []; };
-    const swChips = (l, i) => { const opts = sib(l); if (opts.length < 2) return ""; const same = (it) => it.name.toLowerCase() === String(l.name || "").toLowerCase() && it.services.join("|") === (l.services || []).join("|");
+    const swChips = (l, i) => { const opts = sib(l); if (opts.length < 2) return ""; const nm = (x) => String(x || "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, " ").trim(), sv = (x) => (x || []).join("|").toLowerCase(), ln = nm(l.name);
+      const cur = opts.find((it) => l.key && l.key === it.key) || opts.find((it) => String(it.name).toLowerCase() === String(l.name || "").toLowerCase()) || opts.find((it) => nm(it.name) === ln && sv(it.services) === sv(l.services)) || opts.find((it) => nm(it.name) === ln) || opts.find((it) => sv(it.services) === sv(l.services));
+      const same = (it) => it === cur;
       return `<div class="swrow" role="group" aria-label="Option">${opts.map((it) => `<button type="button" class="swb${same(it) ? " on" : ""}" data-sw="${i}:${cat.indexOf(it)}">${esc(it.label)}</button>`).join("")}</div>`; };
     let instManual = false;   /* once you type a number yourself it stays; until then it follows the events on the quotation */
     const autoInst = async () => { if (instManual) return; try { const n = await suggestInstallments(lines); $("#ni", page).value = n || ""; $("#ih", page).textContent = n ? "· suggested from the events" : ""; } catch {} };
