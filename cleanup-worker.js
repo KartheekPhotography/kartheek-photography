@@ -117,6 +117,13 @@ async function processInactivity(env) {
   }
 }
 
+// cleanupExpired is now a no-op (retention removed per D4)
+// Kept for compatibility with cron schedule
+async function cleanupExpired(env) {
+  console.log("cleanupExpired: retention removed (D4), no action taken");
+  return;
+}
+
 export default {
   async scheduled(controller, env, ctx) {
     // Cloudflare may report the every-minute schedule in either form.

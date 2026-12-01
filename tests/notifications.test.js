@@ -58,7 +58,10 @@ await call("PUT", "notify-prefs", { back_online: true });
 /* inbox */
 r = await call("GET", "notifications"); assert.ok(r.notifications.length >= 2 && r.unread >= 2); assert.equal(r.notifications[0].read_at, null);
 await call("POST", `notifications/${r.notifications[0].id}/read`); assert.equal((await call("GET", "notifications")).unread, r.unread - 1);
+{ const before = await call("GET", "notifications"); await call("POST", `notifications/${before.notifications[0].id}/dismiss`); const after = await call("GET", "notifications");
+  assert.equal(after.notifications.length, before.notifications.length - 1); assert.ok(!after.notifications.some((n) => n.id === before.notifications[0].id)); }
 await call("POST", "notifications/read-all"); assert.equal((await call("GET", "notifications")).unread, 0);
+await call("POST", "notifications/clear-all"); r = await call("GET", "notifications"); assert.equal(r.notifications.length, 0); assert.equal(r.unread, 0);   /* cleared inbox is empty */
 
 /* daily digest: follow-up due + a shoot today, sent once */
 await db.prepare(`UPDATE lead_crm SET next_follow_up='2026-11-29' WHERE session_id='sess-ABC12345'`).run();

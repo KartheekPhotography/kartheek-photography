@@ -77,3 +77,4 @@ One-time setup (PowerShell, use `npx.cmd`):
 6. On your phone open Chrome, go to crm.kartheekphotography.com/crm/, sign in, menu, "Install app" (or "Add to Home screen"). Open the installed KP Studio app, go to Settings, "Phone notifications", tap **Enable on this device**, allow notifications, then **Send test**.
 
 Optional: set `VAPID_SUBJECT` (e.g. `mailto:you@example.com`) if you want a different contact address in the push headers.
+

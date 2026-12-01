@@ -20,7 +20,7 @@ const LEADS_SQL_NO_INTEREST = LEADS_SQL.replace(", lc.interest, lc.interest_note
 
 export async function onRequestGet({ env }) {
   try {
-    const [sessions, quotes, events] = await Promise.all([
+    const [sessions, quotes, events, revisions] = await Promise.all([
       env.DB.prepare(LEADS_SQL).all().catch(async (e) => {
         /* Migration 0012 (interest columns) not applied yet: still return the leads, just without the interest tag. */
         if (!/interest/i.test(String(e && e.message))) throw e;
@@ -32,7 +32,11 @@ export async function onRequestGet({ env }) {
         ORDER BY updated_at DESC LIMIT 10000`).all(),
       env.DB.prepare(`SELECT id, session_id, quote_id, event_type, revision, amount, created_at
         FROM quote_session_events
-        ORDER BY created_at DESC LIMIT 20000`).all()
+        ORDER BY created_at DESC LIMIT 20000`).all(),
+      /* Every saved version of every quotation (Rev 1 = what the "New Quotation" mail showed, Rev 2+ = later edits). */
+      env.DB.prepare(`SELECT qr.quote_id, q.session_id, qr.revision, qr.quote_json, qr.created_at
+        FROM quote_revisions qr JOIN quotes q ON q.id=qr.quote_id
+        ORDER BY qr.created_at DESC, qr.revision DESC LIMIT 20000`).all().catch(() => ({ results: [] }))
     ]);
 
     const quoteRows = (quotes.results || []).map(q => {
@@ -41,8 +45,17 @@ export async function onRequestGet({ env }) {
       return { ...q, quote_total: Number(parsed.total) || 0,
         selected_services: Array.isArray(parsed.lines) ? parsed.lines.map(x => x.name).filter(Boolean).join(', ') : '' };
     });
+    /* Keep the CRM in step with the mails: a revision is shown only once it has been mailed to you.
+       Rev 1 = the "New Quotation" mail; later revisions appear when their "Quotation Inactive" or "Submitted" mail goes out. */
+    const mailed = new Set();
+    for (const e of (events.results || [])) if ((e.event_type === "inactive" || e.event_type === "download") && e.quote_id) mailed.add(e.quote_id + ":" + e.revision);
+    const revs = (revisions.results || []).filter(r => r.revision === 1 || mailed.has(r.quote_id + ":" + r.revision))
+      .map(r => { let t = 0; try { t = Number(JSON.parse(r.quote_json || "{}").total) || 0; } catch {} return { ...r, quote_total: t }; });
+    const top = {};   // newest mailed revision per session -> headline value
+    for (const r of revs) { const c = top[r.session_id]; if (!c || r.created_at > c.created_at || (r.created_at === c.created_at && r.revision > c.revision)) top[r.session_id] = r; }
+    for (const l of (sessions.results || [])) if (top[l.session_id]) l.latest_quotation_value = top[l.session_id].quote_total;
     return json(200, { success: true, generated_at: new Date().toISOString(),
-      leads: sessions.results || [], quotes: quoteRows, events: events.results || [] });
+      leads: sessions.results || [], quotes: quoteRows, events: events.results || [], revisions: revs });
   } catch (error) {
     console.error('CRM workspace error:', error);
     return json(500, { success: false, code: 'workspace_failed' });

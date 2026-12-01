@@ -84,7 +84,7 @@ export function bookCard(b) {
 let L = { filter: "All", q: "", sort: "recent", heat: "all", rows: [] };
 register("leads", async ({ q }) => {
   setHead("Enquiries from the website", "Leads", rangeSeg("leads"));
-  const w = await api.get("/workspace"); L.rows = (w.leads || []).filter((x) => inRange("leads", x.last_activity_at || x.first_seen_at)); L.quotes = w.quotes || [];
+  const w = await api.get("/workspace"); L.rows = (w.leads || []).filter((x) => inRange("leads", x.last_activity_at || x.first_seen_at)); L.quotes = w.quotes || []; L.revisions = w.revisions || [];
   const counts = (s) => (s === "All" ? L.rows.length : L.rows.filter((r) => (r.lead_status || "New") === s).length);
   return { html: `<div class="bar rv"><div class="sfield grow">${ic("search")}<input class="in" id="lq" placeholder="Search name, phone, email, location…" value="${esc(L.q)}"></div><select class="in" id="ls" style="width:auto"><option value="recent">Latest activity</option><option value="event">Event date</option><option value="value">Quote value</option><option value="follow">Follow-up due</option></select></div>
   <div class="chips scroll rv" id="lf" style="margin-bottom:10px">${["All", ...STATUSES].map((s) => chip(s, L.filter === s, `data-f="${s}"`, counts(s))).join("")}</div>
@@ -121,6 +121,14 @@ const qDetail = (q) => { let j = {}; try { j = JSON.parse(q.quote_json || "{}");
   return `<details class="qd"><summary><div class="t"><b>Rev ${q.revision} · ${inr(q.quote_total)}</b><span class="mut">${q.event_date ? fdate(q.event_date) : "No date"} · ${ftime(q.updated_at || q.created_at)}</span></div>${pill(q.status)}</summary>
   ${lines.map((x) => `<div class="ql"><div><b>${esc(x.name || x.key || "Item")}</b>${Array.isArray(x.services) && x.services.length ? `<div class="mut sm">${x.services.map(esc).join(" · ")}</div>` : ""}</div><span class="mo">${x.amount != null ? inr(x.amount) : x.total != null ? inr(x.total) : ""}</span></div>`).join("") || `<div class="mut sm" style="padding-top:8px">${esc(q.selected_services || "No line items saved.")}</div>`}
   ${j.discount ? `<div class="ql"><span>Discount</span><span class="mo">− ${inr(j.discount)}</span></div>` : ""}<div class="ql"><b>Total</b><b class="amb">${inr(q.quote_total)}</b></div>${q.comments ? `<div class="mut sm" style="margin-top:6px">“${esc(q.comments)}”</div>` : ""}</details>`; };
+/* One row per saved version, newest first: Rev 1 is the "New Quotation" the mail showed, later revisions are the edits that followed. */
+const revList = (qs, sid) => {
+  const revs = (L.revisions || []).filter((r) => r.session_id === sid);
+  if (!revs.length) return qs.map(qDetail).join("");
+  const byId = Object.fromEntries(qs.map((q) => [q.id || q.quote_id, q]));
+  return revs.map((r) => { const q = byId[r.quote_id] || {}; const latest = q.revision === r.revision;
+    return qDetail({ ...q, revision: r.revision, quote_json: r.quote_json, quote_total: r.quote_total, updated_at: r.created_at, created_at: r.created_at,
+      status: r.revision === 1 ? "New quotation" : latest && q.status === "submitted" ? "Submitted" : "Updated", selected_services: "" }); }).join(""); };
 const crmDetail = (q) => `<div class="li"><div class="t"><b>Quotation v${q.version} · ${inr(q.total)}</b><span>${inr(q.subtotal)} subtotal${q.discount_amount ? ` − ${inr(q.discount_amount)} discount` : ""}${q.sent_at ? " · sent " + fshort(q.sent_at) : ""}</span></div>${pill(q.status)}<a class="btn ghost s" href="#/quotes/${q.id}">Open</a></div>`;
 
 async function openLead(sid) {
@@ -139,9 +147,9 @@ async function openLead(sid) {
   <div class="fld"><label>Booking value ₹</label><input class="in" name="booking_value" type="number" min="0" value="${l.booking_value || ""}"></div>
   <div class="fld"><label>Lost reason</label><input class="in" name="lost_reason" value="${esc(l.lost_reason || "")}"></div></div>
   <div class="fld"><label>Follow-up notes</label><textarea class="in" name="follow_up_notes">${esc(l.follow_up_notes || "")}</textarea></div></form>
-  <div class="divider"></div><div class="row sp"><h3>Quotations</h3><span class="mo">${qs.length} on website</span></div>
-  ${qs.length ? qs.map(qDetail).join("") : `<p class="mut sm">No website quotation yet.</p>`}<div id="cq"></div>
-  <div class="row" style="margin-top:14px;gap:8px"><button type="button" class="btn ghost xs" data-copy="${esc(l.session_id)}">${ic("copy")} Session ID</button>${qs.length ? `<button type="button" class="btn ghost xs" data-copy="${esc(qs.map((q) => q.id).join(", "))}">${ic("copy")} Quotation IDs</button>` : ""}</div><div class="mo" style="margin-top:14px">First seen ${ftime(l.first_seen_at)} · Last active ${ftime(l.last_activity_at)} · ${l.inactivity_count || 0} inactivity pings${l.latest_comments ? ` · “${esc(l.latest_comments)}”` : ""}</div>`,
+  <div class="divider"></div><div class="row sp"><h3>Quotations</h3><span class="mo">${(L.revisions || []).filter((r) => r.session_id === sid).length || qs.length} version${((L.revisions || []).filter((r) => r.session_id === sid).length || qs.length) === 1 ? "" : "s"} on website</span></div>
+  ${qs.length ? revList(qs, sid) : `<p class="mut sm">No website quotation yet.</p>`}<div id="cq"></div>
+  <div class="row" style="margin-top:14px;gap:8px"><button type="button" class="btn ghost xs" data-copy="${esc(l.session_id)}">${ic("copy")} Session ID</button>${qs.length ? `<button type="button" class="btn ghost xs" data-copy="${esc(qs.map((q) => q.quote_id || q.id).join(", "))}">${ic("copy")} Quotation IDs</button>` : ""}</div><div class="mo" style="margin-top:14px">First seen ${ftime(l.first_seen_at)} · Last active ${ftime(l.last_activity_at)} · ${l.inactivity_count || 0} inactivity pings${l.latest_comments ? ` · “${esc(l.latest_comments)}”` : ""}</div>`,
     footer: `<button class="btn danger s" id="d-del" aria-label="Delete lead">${ic("trash")}</button><span style="flex:1"></span>${booked ? `<a class="btn ghost" href="#/bookings/${l.booking_id}">${ic("cam")} Open booking</a>` : `<button class="btn ghost" id="d-quote">${ic("file")} Quotation</button><button class="btn" id="d-book">${ic("check")} Book couple</button>`}<button class="btn" id="d-save">Save</button>` });
   api.get("/quotes?session_id=" + encodeURIComponent(sid)).then((r) => { const el = $("#cq", o.box); if (el && r.quotes.length) el.innerHTML = `<div class="row sp" style="margin-top:16px"><h3>Negotiated quotations</h3><span class="mo">${r.quotes.length}</span></div>` + r.quotes.map(crmDetail).join(""); }).catch(() => {});
   o.box.addEventListener("click", (e) => { const cb = e.target.closest("[data-copy]"); if (cb) copyText(cb.dataset.copy); });

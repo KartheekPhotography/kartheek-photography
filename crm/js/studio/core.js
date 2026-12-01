@@ -100,18 +100,31 @@ async function openSearch() {
 /* ---------- router ---------- */
 const views = {};
 export const register = (id, fn) => (views[id] = fn);
-export async function route() {
+export async function route(silent) {
   const raw = location.hash.replace(/^#/, "") || "/overview"; const [pathPart, qs] = raw.split("?"); const parts = pathPart.split("/").filter(Boolean);
   const id = parts[0] || "overview"; const r = ROUTES.find((x) => x.id === id) || ROUTES[0]; setActive(r.id);
-  const view = $("#view"); if (!view) return; closeAll();
+  const view = $("#view"); if (!view) return; if (!silent) closeAll();
   const token = (S.route = Symbol());
-  view.innerHTML = `<div class="page"><div class="grid4">${'<div class="gl kpi" style="height:120px;opacity:.5"></div>'.repeat(4)}</div></div>`;
-  scrollTo(0, 0);
+  if (!silent) view.innerHTML = `<div class="page"><div class="grid4">${'<div class="gl kpi" style="height:120px;opacity:.5"></div>'.repeat(4)}</div></div>`;
+  if (!silent) scrollTo(0, 0);
   try { const html = await views[r.id]({ parts: parts.slice(1), q: new URLSearchParams(qs || ""), token }); if (S.route !== token) return; if (html === undefined) return; const page = document.createElement("div"); page.className = "page"; page.innerHTML = html.html || html; view.replaceChildren(page); html.after?.(page); attachDates(page); animateIn(page); }
   catch (e) { if (S.route !== token) return; view.innerHTML = `<div class="gl empty"><h3>Couldn't load this view</h3><p>${esc(errMsg(e))}</p><button class="btn" onclick="location.reload()" style="margin-top:14px">Retry</button></div>`; }
 }
+/* Keep the lead/overview screens in step with the website: quietly reload them every minute and when the app comes back to the front. */
+const LIVE = ["overview", "leads", "pipeline", "bookings"];
+function autoRefresh() {
+  const tick = () => {
+    if (document.hidden || !S.user) return;
+    const id = (location.hash.replace(/^#\/?/, "").split("?")[0].split("/")[0]) || "overview";
+    if (!LIVE.includes(id)) return;
+    if (document.querySelector(".drawer, .modal, .cal, .scrim") || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName)) return;
+    route(true);
+  };
+  setInterval(tick, 60000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+}
 export function boot() {
   const root = $("#app"); ambient();
-  const start = () => { renderShell(root); addEventListener("hashchange", route); route(); };
+  const start = () => { renderShell(root); addEventListener("hashchange", () => route()); route(); autoRefresh(); };
   api.auth.me().then((r) => { if (r && r.success !== false && r.email) { S.user = { email: r.email }; start(); } else renderLogin(root, start); }).catch(() => renderLogin(root, start));
 }

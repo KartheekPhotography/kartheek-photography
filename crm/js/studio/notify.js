@@ -40,11 +40,13 @@ async function refreshBadge() {
     if (navigator.setAppBadge) (r.unread ? navigator.setAppBadge(r.unread) : navigator.clearAppBadge()).catch(() => {}); return r; } catch {}
 }
 async function openInbox() {
-  const o = overlay({ title: "Notifications", kicker: "Inbox", kind: "drawer", body: `<div id="nbx"><p class="mut sm">Loading…</p></div>`, footer: `<button class="btn ghost" id="nra" type="button">${ic("check")} Mark all read</button>` });
+  const o = overlay({ title: "Notifications", kicker: "Inbox", kind: "drawer", body: `<div id="nbx"><p class="mut sm">Loading…</p></div>`, footer: `<button class="btn ghost" id="nra" type="button">${ic("check")} Mark all read</button><button class="btn ghost" id="ncl" type="button">${ic("trash")} Clear all</button>` });
   const draw = async () => { const r = await api.get("/notifications"); const box = $("#nbx", o.box); if (!box) return;
-    box.innerHTML = r.notifications.length ? r.notifications.map((n) => `<button class="li nrow ${n.read_at ? "" : "unread"}" data-id="${n.id}" data-u="${esc(n.url || "")}" type="button" style="width:100%;text-align:left"><span class="dot-ic">${ic(KIND[n.kind] || "bell")}</span><div class="t"><b>${esc(n.title)}</b><span>${esc(n.body || "")}</span><span>${ftime(n.created_at)}</span></div></button>`).join("") : `<div class="empty"><h3>Nothing yet</h3>New leads and daily reminders will show up here.</div>`;
+    box.innerHTML = r.notifications.length ? r.notifications.map((n) => `<div class="nwrap"><button class="li nrow ${n.read_at ? "" : "unread"}" data-id="${n.id}" data-u="${esc(n.url || "")}" type="button" style="width:100%;text-align:left"><span class="dot-ic">${ic(KIND[n.kind] || "bell")}</span><div class="t"><b>${esc(n.title)}</b><span>${esc(n.body || "")}</span><span>${ftime(n.created_at)}</span></div></button><button class="nx" data-x="${n.id}" type="button" aria-label="Dismiss notification">${ic("x")}</button></div>`).join("") : `<div class="empty"><h3>Nothing yet</h3>New leads and daily reminders will show up here.</div>`;
+    $$(".nx", box).forEach((x) => (x.onclick = async (e) => { e.stopPropagation(); x.disabled = true; try { await api.post(`/notifications/${x.dataset.x}/dismiss`, {}); } catch { x.disabled = false; return; } const w = x.closest(".nwrap"); w && w.remove(); if (!$$(".nrow", box).length) await draw(); refreshBadge(); }));
     $$(".nrow", box).forEach((b) => (b.onclick = async () => { try { await api.post(`/notifications/${b.dataset.id}/read`, {}); } catch {} const h = (b.dataset.u.split("#")[1]) || ""; o.close(); refreshBadge(); if (h) location.hash = h; })); };
   $("#nra", o.box).onclick = async () => { await api.post("/notifications/read-all", {}); await draw(); refreshBadge(); };
+  $("#ncl", o.box).onclick = async () => { if (!$$(".nrow", o.box).length) return; try { await api.post("/notifications/clear-all", {}); } catch { return; } await draw(); refreshBadge(); };
   try { await draw(); } catch { $("#nbx", o.box).innerHTML = `<div class="empty"><h3>Couldn't load</h3>Apply migration 0013 first.</div>`; }
 }
 

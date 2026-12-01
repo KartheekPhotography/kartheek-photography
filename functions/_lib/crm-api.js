@@ -866,11 +866,27 @@ export async function handle({ request, env, params }) {
     }
     if (a === "notifications") {
       if (!id && m === "GET") {
-        const rows = await all(env, `SELECT id, kind, title, body, url, created_at, read_at FROM notifications ORDER BY created_at DESC, rowid DESC LIMIT 60`);
-        const unread = await one(env, `SELECT COUNT(*) AS n FROM notifications WHERE read_at IS NULL`);
+        /* "Clear" hides everything up to that moment (rows are kept so the daily digests are never re-sent). */
+        const cl = await one(env, `SELECT value FROM crm_settings WHERE key='notif_cleared_at'`).catch(() => null), since = (cl && cl.value) || "";
+        const dj = await one(env, `SELECT value FROM crm_settings WHERE key='notif_dismissed'`).catch(() => null); let gone = []; try { gone = JSON.parse((dj && dj.value) || "[]"); } catch {}
+        const rows = (await all(env, `SELECT id, kind, title, body, url, created_at, read_at FROM notifications WHERE created_at > ? ORDER BY created_at DESC, rowid DESC LIMIT 200`, since)).filter((r) => !gone.includes(r.id)).slice(0, 60);
+        const unread = { n: (await all(env, `SELECT id FROM notifications WHERE read_at IS NULL AND created_at > ?`, since)).filter((r) => !gone.includes(r.id)).length };
         return ok({ notifications: rows, unread: unread?.n || 0 });
       }
+      if (id === "clear-all" && m === "POST") {
+        const t = nowText();
+        await run(env, `UPDATE notifications SET read_at=COALESCE(read_at, ?) WHERE created_at <= ?`, t, t);
+        await run(env, `INSERT INTO crm_settings (key, value, updated_at) VALUES ('notif_cleared_at', ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`, t, t);
+        return ok({});
+      }
       if (id === "read-all" && m === "POST") { await run(env, `UPDATE notifications SET read_at=? WHERE read_at IS NULL`, nowText()); return ok({}); }
+      if (id && b === "dismiss" && m === "POST") {   /* the little x on one notification: hidden, row kept (digest dedupe) */
+        const dj = await one(env, `SELECT value FROM crm_settings WHERE key='notif_dismissed'`).catch(() => null); let gone = []; try { gone = JSON.parse((dj && dj.value) || "[]"); } catch {}
+        gone = [id, ...gone.filter((x) => x !== id)].slice(0, 400); const t = nowText();
+        await run(env, `UPDATE notifications SET read_at=COALESCE(read_at, ?) WHERE id=?`, t, id);
+        await run(env, `INSERT INTO crm_settings (key, value, updated_at) VALUES ('notif_dismissed', ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`, JSON.stringify(gone), t);
+        return ok({});
+      }
       if (id && b === "read" && m === "POST") { await run(env, `UPDATE notifications SET read_at=COALESCE(read_at, ?) WHERE id=?`, nowText(), id); return ok({}); }
     }
     if (a === "notify-prefs") { if (m === "GET") return ok({ prefs: await getPrefs(env) }); if (m === "PUT" || m === "PATCH") return ok({ prefs: await setPrefs(env, body) }); }
