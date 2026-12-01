@@ -94,7 +94,7 @@ register("leads", async ({ q }) => {
       $("#lh", page).onclick = (e) => { const c = e.target.closest("[data-h]"); if (!c) return; L.heat = c.dataset.h; $$("#lh .chip", page).forEach((x) => x.classList.toggle("on", x === c)); draw(); };
       $("#lf", page).onclick = (e) => { const c = e.target.closest("[data-f]"); if (!c) return; L.filter = c.dataset.f; $$("#lf .chip", page).forEach((x) => x.classList.toggle("on", x === c)); draw(); };
       $("#lt", page).onclick = async (e) => { const mb = e.target.closest("[data-more]"); if (mb) { e.stopPropagation(); const tr = mb.closest("tr"); tr.classList.toggle("open"); mb.textContent = tr.classList.contains("open") ? "Hide details" : "All details"; return; } const cb = e.target.closest("[data-copy]"); if (cb) { e.stopPropagation(); copyText(cb.dataset.copy); return; } const d = e.target.closest("[data-del]"); if (d) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === d.dataset.del); if (l && await deleteLead(l)) draw(); return; } const r = e.target.closest("[data-sid]"); if (r) openLead(r.dataset.sid); };
-      if (q.get("open")) openLead(q.get("open")); } };
+      if (q.get("open")) { const sid = q.get("open"); history.replaceState(null, "", "#/leads"); openLead(sid); } } };   /* open it once, then drop ?open= so a refresh (or the auto-refresh) never re-opens it */
 });
 function leadTable() {
   let r = L.rows.filter((x) => L.filter === "All" || (x.lead_status || "New") === L.filter);
@@ -128,7 +128,7 @@ const revList = (qs, sid) => {
   const byId = Object.fromEntries(qs.map((q) => [q.id || q.quote_id, q]));
   return revs.map((r) => { const q = byId[r.quote_id] || {}; const latest = q.revision === r.revision;
     return qDetail({ ...q, revision: r.revision, quote_json: r.quote_json, quote_total: r.quote_total, updated_at: r.created_at, created_at: r.created_at,
-      status: r.revision === 1 ? "New quotation" : latest && q.status === "submitted" ? "Submitted" : "Updated", selected_services: "" }); }).join(""); };
+      status: latest && q.status === "submitted" ? "Submitted" : r.revision === 1 ? "New quotation" : "Updated", selected_services: "" }); }).join(""); };
 const crmDetail = (q) => `<div class="li"><div class="t"><b>Quotation v${q.version} · ${inr(q.total)}</b><span>${inr(q.subtotal)} subtotal${q.discount_amount ? ` − ${inr(q.discount_amount)} discount` : ""}${q.sent_at ? " · sent " + fshort(q.sent_at) : ""}</span></div>${pill(q.status)}<a class="btn ghost s" href="#/quotes/${q.id}">Open</a></div>`;
 
 async function openLead(sid) {

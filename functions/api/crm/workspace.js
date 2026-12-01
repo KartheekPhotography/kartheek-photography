@@ -28,7 +28,7 @@ export async function onRequestGet({ env }) {
       }),
       env.DB.prepare(`SELECT id AS quote_id, session_id, customer_name, customer_phone,
         customer_email, event_location, event_date, comments, revision, status,
-        created_at, updated_at, expires_at, quote_json FROM quotes
+        created_at, updated_at, expires_at, quote_json, second_email_sent_at, last_activity_at FROM quotes
         ORDER BY updated_at DESC LIMIT 10000`).all(),
       env.DB.prepare(`SELECT id, session_id, quote_id, event_type, revision, amount, created_at
         FROM quote_session_events
@@ -49,8 +49,15 @@ export async function onRequestGet({ env }) {
        Rev 1 = the "New Quotation" mail; later revisions appear when their "Quotation Inactive" or "Submitted" mail goes out. */
     const mailed = new Set();
     for (const e of (events.results || [])) if ((e.event_type === "inactive" || e.event_type === "download") && e.quote_id) mailed.add(e.quote_id + ":" + e.revision);
-    const revs = (revisions.results || []).filter(r => r.revision === 1 || mailed.has(r.quote_id + ":" + r.revision))
-      .map(r => { let t = 0; try { t = Number(JSON.parse(r.quote_json || "{}").total) || 0; } catch {} return { ...r, quote_total: t }; });
+    /* Older leads: the newest revision counts as mailed when the quote was submitted, or its 10-minute / final mail went out after the last edit. */
+    for (const q of quoteRows) if (q.status === "submitted" || (q.second_email_sent_at && String(q.updated_at) <= String(q.second_email_sent_at))) mailed.add(q.quote_id + ":" + q.revision);
+    const have = new Set((revisions.results || []).map(r => r.quote_id + ":" + r.revision));
+    const all = [...(revisions.results || [])];
+    /* Older leads may have no saved history row for their newest revision: rebuild it from the quotation itself. */
+    for (const q of quoteRows) if (!have.has(q.quote_id + ":" + q.revision)) all.push({ quote_id: q.quote_id, session_id: q.session_id, revision: q.revision, quote_json: q.quote_json, created_at: q.updated_at });
+    const revs = all.filter(r => r.revision === 1 || mailed.has(r.quote_id + ":" + r.revision))
+      .map(r => { let t = 0; try { t = Number(JSON.parse(r.quote_json || "{}").total) || 0; } catch {} return { ...r, quote_total: t }; })
+      .sort((x, y) => (String(y.created_at).localeCompare(String(x.created_at))) || (y.revision - x.revision));
     const top = {};   // newest mailed revision per session -> headline value
     for (const r of revs) { const c = top[r.session_id]; if (!c || r.created_at > c.created_at || (r.created_at === c.created_at && r.revision > c.revision)) top[r.session_id] = r; }
     for (const l of (sessions.results || [])) if (top[l.session_id]) l.latest_quotation_value = top[l.session_id].quote_total;
