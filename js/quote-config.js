@@ -123,13 +123,11 @@
     /* ---------- TERMS & CONDITIONS ----------
        when: always | wedding | prewedding | prewedding_both   ({n} = installments) */
     TERMS: [
-      { when: 'always',   text: 'A minimum of 10% of the total amount is required upfront as an advance to confirm your booking.' },
-      { when: 'wedding',  text: 'For your convenience, the total amount will be divided into {n} installments, based on this quotation.' },
-      { when: 'always',   text: 'Travel charges are included for all events except the pre-wedding shoot.' },
-      { when: 'prewedding', text: 'For the pre-wedding shoot, the client will take care of travel and accommodation arrangements.' },
+      { when: 'always',   text: 'Your date is reserved only once a non-refundable advance of 10% of the total is received. Until then, the date remains open to other clients.' },
+      { when: 'wedding',  text: 'For your convenience, the total amount is divided into {n} comfortable installments, as outlined in this quotation.' },
+      { when: 'always',   text: 'Travel is included for all events except the pre-wedding shoot. For the pre-wedding shoot, travel and stay arrangements are taken care of by the client.' },
       { when: 'prewedding_both', text: 'When both photography and videography are selected, a minimum of 2 days is required to cover the pre-wedding shoot.' },
-      { when: 'always',   text: 'All photos will be professionally edited, and all videos will be delivered in 4K ultra-high quality.' },
-      { when: 'always',   text: 'A pen drive containing all edited photos and videos will be provided at the time of album delivery.' }
+      { when: 'always',   text: 'Every photograph is professionally colour-graded and retouched, and every film is delivered in 4K, with all edited photos and videos on a pen drive at the time of album delivery.' }
     ],
 
     /* ---------- PDF DESIGN ---------- */

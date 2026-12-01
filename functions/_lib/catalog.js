@@ -20,3 +20,16 @@ export function buildCatalog() {
   }
   return { items, installments: C.INSTALLMENTS };
 }
+
+/* Terms for a CRM quotation, built from the same rules as the website (CFG.TERMS), from the events on the quotation.
+   installments: the number in the quotation's box (the website rule is used when it is empty and a Wedding is present). */
+export function termsFor(lines, installments) {
+  const L = lines || [], has = (k) => L.some((l) => l.key === k || String(l.name || "").toLowerCase().startsWith(k.replace("prewedding", "pre-wedding")));
+  const pre = L.find((l) => l.key === "prewedding" || /^pre-wedding/i.test(l.name || ""));
+  const txt = pre ? `${pre.name} ${(pre.services || []).join(" ")}`.toLowerCase() : "";
+  const wedding = has("wedding"), R = CFG.INSTALLMENTS;
+  const n = installments || (wedding ? R.base + R.extras.filter(has).length : 0);
+  const flags = { always: true, wedding: wedding || !!n, prewedding: !!pre,
+    prewedding_both: !!pre && /photograph|photos|slideshow|magazine/.test(txt) && /cinematic video|save-the-date/.test(txt) };
+  return { terms: CFG.TERMS.filter((t) => flags[t.when]).map((t) => t.text.replace("{n}", n)), installments: n || null };
+}

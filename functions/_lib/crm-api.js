@@ -7,7 +7,7 @@ import { sendEmail, logFailedEmail } from "./email.js";
 import { quotationEmail, invoiceEmail, paymentReminderEmail, driveLinkEmail, termSheetEmail } from "./emailTemplates.js";
 import { standardStages, splitByPct, termStages, detectCase } from "./term-sheet.js";
 import pdf from "./pdf.js";
-import { buildCatalog } from "./catalog.js";
+import { buildCatalog, termsFor } from "./catalog.js";
 import { notify, getPrefs, setPrefs, runReminders } from "./notify.js";
 
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store, private" } });
@@ -294,6 +294,7 @@ async function createQuote(env, body) {
   }
   if (Array.isArray(body.lines) && body.lines.length) lines = body.lines.map((l) => ({ key: text(l.key, 40), name: text(l.name, 160), services: (l.services || []).map((s) => text(s, 200)).slice(0, 30), amount: int(l.amount) }));
   if (!lines.length) return fail(400, "no_lines", "This lead has no quotation lines yet.");
+  { const auto = termsFor(lines, installments); terms = auto.terms; installments = auto.installments; }
   const price = priceQuote(lines, "none", 0), id = uid();
   await run(env, `INSERT INTO crm_quotes (id, client_id, session_id, source_quote_id, version, status, event_date, lines_json, subtotal, discount_type, discount_value, discount_amount, total, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, 'none', 0, 0, ?, ?, ?)`,
@@ -309,16 +310,6 @@ async function getQuote(env, id) {
   return { ...q, lines: p.lines || [], terms: p.terms || [], installments: p.installments ?? null, client, lines_json: undefined };
 }
 
-/* Keep the "divided into N installments" term in step with the installment count (add it, change it, or drop it). */
-const INST_RE = /(divided into )\d+( installments)/i;
-function termsWithInstallments(terms, n) {
-  const list = [...(terms || [])];
-  if (!n) return list.filter((t) => !INST_RE.test(t));
-  if (list.some((t) => INST_RE.test(t))) return list.map((t) => t.replace(INST_RE, `$1${n}$2`));
-  list.splice(Math.min(1, list.length), 0, `For your convenience, the total amount will be divided into ${n} installments, based on this quotation.`);
-  return list;
-}
-
 async function patchQuote(env, id, body) {
   const q = await getQuote(env, id);
   if (!q) return fail(404, "quote_not_found");
@@ -330,11 +321,12 @@ async function patchQuote(env, id, body) {
   const dt = ["none", "flat", "percent"].includes(body.discount_type) ? body.discount_type : q.discount_type;
   const dv = body.discount_value !== undefined ? int(body.discount_value) : q.discount_value;
   const price = priceQuote(lines, dt, dv);
+  const auto = termsFor(lines, inst);   /* terms follow the events and the installment count */
   const reason = body.discount_reason !== undefined ? text(body.discount_reason, 200) : q.discount_reason;
   const notes = body.notes !== undefined ? text(body.notes, 1000) : q.notes;
   const eventDate = body.event_date !== undefined ? isoDate(body.event_date) : q.event_date;
   await run(env, `UPDATE crm_quotes SET lines_json=?, subtotal=?, discount_type=?, discount_value=?, discount_amount=?, discount_reason=?, total=?, notes=?, event_date=?, updated_at=? WHERE id=?`,
-    JSON.stringify({ lines, terms: inst === q.installments ? q.terms : termsWithInstallments(q.terms, inst), installments: inst }), price.subtotal, price.discount_type, price.discount_value, price.discount_amount, reason, price.total, notes, eventDate, nowText(), id);
+    JSON.stringify({ lines, terms: auto.terms, installments: auto.installments }), price.subtotal, price.discount_type, price.discount_value, price.discount_amount, reason, price.total, notes, eventDate, nowText(), id);
   if (q.booking_id) {   // the accepted quotation drives the booking's agreed amount
     const b = await one(env, `SELECT final_quote_id FROM bookings WHERE id=?`, q.booking_id);
     if (b && b.final_quote_id === id) {

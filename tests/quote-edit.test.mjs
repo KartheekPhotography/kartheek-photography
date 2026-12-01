@@ -30,6 +30,7 @@ await db.prepare(`INSERT INTO quote_revisions (quote_id, revision, selection_jso
 let r = await call("POST", "quotes", { session_id: "sess-R" }); const id = r.id; assert.ok(id);
 const ws = async () => (await (await workspace({ env })).json()).revisions.filter((x) => x.session_id === "sess-R");
 assert.deepEqual((await ws()).map((x) => x.revision), [1], "an untouched CRM draft is not a revision");
+assert.equal((await call("GET", "quotes/" + id)).quote.terms.length, 4, "a CRM quotation started from a lead has its terms (the website saves none)");
 
 /* edit: wedding for 2 persons with its own price + description, add Sangeeth from the list, add a custom post-wedding shoot */
 const lines = [
@@ -45,9 +46,14 @@ assert.equal(v[0].crm_status, "Edited in CRM");
 
 /* installments: written into the terms (added, changed, removed) */
 const insts = async (n) => { await call("PATCH", "quotes/" + id, { installments: n }); const q = (await call("GET", "quotes/" + id)).quote; return [q.installments, (q.terms || []).filter((t) => /installments/i.test(t))]; };
-let [n1, t1] = await insts(5); assert.equal(n1, 5); assert.equal(t1.length, 1); assert.ok(t1[0].includes("divided into 5 installments"));
-[n1, t1] = await insts(6); assert.ok(t1.length === 1 && t1[0].includes("divided into 6 installments"));
-[n1, t1] = await insts(null); assert.equal(n1, null); assert.equal(t1.length, 0);
+let [n1, t1] = await insts(5); assert.equal(n1, 5); assert.equal(t1.length, 1); assert.ok(t1[0].includes("divided into 5 comfortable installments"));
+[n1, t1] = await insts(6); assert.ok(t1.length === 1 && t1[0].includes("divided into 6 comfortable installments"));
+[n1, t1] = await insts(null); assert.equal(n1, 4, "empty box falls back to the website rule when a Wedding is on the quotation"); assert.ok(t1[0].includes("4 comfortable"));
+const allTerms = (await call("GET", "quotes/" + id)).quote.terms; assert.equal(allTerms.length, 4); assert.ok(/non-refundable advance of 10%/.test(allTerms[0]) && /Travel is included/.test(allTerms[2]) && /colour-graded/.test(allTerms[3]));
+/* no wedding -> no installments term; pre-wedding photos+video -> the 2-day term */
+const lone = await call("PATCH", "quotes/" + id, { lines: [{ key: "prewedding", name: "Pre-Wedding", services: ["Unlimited edited photographs", "Cinematic video song, including aerial drone shots"], amount: 50000 }], installments: null });
+const q2 = (await call("GET", "quotes/" + id)).quote; assert.equal(q2.installments, null); assert.ok(!q2.terms.some((t) => /installments/i.test(t))); assert.ok(q2.terms.some((t) => /minimum of 2 days/.test(t)));
+await call("PATCH", "quotes/" + id, { lines, installments: null });
 await insts(6);
 assert.equal(await suggestInstallments(lines), 4); assert.equal(await suggestInstallments([...lines, { key: "engagement", name: "Engagement - 2 persons" }, { key: "prewedding", name: "Pre-Wedding" }]), 6); assert.equal(await suggestInstallments([{ key: "mehandi", name: "Mehandi" }]), null);
 

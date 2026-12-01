@@ -425,3 +425,16 @@ html{-webkit-tap-highlight-color:transparent}
 .popts .li{padding-top:8px;padding-bottom:8px}
 .nrow .ch{transition:transform .2s}.nrow .ch .ic{width:16px;height:16px;transform:rotate(90deg)}.nrow.on .ch .ic{transform:rotate(-90deg)}
 .popts .li{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left}.popts .li .t{flex:1}
+
+/* highlight when you hover or press an event / option in "Add an event" */
+#pkl .nrow,.popts .nrow{border-radius:14px;transition:background .15s,box-shadow .15s;-webkit-tap-highlight-color:transparent}
+#pkl .nrow:hover,.popts .nrow:hover{background:rgba(224,169,109,.12)}
+#pkl .nrow:active,.popts .nrow:active{background:rgba(224,169,109,.26);box-shadow:inset 0 0 0 1px rgba(224,169,109,.55)}
+#pkl .nrow.on{background:rgba(224,169,109,.10);box-shadow:inset 0 0 0 1px rgba(224,169,109,.35)}
+.popts .nrow{padding-left:12px;padding-right:12px}
+
+/* option switch on a quotation line (2 / 4 persons etc.): the chosen one is lit, the others stay selectable */
+.swrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.swb{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--hair2,rgba(239,234,226,.16));background:#17171b;color:var(--mut,#9a958c);font:500 13px var(--bd,inherit);cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.swb:hover{border-color:rgba(224,169,109,.55);color:var(--fg,#efeae2)}.swb:active{background:rgba(224,169,109,.22)}
+.swb.on{background:rgba(224,169,109,.2);border-color:#e0a96d;color:#f3d9b6;box-shadow:0 0 0 1px rgba(224,169,109,.35) inset}

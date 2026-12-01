@@ -61,7 +61,7 @@ t('18c', /accommodation arrangements/.test(r.txt) && /minimum of 2 days/.test(r.
 r = pdfText({ wedding: {}, engagement: { coverage: 4 }, albums: { sheets: 100 } });
 t(19, r.q.total === 140000 && /₹1,40,000/.test(r.txt) && /₹ 35,000/.test(r.txt), 'Total ₹1,40,000, Indian grouping, ₹ glyph extracts');
 // constant terms + header/footer
-t('T', /minimum of 10% of the total amount/.test(r.txt) && /Travel charges are included/.test(r.txt) && /4K ultra-high quality/.test(r.txt) && /pen drive/.test(r.txt) && /WEDDING QUOTATION/.test(r.txt) && /kartheek__photography/.test(r.txt) && /Thank you!/.test(r.txt) && /25\.11\.2026/.test(r.txt), 'Fixed terms, header, date DD.MM.YYYY, footer');
+t('T', /non-refundable advance of 10%/.test(r.txt) && /Travel is included/.test(r.txt) && /delivered in 4K/.test(r.txt) && /pen drive/.test(r.txt) && /WEDDING QUOTATION/.test(r.txt) && /kartheek__photography/.test(r.txt) && /Thank you!/.test(r.txt) && /25\.11\.2026/.test(r.txt), 'Fixed terms, header, date DD.MM.YYYY, footer');
 // validation
 const v = P.validate({ name: '', phone: '', city: '' }, {});
 t('V1', v.length === 4, 'Empty form: name, phone, city, events errors');
