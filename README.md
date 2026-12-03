@@ -160,4 +160,3 @@ Each event's film frame is a small animated drawing (rings for Engagement, the s
 
 ## Phone aperture edge fade (Dec 2026)
 src/effects/aperture-ly-*.png now carry the same soft round edge fade that the desktop aperture gets from its CSS mask (fully visible to 55%, gone by 74% of the radius). Before, phones showed the outer rings and the full blade lines with hard edges. The fade is baked into the images, so phones still do no extra masking work.
-On phones (700px wide or less) the aperture is now sized to fit the screen (96% of the width, up to 560px) instead of 135% of the screen, so the whole aperture is visible. Rule: `.fx-bg .ap2 { width:min(96vw,560px) }` in the phone block of css/theme-futuristic.css.
