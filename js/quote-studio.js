@@ -345,8 +345,47 @@
     if (!qb.classList.contains('open') && waiting) { waiting = false; clearTimeout(waitTimer); dev.classList.remove('on'); }
   }).observe(qb, { attributes: true, attributeFilter: ['class'] });
 
+  /* =========================================================
+     6 · "Save the date" thank-you (design option C)
+     The form clears itself before the thank-you popup opens, so the date and
+     name are noted the moment "Submit & Download" is tapped (read only).
+     ========================================================= */
+  let lastDate = '', lastName = '';
+  const qdl = document.getElementById('qdl');
+  if (qdl) qdl.addEventListener('click', () => {
+    const d = document.getElementById('date'), n = document.getElementById('name');
+    lastDate = d ? d.value : ''; lastName = n ? n.value.trim().split(/\s+/)[0] : '';
+  }, true);
+  const qsBox = document.querySelector('#qsuccess .qsuccess-body');
+  let stdCard = null;
+  function saveTheDate() {
+    const qsEl = document.getElementById('qsuccess');
+    if (!qsEl || !qsBox) return;
+    if (stdCard) { stdCard.remove(); stdCard = null; }
+    qsEl.classList.remove('qs-std');
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(lastDate || '');
+    if (!m) return;                                    // no date: keep the normal popup
+    const day = new Date(+m[1], +m[2] - 1, +m[3]);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const left = Math.round((day - today) / 86400000);
+    const month = day.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    const togo = left > 1 ? `${left} days to go` : left === 1 ? 'Tomorrow!' : left === 0 ? 'Today!' : '';
+    const nm = lastName ? esc(lastName.charAt(0).toUpperCase() + lastName.slice(1)) + ', w' : 'W';
+    stdCard = document.createElement('div');
+    stdCard.className = 'qs-card';
+    stdCard.innerHTML =
+      `<svg class="qs-rings" width="74" height="44" viewBox="0 0 74 44" aria-hidden="true"><circle cx="28" cy="24" r="15" fill="none" stroke="#e0a96d" stroke-width="3"/><circle cx="46" cy="24" r="15" fill="none" stroke="#f3d3a4" stroke-width="3"/><path d="M46 5l3 4-3 3-3-3z" fill="#fff6e6"/></svg>` +
+      `<p class="qs-card-k">Save the date</p>` +
+      `<p class="qs-card-d" aria-label="${esc(day.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }))}"><b>${day.getDate()}</b><span>${esc(month)}</span></p>` +
+      `<i class="qs-card-line" aria-hidden="true"></i>` +
+      `<p class="qs-card-m">${nm}e can’t wait to tell your story.</p>` +
+      (togo ? `<p class="qs-card-c">${togo}</p>` : '');
+    qsBox.prepend(stdCard);
+    qsEl.classList.add('qs-std');
+  }
+
   const qs = document.getElementById('qsuccess');
   let qsWasOpen = false;
-  if (qs) new MutationObserver(() => { const open = qs.classList.contains('open'); if (open && !qsWasOpen) petals(68); qsWasOpen = open; })
+  if (qs) new MutationObserver(() => { const open = qs.classList.contains('open'); if (open && !qsWasOpen) { saveTheDate(); petals(68); } qsWasOpen = open; })
     .observe(qs, { attributes: true, attributeFilter: ['class'] });
 })();
