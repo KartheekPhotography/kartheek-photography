@@ -312,21 +312,41 @@
   const flash = document.createElement('div');
   flash.className = 'qs-flash'; flash.setAttribute('aria-hidden', 'true');
   document.body.appendChild(flash);
+  // The developing screen stays up from "Build Quotation" until the PDF is
+  // actually drawn in the quotation popup, so the in-between "Preparing your
+  // quotation…" moment is never seen. Then: flash, petals, popup.
   const busyText = (CFG.COPY && CFG.COPY.building) || 'Building…';
+  const qb = document.getElementById('qb');
+  const qview = document.getElementById('qview');
+  const pdfReady = () => !!(qview && qview.querySelector('canvas, iframe'));
+  let waiting = false, waitTimer = null;
+  function reveal() {
+    if (!waiting) return;
+    waiting = false; clearTimeout(waitTimer);
+    dev.classList.remove('on');
+    if (!reduce) { flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); buzz([10, 30, 20]); petals(40); }
+  }
   new MutationObserver(() => {
     const busy = send.disabled && send.textContent.trim() === busyText;
-    dev.classList.toggle('on', busy);
+    if (busy) { dev.classList.add('on'); return; }
+    // building finished: if the popup opened, wait for the PDF; otherwise (an error) step aside at once
+    if (qb && qb.classList.contains('open') && !pdfReady()) {
+      waiting = true;
+      waitTimer = setTimeout(reveal, 10000);       // never hold the screen longer than 10 s
+    } else if (qb && qb.classList.contains('open')) {
+      waiting = true; reveal();
+    } else {
+      dev.classList.remove('on');
+    }
   }).observe(send, { attributes: true, attributeFilter: ['disabled'], childList: true, characterData: true, subtree: true });
-
-  const qb = document.getElementById('qb');
-  let qbWasOpen = false;
-  if (qb) new MutationObserver(() => {
-    const open = qb.classList.contains('open'), opened = open && !qbWasOpen; qbWasOpen = open;
-    if (opened && !reduce) { flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); buzz([10, 30, 20]); petals(28); }
+  if (qview) new MutationObserver(() => { if (waiting && pdfReady()) reveal(); })
+    .observe(qview, { childList: true, subtree: true });
+  if (qb) new MutationObserver(() => {           // popup closed while waiting (Edit / timeout): tidy up
+    if (!qb.classList.contains('open') && waiting) { waiting = false; clearTimeout(waitTimer); dev.classList.remove('on'); }
   }).observe(qb, { attributes: true, attributeFilter: ['class'] });
 
   const qs = document.getElementById('qsuccess');
   let qsWasOpen = false;
-  if (qs) new MutationObserver(() => { const open = qs.classList.contains('open'); if (open && !qsWasOpen) petals(34); qsWasOpen = open; })
+  if (qs) new MutationObserver(() => { const open = qs.classList.contains('open'); if (open && !qsWasOpen) petals(48); qsWasOpen = open; })
     .observe(qs, { attributes: true, attributeFilter: ['class'] });
 })();

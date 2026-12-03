@@ -171,7 +171,7 @@
 @keyframes qs-hole { from { transform:scale(1) } to { transform:scale(.18) } }
 @keyframes qs-glowpulse { 50% { filter:drop-shadow(0 0 22px rgba(255,110,70,.45)) } }
 @keyframes qs-bar { 0% { transform:translateX(-100%) } 100% { transform:translateX(260%) } }
-@keyframes qs-flash { 0% { opacity:.9 } 100% { opacity:0 } }
+@keyframes qs-flash { 0% { opacity:.55 } 100% { opacity:0 } }
 
 @keyframes qa-gloss { 0%,55% { transform:translateX(-120%) rotate(18deg) } 100% { transform:translateX(120%) rotate(18deg) } }
 @keyframes qa-glow { 50% { opacity:.55; transform:scale(1.12) } }
