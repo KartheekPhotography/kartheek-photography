@@ -169,14 +169,21 @@
   function loop(now) {
     const dt = Math.min(3, lastT ? (now - lastT) / 16.67 : 1); lastT = now;
     wipe();
-    parts = parts.filter(p => now - p.born < p.ms);
+    parts = parts.filter(p => now - p.born < p.ms && p.y < innerHeight + 40);
     for (const p of parts) {
-      p.vy += p.g * dt; p.x += (p.vx + (p.sway ? Math.sin(p.t / 18) * p.sway : 0)) * dt; p.y += p.vy * dt; p.t += dt; p.rot += p.vr * dt;
-      const left = 1 - (now - p.born) / p.ms;
-      ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, left * 2.2)); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = p.c;
-      ctx.beginPath();
-      if (p.petal) ctx.ellipse(0, 0, p.r * 1.8, p.r, 0, 0, 7); else ctx.arc(0, 0, p.r, 0, 7);
-      ctx.fill(); ctx.restore();
+      p.vy += p.g * dt; p.x += (p.vx + (p.sway ? Math.sin(p.t / 26) * p.sway : 0)) * dt; p.y += p.vy * dt; p.t += dt; p.rot += p.vr * dt;
+      const age = now - p.born, left = 1 - age / p.ms;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      if (p.img) {
+        const fadeIn = Math.min(1, age / 400), fadeOut = Math.min(1, (innerHeight + 40 - p.y) / 120, left * 5);
+        ctx.globalAlpha = Math.max(0, p.op * fadeIn * fadeOut);
+        ctx.scale(.55 + .45 * Math.abs(Math.cos(p.t * p.flipSpeed)), 1);
+        ctx.drawImage(p.img, -p.r, -p.r, p.r * 2, p.r * 2);
+      } else {
+        ctx.globalAlpha = Math.max(0, Math.min(1, left * 2.2)); ctx.fillStyle = p.c;
+        ctx.beginPath(); ctx.arc(0, 0, p.r, 0, 7); ctx.fill();
+      }
+      ctx.restore();
     }
     if (parts.length) requestAnimationFrame(loop); else { running = false; lastT = 0; wipe(); cv.style.display = 'none'; }
   }
@@ -192,11 +199,33 @@
     }
     kick();
   }
+  // Petal style B "Gold & ivory": gold-foil leaves and ivory petals, like a
+  // luxury invitation. They start spread over the screen (so nothing waits),
+  // fade in softly, drift down while turning, and fade out near the bottom.
+  const sprite = draw => { const c = document.createElement('canvas'); c.width = c.height = 64; draw(c.getContext('2d')); return c; };
+  const GOLD = sprite(g => {
+    const gr = g.createLinearGradient(12, 4, 52, 60); gr.addColorStop(0, '#fff1cf'); gr.addColorStop(.5, '#e0a96d'); gr.addColorStop(1, '#9c6a35');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(32, 3); g.bezierCurveTo(48, 19, 51, 42, 32, 61); g.bezierCurveTo(13, 42, 16, 19, 32, 3); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(32, 10); g.lineTo(32, 54); g.stroke();
+  });
+  const IVORY = sprite(g => {
+    const gr = g.createLinearGradient(8, 6, 56, 58); gr.addColorStop(0, '#fffaf0'); gr.addColorStop(1, '#e6d6b8');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(32, 58); g.bezierCurveTo(10, 48, 3, 26, 13, 10); g.bezierCurveTo(19, 3, 26, 6, 32, 13);
+    g.bezierCurveTo(38, 6, 45, 3, 51, 10); g.bezierCurveTo(61, 26, 54, 48, 32, 58); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(20, 18); g.quadraticCurveTo(32, 32, 29, 50); g.stroke();
+  });
   function petals(count) {
     if (reduce) return;
-    const cols = ['#f2a33a', '#e8862a', '#f5c84c', '#c2263f', '#efeae2'];
-    for (let i = 0; i < count; i++) parts.push({ x: Math.random() * innerWidth, y: -20 - Math.random() * innerHeight * .5, vx: (Math.random() - .5) * .6, vy: 1 + Math.random() * 1.4, g: .004,
-      r: 3 + Math.random() * 3, c: cols[i % 5], born: performance.now(), ms: 4200 + Math.random() * 1800, t: Math.random() * 100, rot: Math.random() * 6, vr: (Math.random() - .5) * .08, sway: .8, petal: true });
+    const now = performance.now();
+    for (let i = 0; i < count; i++) {
+      const secs = 7 + Math.random() * 3;                       // time to cross the screen
+      parts.push({
+        x: Math.random() * innerWidth, y: -30 + Math.random() * innerHeight * .9,
+        vx: 0, vy: (innerHeight + 60) / (secs * 60), g: 0,
+        r: 8 + Math.random() * 4.5, img: Math.random() < .55 ? GOLD : IVORY, op: .75 + Math.random() * .25,
+        born: now, ms: secs * 1000, t: Math.random() * 300, rot: Math.random() * 6, vr: (Math.random() - .5) * .03,
+        sway: .55 + Math.random() * .4, flipSpeed: .02 + Math.random() * .03, petal: true });
+    }
     kick();
   }
 
@@ -293,11 +322,11 @@
   let qbWasOpen = false;
   if (qb) new MutationObserver(() => {
     const open = qb.classList.contains('open'), opened = open && !qbWasOpen; qbWasOpen = open;
-    if (opened && !reduce) { flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); buzz([10, 30, 20]); setTimeout(() => petals(36), 350); }
+    if (opened && !reduce) { flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); buzz([10, 30, 20]); petals(28); }
   }).observe(qb, { attributes: true, attributeFilter: ['class'] });
 
   const qs = document.getElementById('qsuccess');
   let qsWasOpen = false;
-  if (qs) new MutationObserver(() => { const open = qs.classList.contains('open'); if (open && !qsWasOpen) petals(80); qsWasOpen = open; })
+  if (qs) new MutationObserver(() => { const open = qs.classList.contains('open'); if (open && !qsWasOpen) petals(34); qsWasOpen = open; })
     .observe(qs, { attributes: true, attributeFilter: ['class'] });
 })();
