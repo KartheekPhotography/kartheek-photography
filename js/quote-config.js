@@ -44,7 +44,6 @@
         options: [{ id: 'photos', label: 'Photos' }, { id: 'video', label: 'Cinematic Video' }] },
       { key: 'pellikuthuru', label: 'Pellikuthuru', kind: 'fixed', fixed: '2 Persons Coverage', note: HYBRID_NOTE },
       { key: 'pellikoduku',  label: 'Pellikoduku',  kind: 'fixed', fixed: '2 Persons Coverage', note: HYBRID_NOTE },
-      { key: 'vratham',      label: 'Vratham',      kind: 'fixed', fixed: '2 Persons Coverage', note: HYBRID_NOTE },
       { key: 'haldi', label: 'Haldi', kind: 'haldi',
         options: [
           { id: 'bride',  label: 'Bride Haldi (2 Persons)',  note: HYBRID_NOTE },
@@ -59,6 +58,7 @@
       { key: 'reception', label: 'Reception', kind: 'choice', compare: true,
         options: [{ value: 2, label: '2 Persons Coverage' }, { value: 4, label: '4 Persons Coverage' }],
         messages: COVERAGE_MESSAGES },
+      { key: 'vratham',      label: 'Vratham',      kind: 'fixed', fixed: '2 Persons Coverage', note: HYBRID_NOTE },
       { key: 'albums', label: 'Albums', kind: 'choice',
         options: [{ value: 50, label: '50 sheets' }, { value: 100, label: '100 sheets' }, { value: 150, label: '150 sheets' }] }
     ],
