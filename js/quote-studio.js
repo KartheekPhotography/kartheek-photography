@@ -324,7 +324,7 @@
     if (!waiting) return;
     waiting = false; clearTimeout(waitTimer);
     dev.classList.remove('on');
-    if (!reduce) { flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); buzz([10, 30, 20]); petals(40); }
+    if (!reduce) { flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); buzz([10, 30, 20]); petals(55); }
   }
   new MutationObserver(() => {
     const busy = send.disabled && send.textContent.trim() === busyText;
@@ -347,6 +347,6 @@
 
   const qs = document.getElementById('qsuccess');
   let qsWasOpen = false;
-  if (qs) new MutationObserver(() => { const open = qs.classList.contains('open'); if (open && !qsWasOpen) petals(48); qsWasOpen = open; })
+  if (qs) new MutationObserver(() => { const open = qs.classList.contains('open'); if (open && !qsWasOpen) petals(68); qsWasOpen = open; })
     .observe(qs, { attributes: true, attributeFilter: ['class'] });
 })();
