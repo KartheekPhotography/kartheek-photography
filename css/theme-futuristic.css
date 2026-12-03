@@ -238,7 +238,7 @@ html.off-blur *, html.off-blur *::before, html.off-blur *::after { -webkit-backd
 .ap2 .ly-b { animation:spin 140s linear infinite reverse; transform-origin:50% 50% }
 @media (max-width:700px) {
   .fx-bg svg.aperture { display:none }
-  .fx-bg .ap2 { display:block !important; rotate:none }
+  .fx-bg .ap2 { display:block !important; rotate:none; width:min(96vw,560px) }  /* whole aperture fits the phone screen */
 }
 
 
