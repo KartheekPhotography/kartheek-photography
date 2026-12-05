@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /crm/
+Disallow: /api/
+
+Sitemap: https://kartheekphotography.com/sitemap.xml
