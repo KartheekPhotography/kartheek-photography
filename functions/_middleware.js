@@ -30,14 +30,31 @@ function securityHeaders(headers, isCrmHost) {
     headers.set("X-Robots-Tag", "noindex");
     headers.set("Cache-Control", "no-store, private");
   }
+  if (isCrmHost) {
+    headers.set("Content-Security-Policy",
+      "default-src 'self'; " +
+      "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+      "font-src 'self' https://fonts.gstatic.com; " +
+      "img-src 'self' data: https://images.kartheekphotography.com https://i.ytimg.com; " +
+      "frame-src https://www.youtube.com https://www.youtube-nocookie.com; " +
+      "connect-src 'self' https://api.resend.com;"
+    );
+    return;
+  }
+  // Public website: same rules plus marketing tracking
+  // (Google Tag Manager / GA4, Microsoft Clarity, Meta Pixel).
+  const T_SCRIPT = "https://www.googletagmanager.com https://tagmanager.google.com https://*.clarity.ms https://connect.facebook.net";
+  const T_IMG = "https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.g.doubleclick.net https://www.google.com https://www.google.co.in https://ssl.gstatic.com https://www.gstatic.com https://*.clarity.ms https://c.bing.com https://www.facebook.com";
+  const T_CONNECT = "https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.g.doubleclick.net https://www.google.com https://*.clarity.ms https://c.bing.com https://www.facebook.com https://connect.facebook.net";
   headers.set("Content-Security-Policy",
     "default-src 'self'; " +
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-    "font-src 'self' https://fonts.gstatic.com; " +
-    "img-src 'self' data: https://images.kartheekphotography.com https://i.ytimg.com; " +
-    "frame-src https://www.youtube.com https://www.youtube-nocookie.com; " +
-    "connect-src 'self' https://api.resend.com;"
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net " + T_SCRIPT + "; " +
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://tagmanager.google.com https://www.googletagmanager.com; " +
+    "font-src 'self' data: https://fonts.gstatic.com; " +
+    "img-src 'self' data: https://images.kartheekphotography.com https://i.ytimg.com " + T_IMG + "; " +
+    "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://www.googletagmanager.com https://www.facebook.com; " +
+    "connect-src 'self' https://api.resend.com " + T_CONNECT + ";"
   );
 }
 
