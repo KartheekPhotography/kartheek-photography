@@ -240,6 +240,15 @@
 @keyframes qa-tilt { 0%,100% { transform:rotate(-4deg) } 50% { transform:rotate(4deg) } }
 @keyframes qa-skirt { 0%,100% { transform:skewX(-2deg) } 50% { transform:skewX(2deg) } }
 
+/* Haldi: pestles pound in turn, a puff of haldi on each strike */
+.qs-live .qa-pound.l { animation:qa-pound-l 2.8s ease-in-out infinite }
+.qs-live .qa-pound.r { animation:qa-pound-r 2.8s ease-in-out infinite; animation-delay:-1.4s }
+.qa-puff { opacity:0 }
+.qs-live .qa-puff.l { animation:qa-puff 2.8s ease-out infinite }
+.qs-live .qa-puff.r { animation:qa-puff 2.8s ease-out infinite; animation-delay:-1.4s }
+@keyframes qa-pound-l { 0%,100% { transform:rotate(0) } 50% { transform:rotate(-8deg) } 85% { transform:rotate(0) } }
+@keyframes qa-pound-r { 0%,100% { transform:rotate(0) } 50% { transform:rotate(8deg) } 85% { transform:rotate(0) } }
+@keyframes qa-puff { 0%,83% { opacity:0; transform:scale(.4) } 88% { opacity:1; transform:scale(1) } 100% { opacity:0; transform:translateY(-6px) scale(1.4) } }
 @media (prefers-reduced-motion:reduce) {
   .qs-stage *, .qs-dev *, #evBox .opt span, #panels .panel, .qs-ppl i, .qs-card, .qs-card::after, .qs-rings { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important }
 }
