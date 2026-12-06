@@ -2079,3 +2079,21 @@ input[aria-invalid="true"], button[aria-invalid="true"] {
   border-color:var(--fg);
   outline:none;
 }
+
+/* ---------- FAQ (Good to know, side column) ---------- */
+.tbox.faq h3 { margin-bottom:10px }
+.tbox.faq details { border-top:1px solid var(--line) }
+.tbox.faq details:first-of-type { border-top:0 }
+.tbox.faq summary { cursor:pointer; list-style:none; padding:14px 30px 14px 0; font-weight:500; position:relative; color:var(--fg) }
+.tbox.faq summary::-webkit-details-marker { display:none }
+.tbox.faq summary::after { content:"+"; position:absolute; right:0; top:50%; transform:translateY(-50%); color:var(--amber); font-size:22px; line-height:1; transition:transform .25s }
+.tbox.faq details[open] summary { color:var(--amber) }
+.tbox.faq details[open] summary::after { transform:translateY(-50%) rotate(45deg) }
+.tbox.faq details p { color:var(--mut); margin:0; padding:0 0 14px; line-height:1.6; font-size:.95em }
+/* side column now has 3 cards: only the last one stretches to the form's bottom edge */
+.enq .side { grid-template-rows:auto auto 1fr }
+@media (max-width:860px) { .enq .side { grid-template-rows:none } }
+@media (min-width:701px) and (max-width:900px) and (pointer:coarse) {
+  .enq .side { grid-template-rows:none }
+  .tbox.faq { grid-column:1 / -1; order:3 }
+}
