@@ -14,6 +14,13 @@
       if (data) for (var k in data) o[k] = data[k];
       dl.push(o);
     } catch (e) {}
+    // Meta Pixel "Lead" (the Meta ad optimises for this): fired once, when a
+    // visitor with name, phone and email has built a quotation.
+    try {
+      if (event === 'generate_lead' && typeof window.fbq === 'function') {
+        window.fbq('track', 'Lead', { content_name: 'Quote builder' });
+      }
+    } catch (e) {}
   }
 
   // 1. quote_start: first time a visitor fills or ticks anything in the quote form
