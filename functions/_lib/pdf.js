@@ -272,7 +272,7 @@ function layoutInvoice(invoice, booking, client) {
 
   /* page footer */
   p.text(CFG.PDF.studio, cx + 14, 797, 'regular', 9.5, GREY);
-  p.text('+91 8309667795  |  kartheekphotography.kp@gmail.com', cx + 14, 814, 'regular', 9.5, C.ink);
+  p.text('+91 8374967795  |  kartheekphotography.kp@gmail.com', cx + 14, 814, 'regular', 9.5, C.ink);
   const ig = CFG.PDF.instagram, igW = width('regular', ig, 9.5);
   p.text(ig, cx + cw - 14, 814, 'regular', 9.5, GREY, { align: 'right' });
   instagramIcon(p, cx + cw - 14 - igW - 8 - 14, 800.5, 14, GREY);
@@ -295,7 +295,7 @@ function layoutTermSheet({ client, event_label, issued_on, event_date, total, st
     p.rrect(cx, cardTop, cw, cardH, 16, { fill: C.white });
     p.rrect(cx, footTop, cw, footH, 12, { fill: C.box });
     p.text(CFG.PDF.thanks, cx + 20, footTop + 24, 'bold', 13, C.ink);
-    p.text(CFG.PDF.studio + '  |  +91 8309667795', cx + 20, footTop + 41, 'regular', 9.5, GREY);
+    p.text(CFG.PDF.studio + '  |  +91 8374967795', cx + 20, footTop + 41, 'regular', 9.5, GREY);
     const ig = CFG.PDF.instagram, igW = width('medium', ig, 10.5);
     p.text(ig, cx + cw - 20, footTop + footH / 2 + 4, 'medium', 10.5, C.ink, { align: 'right' });
     instagramIcon(p, cx + cw - 20 - igW - 8 - 16, footTop + footH / 2 - 8, 16, C.accent);

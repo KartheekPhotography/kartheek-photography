@@ -20,7 +20,7 @@ function paymentBlock(payment = {}) {
   if (upi) { htmlParts.push(`UPI: <a href="upi://pay?pa=${encodeURIComponent(upi)}" style="color:#C9A46A;">${escapeHtml(upi)}</a>`); textParts.push(`UPI: ${upi}`); }
   if (bank) { htmlParts.push(`Bank transfer:<br>${escapeHtml(bank).replace(/\n/g, "<br>")}`); textParts.push(`Bank transfer:\n${bank}`); }
   if (note) { htmlParts.push(escapeHtml(note)); textParts.push(note); }
-  if (!htmlParts.length) { htmlParts.push("To pay, please contact us at +91 8309667795."); textParts.push("To pay, please contact us at +91 8309667795."); }
+  if (!htmlParts.length) { htmlParts.push("To pay, please contact us at +91 8374967795."); textParts.push("To pay, please contact us at +91 8374967795."); }
   return {
     html: `<p style="margin-top:24px;font-size:14px;color:#5A524A;">Payment details:<br>${htmlParts.join("<br>")}</p>`,
     text: `Payment details:\n${textParts.join("\n")}`,
@@ -79,7 +79,7 @@ export function quotationEmail({ clientName, quote, discount, pdfFilename }) {
         </tr>
       </table>
       ${quote.installments ? `<p style="margin:10px 0 0;font-size:13px;color:#9A8F80;">Payable in ${escapeHtml(quote.installments)} installments.</p>` : ""}
-      <p style="margin-top:24px;font-size:14px;color:#5A524A;">To proceed, simply reply to this email or contact us on WhatsApp at <a href="https://wa.me/918309667795" style="color:#C9A46A;">+91 8309667795</a>.</p>
+      <p style="margin-top:24px;font-size:14px;color:#5A524A;">To proceed, simply reply to this email or contact us on WhatsApp at <a href="https://wa.me/918374967795" style="color:#C9A46A;">+91 8374967795</a>.</p>
     `,
     footer: "",
   });
@@ -91,7 +91,7 @@ export function quotationEmail({ clientName, quote, discount, pdfFilename }) {
       (hasDiscount ? `\nDiscount: -₹${inr(discount.amount)}` : "") +
       `\nTotal: ₹${inr(total)}` +
       (quote.installments ? `\nPayable in ${quote.installments} installments.` : "") +
-      `\n\nTo proceed, simply reply to this email or contact us on WhatsApp at +91 8309667795.`,
+      `\n\nTo proceed, simply reply to this email or contact us on WhatsApp at +91 8374967795.`,
   });
   return { subject: `Your quotation from Kartheek Photography – ₹${inr(total)}`, html, text };
 }
@@ -113,7 +113,7 @@ export function invoiceEmail({ clientName, invoice, pdfFilename, payment }) {
         Due date: ${escapeHtml(invoice.due_date || "On receipt")}
       </p>
       ${pay.html}
-      <p style="margin-top:16px;font-size:14px;color:#5A524A;">If you have any questions, please contact us at +91 8309667795 or kartheekphotography.kp@gmail.com.</p>
+      <p style="margin-top:16px;font-size:14px;color:#5A524A;">If you have any questions, please contact us at +91 8374967795 or kartheekphotography.kp@gmail.com.</p>
     `,
     footer: "",
   });
@@ -128,7 +128,7 @@ export function invoiceEmail({ clientName, invoice, pdfFilename, payment }) {
       `\nInvoice date: ${invoice.issued_on}` +
       `\nDue date: ${invoice.due_date || "On receipt"}` +
       `\n\n${pay.text}` +
-      `\n\nIf you have any questions, please contact us at +91 8309667795 or kartheekphotography.kp@gmail.com.`,
+      `\n\nIf you have any questions, please contact us at +91 8374967795 or kartheekphotography.kp@gmail.com.`,
   });
   return { subject: `Invoice ${invoice.number} from Kartheek Photography – ₹${inr(invoice.invoice_amount)}`, html, text };
 }
@@ -141,13 +141,13 @@ export function termSheetEmail({ clientName, eventLabel, total, stages, pdfFilen
     header: "Payment Schedule & Terms",
     intro: `Dear ${escapeHtml(clientName)},<br><br>Please find the payment schedule and terms for your ${escapeHtml(eventLabel)} attached as a PDF. A summary is below.`,
     body: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}<tr><td style="padding:10px 0;font-size:14px;font-weight:bold;color:#2B2622;">Total</td><td style="padding:10px 0;font-size:14px;font-weight:bold;color:#2B2622;text-align:right;">₹${inr(total)}</td></tr></table>
-      <p style="margin-top:16px;font-size:14px;color:#5A524A;">If you have any questions, please contact us at +91 8309667795 or kartheekphotography.kp@gmail.com.</p>`,
+      <p style="margin-top:16px;font-size:14px;color:#5A524A;">If you have any questions, please contact us at +91 8374967795 or kartheekphotography.kp@gmail.com.</p>`,
     footer: "",
   });
   const text = plainTextFallback({
     header: "Payment Schedule & Terms",
     intro: `Dear ${clientName},\n\nPlease find the payment schedule and terms for your ${eventLabel} attached as a PDF.`,
-    body: stages.map((st) => `${st.title}: ₹${inr(st.amount)}`).join("\n") + `\nTotal: ₹${inr(total)}\n\nIf you have any questions, please contact us at +91 8309667795 or kartheekphotography.kp@gmail.com.`,
+    body: stages.map((st) => `${st.title}: ₹${inr(st.amount)}`).join("\n") + `\nTotal: ₹${inr(total)}\n\nIf you have any questions, please contact us at +91 8374967795 or kartheekphotography.kp@gmail.com.`,
   });
   return { subject: `Payment schedule & terms – ${eventLabel} – Kartheek Photography`, html, text };
 }
@@ -184,7 +184,7 @@ export function paymentReminderEmail({ clientName, eventLabel, milestoneLabel, a
       </table>
       ${invoiceNumber ? `<p style="font-size:13px;color:#81766A;">Invoice reference: ${escapeHtml(invoiceNumber)}</p>` : ""}
       ${pay.html}
-      <p style="margin-top:16px;font-size:14px;color:#5A524A;">If you've already made this payment, please ignore this reminder. For any questions, contact us at +91 8309667795.</p>
+      <p style="margin-top:16px;font-size:14px;color:#5A524A;">If you've already made this payment, please ignore this reminder. For any questions, contact us at +91 8374967795.</p>
     `,
     footer: "",
   });
@@ -194,7 +194,7 @@ export function paymentReminderEmail({ clientName, eventLabel, milestoneLabel, a
     body: `Event: ${eventLabel}\nMilestone: ${milestoneLabel}\nAmount Due: ₹${inr(amountDue)}\nDue Date: ${dueDate}\nOutstanding Balance: ₹${inr(balance)}` +
       (invoiceNumber ? `\nInvoice reference: ${invoiceNumber}` : "") +
       `\n\n${pay.text}` +
-      `\n\nIf you've already made this payment, please ignore this reminder. For any questions, contact us at +91 8309667795.`,
+      `\n\nIf you've already made this payment, please ignore this reminder. For any questions, contact us at +91 8374967795.`,
   });
   return { subject: `Payment reminder: ₹${inr(amountDue)} due for ${eventLabel}`, html, text };
 }
@@ -209,7 +209,7 @@ export function driveLinkEmail({ clientName, eventLabel, links, note }) {
     body: `
       <ul style="margin:16px 0;padding-left:20px;font-size:15px;line-height:1.8;color:#2B2622;">${linksHtml}</ul>
       ${note ? `<p style="margin-top:16px;font-size:14px;color:#5A524A;"><strong>Note from Kartheek Photography:</strong><br>${escapeHtml(note)}</p>` : ""}
-      <p style="margin-top:24px;font-size:14px;color:#5A524A;">If you have any issues accessing the files, please contact us at +91 8309667795.</p>
+      <p style="margin-top:24px;font-size:14px;color:#5A524A;">If you have any issues accessing the files, please contact us at +91 8374967795.</p>
     `,
     footer: "",
   });
@@ -218,7 +218,7 @@ export function driveLinkEmail({ clientName, eventLabel, links, note }) {
     intro: `Dear ${clientName},\n\nYour ${eventLabel} deliverables are ready. You can access them via the links below:`,
     body: links.map(l => `- ${l}`).join("\n") +
       (note ? `\n\nNote from Kartheek Photography:\n${note}` : "") +
-      `\n\nIf you have any issues accessing the files, please contact us at +91 8309667795.`,
+      `\n\nIf you have any issues accessing the files, please contact us at +91 8374967795.`,
   });
   return { subject: `Your deliverables from Kartheek Photography – ${eventLabel}`, html, text };
 }

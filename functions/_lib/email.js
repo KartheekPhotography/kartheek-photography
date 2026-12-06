@@ -1,5 +1,5 @@
 /* Email templates and sending */
-const SYSTEM_FOOTER = `This is a system-generated email. If you need anything, please contact Kartheek Photography at +91 8309667795 or kartheekphotography.kp@gmail.com.`;
+const SYSTEM_FOOTER = `This is a system-generated email. If you need anything, please contact Kartheek Photography at +91 8374967795 or kartheekphotography.kp@gmail.com.`;
 const INSTAGRAM_HANDLE = "@kartheek__photography";
 const FROM_EMAIL = "Kartheek Photography <enquiries@kartheekphotography.com>";
 const REPLY_TO = "kartheekphotography.kp@gmail.com";
