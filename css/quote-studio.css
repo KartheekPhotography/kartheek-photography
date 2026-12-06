@@ -249,6 +249,18 @@
 @keyframes qa-pound-l { 0%,100% { transform:rotate(0) } 50% { transform:rotate(-8deg) } 85% { transform:rotate(0) } }
 @keyframes qa-pound-r { 0%,100% { transform:rotate(0) } 50% { transform:rotate(8deg) } 85% { transform:rotate(0) } }
 @keyframes qa-puff { 0%,83% { opacity:0; transform:scale(.4) } 88% { opacity:1; transform:scale(1) } 100% { opacity:0; transform:translateY(-6px) scale(1.4) } }
+/* Popup flicker fix (Dec 2026): while a quotation popup is open, pause every
+   decorative animation behind it, and keep the hidden "developing" screen still
+   until it is shown. Some Android phones re-draw the popup buttons each time a
+   hidden or covered animation repaints, which showed as a slow blink. */
+.qs-dev:not(.on) svg, .qs-dev:not(.on) .qs-bar::before { animation:none }
+html:has(.qmodal.open) body > :not(.qmodal):not(.qs-dev):not(.qs-flash):not(.qs-fx),
+html:has(.qmodal.open) body > :not(.qmodal):not(.qs-dev):not(.qs-flash):not(.qs-fx) *,
+html:has(.qmodal.open) body > :not(.qmodal):not(.qs-dev):not(.qs-flash):not(.qs-fx)::before,
+html:has(.qmodal.open) body > :not(.qmodal):not(.qs-dev):not(.qs-flash):not(.qs-fx)::after,
+html:has(.qmodal.open) body > :not(.qmodal):not(.qs-dev):not(.qs-flash):not(.qs-fx) *::before,
+html:has(.qmodal.open) body > :not(.qmodal):not(.qs-dev):not(.qs-flash):not(.qs-fx) *::after { animation-play-state:paused !important }
+
 @media (prefers-reduced-motion:reduce) {
   .qs-stage *, .qs-dev *, #evBox .opt span, #panels .panel, .qs-ppl i, .qs-card, .qs-card::after, .qs-rings { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important }
 }
