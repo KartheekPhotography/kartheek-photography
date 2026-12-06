@@ -7,7 +7,7 @@ const LEADS_SQL = `SELECT
         qs.quote_count, qs.build_count, qs.download_count, qs.inactivity_count,
         qs.quote_ids_json, lc.lead_status, lc.next_follow_up, lc.next_contact_date,
         lc.last_contacted_date, lc.follow_up_count, lc.follow_up_notes,
-        lc.booking_value, lc.lost_reason, lc.client_id, lc.interest, lc.interest_note,
+        lc.booking_value, lc.lost_reason, lc.client_id, lc.interest, lc.interest_note, lc.lead_source,
         (SELECT b.id FROM clients c JOIN bookings b ON b.client_id=c.id WHERE c.source_session_id=qs.session_id ORDER BY b.created_at DESC LIMIT 1) AS booking_id,
         (SELECT q.event_date FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS event_date,
         (SELECT CAST(json_extract(q.quote_json,'$.total') AS REAL) FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS latest_quotation_value,
@@ -16,13 +16,20 @@ const LEADS_SQL = `SELECT
         (SELECT COUNT(*) FROM quote_revisions qr JOIN quotes q ON q.id=qr.quote_id WHERE q.session_id=qs.session_id) AS version_count
       FROM quote_sessions qs LEFT JOIN lead_crm lc ON lc.session_id=qs.session_id
       ORDER BY qs.first_seen_at DESC LIMIT 5000`;
-const LEADS_SQL_NO_INTEREST = LEADS_SQL.replace(", lc.interest, lc.interest_note", "");
+const LEADS_SQL_NO_SOURCE = LEADS_SQL.replace(", lc.lead_source", "");
+const LEADS_SQL_NO_INTEREST = LEADS_SQL_NO_SOURCE.replace(", lc.interest, lc.interest_note", "");
 
 export async function onRequestGet({ env }) {
   try {
     const [sessions, quotes, events, revisions, crmQuotes] = await Promise.all([
       env.DB.prepare(LEADS_SQL).all().catch(async (e) => {
-        /* Migration 0012 (interest columns) not applied yet: still return the leads, just without the interest tag. */
+        /* Migration 0014 (lead_source) or 0012 (interest columns) not applied yet: still return the leads, just without those fields. */
+        if (/lead_source/i.test(String(e && e.message))) {
+          return env.DB.prepare(LEADS_SQL_NO_SOURCE).all().catch(async (e2) => {
+            if (!/interest/i.test(String(e2 && e2.message))) throw e2;
+            return env.DB.prepare(LEADS_SQL_NO_INTEREST).all();
+          });
+        }
         if (!/interest/i.test(String(e && e.message))) throw e;
         return env.DB.prepare(LEADS_SQL_NO_INTEREST).all();
       }),
