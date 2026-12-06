@@ -140,7 +140,9 @@ export async function onRequest(context) {
   // Public host: block CRM paths
   if (isPublicHost) {
     const blockedPrefixes = ["/crm", "/api/crm", "/api/auth"];
-    if (blockedPrefixes.some(p => path.startsWith(p))) {
+    // /api/crm-sync feeds the Google Sheets CRM; it has its own token check,
+    // so it must stay reachable here (the "/api/crm" prefix used to swallow it).
+    if (path !== "/api/crm-sync" && blockedPrefixes.some(p => path.startsWith(p))) {
       return new Response("Not Found", { status: 404, headers });
     }
   }

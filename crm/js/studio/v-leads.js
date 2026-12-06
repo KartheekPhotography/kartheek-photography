@@ -1,5 +1,5 @@
 import { api, register, setHead, go, act, S } from "./core.js";
-import { $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, donutSvg, areaChart, tripleRing, heatCal, toast, copyText, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, inRange } from "./ui.js";
+import { $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, donutSvg, areaChart, tripleRing, heatCal, toast, copyText, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, inRange, download } from "./ui.js";
 
 const STATUSES = ["New", "Contacted", "Follow-up", "Negotiation", "Booked", "Lost", "Not Interested"];
 
@@ -85,13 +85,13 @@ export function bookCard(b) {
 /* ================= LEADS ================= */
 let L = { filter: "All", q: "", sort: "recent", heat: "all", rows: [] };
 register("leads", async ({ q }) => {
-  setHead("Enquiries from the website", "Leads", rangeSeg("leads"));
+  setHead("Enquiries from the website", "Leads", rangeSeg("leads") + `<button type="button" class="btn ghost s" id="lexp" title="Download every lead as a file that opens in Google Sheets or Excel">${ic("down")} Export</button>`);
   const w = await api.get("/workspace"); L.rows = (w.leads || []).filter((x) => inRange("leads", x.last_activity_at || x.first_seen_at)); L.quotes = w.quotes || []; L.revisions = w.revisions || [];
   const counts = (s) => (s === "All" ? L.rows.length : L.rows.filter((r) => (r.lead_status || "New") === s).length);
   return { html: `<div class="bar rv"><div class="sfield grow">${ic("search")}<input class="in" id="lq" placeholder="Search name, phone, email, location…" value="${esc(L.q)}"></div><select class="in" id="ls" style="width:auto"><option value="recent">Latest activity</option><option value="event">Event date</option><option value="value">Quote value</option><option value="follow">Follow-up due</option></select></div>
   <div class="chips scroll rv" id="lf" style="margin-bottom:10px">${["All", ...STATUSES].map((s) => chip(s, L.filter === s, `data-f="${s}"`, counts(s))).join("")}</div>
   <div class="chips scroll rv" id="lh" style="margin-bottom:16px"><span class="mo" style="align-self:center;margin-right:4px">Interest</span>${[["all", "Any"], ["Hot", "Hot"], ["Warm", "Warm"], ["Cold", "Cold"], ["active", "Back on website"]].map(([k, l]) => chip(l, L.heat === k, `data-h="${k}"`, k === "all" ? "" : L.rows.filter((r) => k === "active" ? isActive(r) : r.interest === k).length)).join("")}</div><div id="lt"></div>`,
-    after(page) { $("#ls", page).value = L.sort; const draw = () => { $("#lt", page).innerHTML = leadTable(); }; draw();
+    after(page) { const ex = $("#lexp"); if (ex) ex.onclick = () => exportLeads(ex); $("#ls", page).value = L.sort; const draw = () => { $("#lt", page).innerHTML = leadTable(); }; draw();
       $("#lq", page).oninput = (e) => { L.q = e.target.value; draw(); }; $("#ls", page).onchange = (e) => { L.sort = e.target.value; draw(); };
       $("#lh", page).onclick = (e) => { const c = e.target.closest("[data-h]"); if (!c) return; L.heat = c.dataset.h; $$("#lh .chip", page).forEach((x) => x.classList.toggle("on", x === c)); draw(); };
       $("#lf", page).onclick = (e) => { const c = e.target.closest("[data-f]"); if (!c) return; L.filter = c.dataset.f; $$("#lf .chip", page).forEach((x) => x.classList.toggle("on", x === c)); draw(); };
@@ -115,6 +115,27 @@ function leadTable() {
   ${r.map((x) => `<tr class="r" data-sid="${esc(x.session_id)}">${COLS.map((c) => `<td class="${c[3] ? "n" : ""} ${c[2]}" data-l="${c[0]}">${c[1](x)}</td>`).join("")}<td class="rowact"><button type="button" class="btn ghost s more-m" data-more>All details</button><button class="btn danger s ico" data-del="${esc(x.session_id)}" aria-label="Delete lead" title="Move to recycle bin">${ic("trash")}</button></td></tr>`).join("")}</tbody></table></div><div class="cnt">${r.length} of ${L.rows.length} leads</div>`;
 }
 
+/* Export: every lead (all time, all statuses) with every CRM field, as a CSV that opens in
+   Google Sheets, Excel or LibreOffice. Read-only: it changes nothing in the database. */
+async function exportLeads(btn) {
+  btn.disabled = true;
+  try {
+    const w = await api.get("/workspace"); const rows = w.leads || [];
+    const day = (v) => String(v || "").slice(0, 10), time = (v) => String(v || "").replace("T", " ").slice(0, 16);
+    const ids = (x) => { try { return JSON.parse(x.quote_ids_json || "[]").join(" "); } catch { return ""; } };
+    const F = [["Customer Name", "customer_name"], ["Phone", "customer_phone"], ["Email", "customer_email"], ["Location", "event_location"], ["Lead Status", (x) => x.lead_status || "New"],
+      ["Interest", "interest"], ["Interest Note", "interest_note"], ["Source", "lead_source"], ["Event Date", (x) => day(x.event_date)], ["Latest Quotation Value", "latest_quotation_value"],
+      ["Latest Quotation Status", "latest_quotation_status"], ["Quotation Created", (x) => time(x.first_seen_at)], ["Last Activity", (x) => time(x.last_activity_at)],
+      ["Quotation Count", "quote_count"], ["Build Count", "build_count"], ["Download / Submit Count", "download_count"], ["Inactivity Count", "inactivity_count"], ["Version Count", "version_count"],
+      ["Next Follow-up", (x) => day(x.next_follow_up)], ["Next Contact Date", (x) => day(x.next_contact_date)], ["Last Contacted Date", (x) => day(x.last_contacted_date)], ["Follow-up Count", "follow_up_count"],
+      ["Follow-up Notes", "follow_up_notes"], ["Booking Value", "booking_value"], ["Lost Reason", "lost_reason"], ["Booked", (x) => (x.booking_id ? "Yes" : "")], ["Comments", "latest_comments"],
+      ["Session ID", "session_id"], ["Quotation IDs", ids]];
+    const cell = (v) => { let t = v == null ? "" : String(v); if (/^[=+\-@]/.test(t)) t = "'" + t; return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const csv = [F.map((f) => f[0]), ...rows.map((x) => F.map((f) => (typeof f[1] === "function" ? f[1](x) : x[f[1]])))].map((r) => r.map(cell).join(",")).join("\r\n");
+    download(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }), `Kartheek-CRM-Leads-${ymd(new Date())}.csv`);
+    toast(`Exported ${rows.length} lead${rows.length === 1 ? "" : "s"}`);
+  } catch (e) { toast(e.message || "Export failed", true); } finally { btn.disabled = false; }
+}
 async function deleteLead(l) {
   if (!(await confirmBox({ title: `Delete ${l.customer_name || "this lead"}?`, message: "The enquiry, its website quotations and any linked couple records move to the Recycle bin. You can restore them there, or delete them permanently from the database.", confirm: "Move to recycle bin", danger: true }))) return false;
   try { await api.delete("/leads/" + encodeURIComponent(l.session_id)); L.rows = L.rows.filter((x) => x !== l); toast("Moved to recycle bin"); return true; } catch (e) { toast(e.message, true); return false; }
