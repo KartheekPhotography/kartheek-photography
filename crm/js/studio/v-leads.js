@@ -95,7 +95,7 @@ register("leads", async ({ q }) => {
       $("#lq", page).oninput = (e) => { L.q = e.target.value; draw(); }; $("#ls", page).onchange = (e) => { L.sort = e.target.value; draw(); };
       $("#lh", page).onclick = (e) => { const c = e.target.closest("[data-h]"); if (!c) return; L.heat = c.dataset.h; $$("#lh .chip", page).forEach((x) => x.classList.toggle("on", x === c)); draw(); };
       $("#lf", page).onclick = (e) => { const c = e.target.closest("[data-f]"); if (!c) return; L.filter = c.dataset.f; $$("#lf .chip", page).forEach((x) => x.classList.toggle("on", x === c)); draw(); };
-      $("#lt", page).onclick = async (e) => { const mb = e.target.closest("[data-more]"); if (mb) { e.stopPropagation(); const tr = mb.closest("tr"); tr.classList.toggle("open"); mb.textContent = tr.classList.contains("open") ? "Hide details" : "All details"; return; } const cb = e.target.closest("[data-copy]"); if (cb) { e.stopPropagation(); copyText(cb.dataset.copy); return; } const d = e.target.closest("[data-del]"); if (d) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === d.dataset.del); if (l && await deleteLead(l)) draw(); return; } const r = e.target.closest("[data-sid]"); if (r) openLead(r.dataset.sid); };
+      $("#lt", page).onclick = async (e) => { const wb = e.target.closest("[data-wa]"); if (wb) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === wb.dataset.wa); if (l) quickWhatsApp(l); return; } const cl = e.target.closest("[data-call]"); if (cl) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === cl.dataset.call); if (l) quickCall(l); return; } const mb = e.target.closest("[data-more]"); if (mb) { e.stopPropagation(); const tr = mb.closest("tr"); tr.classList.toggle("open"); mb.textContent = tr.classList.contains("open") ? "Hide details" : "All details"; return; } const cb = e.target.closest("[data-copy]"); if (cb) { e.stopPropagation(); copyText(cb.dataset.copy); return; } const d = e.target.closest("[data-del]"); if (d) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === d.dataset.del); if (l && await deleteLead(l)) draw(); return; } const r = e.target.closest("[data-sid]"); if (r) openLead(r.dataset.sid); };
       if (q.get("open")) { const sid = q.get("open"); history.replaceState(null, "", "#/leads"); openLead(sid); } } };   /* open it once, then drop ?open= so a refresh (or the auto-refresh) never re-opens it */
 });
 function leadTable() {
@@ -112,8 +112,63 @@ function leadTable() {
     ["Quotation IDs", (x) => ids(x) ? `<span class="cp"><span class="mo" style="letter-spacing:.02em">${esc(ids(x))}</span><button type="button" class="cpb" data-copy="${esc(ids(x))}" aria-label="Copy quotation IDs" title="Copy">${ic("copy")}</button></span>` : "—", "hide-m"], ["Next Follow-up", (x) => `<span ${x.next_follow_up && daysTo(x.next_follow_up) < 0 ? 'style="color:var(--bad)"' : ""}>${fdate(x.next_follow_up)}</span>`, ""], ["Next Contact Date", (x) => fdate(x.next_contact_date), "hide-m"], ["Last Contacted Date", (x) => fdate(x.last_contacted_date), "hide-m"], ["Follow-up Count", (x) => x.follow_up_count || 0, "hide-m", 1],
     ["Follow-up Notes", (x) => esc(x.follow_up_notes || "—"), "hide-m"], ["Booking Value", (x) => x.booking_value ? inr(x.booking_value) : "—", "hide-m", 1], ["Lost Reason", (x) => esc(x.lost_reason || "—"), "hide-m"], ["Source", (x) => esc(x.lead_source || "—"), "hide-m"], ["Comments", (x) => esc(x.latest_comments || "—"), "hide-m"]];
   return `<div class="gl tw"><table class="tbl"><thead><tr>${COLS.map((c) => `<th class="${c[3] ? "n" : ""}">${c[0]}</th>`).join("")}<th></th></tr></thead><tbody>
-  ${r.map((x) => `<tr class="r" data-sid="${esc(x.session_id)}">${COLS.map((c) => `<td class="${c[3] ? "n" : ""} ${c[2]}" data-l="${c[0]}">${c[1](x)}</td>`).join("")}<td class="rowact"><button type="button" class="btn ghost s more-m" data-more>All details</button><button class="btn danger s ico" data-del="${esc(x.session_id)}" aria-label="Delete lead" title="Move to recycle bin">${ic("trash")}</button></td></tr>`).join("")}</tbody></table></div><div class="cnt">${r.length} of ${L.rows.length} leads</div>`;
+  ${r.map((x) => `<tr class="r" data-sid="${esc(x.session_id)}">${COLS.map((c) => `<td class="${c[3] ? "n" : ""} ${c[2]}" data-l="${c[0]}">${c[1](x)}</td>`).join("")}<td class="rowact">${x.customer_phone ? `<button type="button" class="btn ghost s ico" data-wa="${esc(x.session_id)}" aria-label="WhatsApp" title="WhatsApp with a ready message (logs the contact)">${ic("wa")}</button><a class="btn ghost s ico" data-call="${esc(x.session_id)}" href="tel:${esc(x.customer_phone)}" aria-label="Call" title="Call (logs the contact)">${ic("phone")}</a>` : ""}<button type="button" class="btn ghost s more-m" data-more>All details</button><button class="btn danger s ico" data-del="${esc(x.session_id)}" aria-label="Delete lead" title="Move to recycle bin">${ic("trash")}</button></td></tr>`).join("")}</tbody></table></div><div class="cnt">${r.length} of ${L.rows.length} leads</div>`;
 }
+
+/* ================= QUICK CONTACT =================
+   One tap: WhatsApp (with a ready message) or Call, and the CRM logs it by itself:
+   last contacted = today, follow-ups +1, next follow-up set, status New -> Contacted -> Follow-up,
+   and a dated line in the notes. Nothing is ever sent automatically: WhatsApp opens with the
+   text filled in and Kartheek presses Send himself. */
+/* What the couple is planning, in plain words, from their latest website quotation:
+   wedding first, then engagement, reception, any other event, pre-wedding shoot last. */
+function occasion(l) {
+  const qs = (L.quotes || []).filter((q) => q.session_id === l.session_id).sort((a, b) => String(b.updated_at || b.created_at || "").localeCompare(String(a.updated_at || a.created_at || "")));
+  let names = []; try { names = (JSON.parse(qs[0]?.quote_json || "{}").lines || []).map((x) => String(x.name || "").trim()).filter((n) => n && !/album/i.test(n)); } catch {}
+  const has = (re) => names.find((n) => re.test(n));
+  const ev = has(/^wedding$/i) ? "wedding" : has(/engagement/i) ? "engagement" : has(/reception/i) ? "reception" : names.find((n) => !/pre-?wedding/i.test(n)) || (has(/pre-?wedding/i) ? "pre-wedding shoot" : "wedding");
+  const where = l.event_location ? ` in ${l.event_location}` : "", when = l.event_date && ev !== "pre-wedding shoot" ? ` on ${fshort(l.event_date)}` : "";
+  return { ev, full: `your ${ev}${where}${when}` };
+}
+/* stage: the lead status this message moves the lead to (never moves Booked / Lost / Not Interested,
+   and never moves a lead backwards). days: next reminder; null = no more reminders. */
+const QT = [
+  { id: "first", label: "Quote received", hint: "First message after they build a quote · status Contacted", days: 2, stage: "Contacted",
+    text: (l) => `Hi ${fname(l)},\n\nThis is Kartheek from Kartheek Photography. I went through the quotation you created for ${occasion(l).full}. Thank you for considering us!\n\nWould you be free for a quick call today or tomorrow? I can walk you through the coverage and help customise the package to suit what you have in mind.\n\nWarm regards,\nKartheek` },
+  { id: "f1", label: "Follow-up 1", hint: "No reply yet · status Follow-up", days: 3, stage: "Follow-up",
+    text: (l) => `Hi ${fname(l)} 😊\n\nJust checking if you got a chance to go through the quotation. If you have any questions or would like to change anything, I'm happy to help.\n\nLooking forward to hearing from you!` },
+  { id: "f2", label: "Follow-up 2", hint: "Still deciding · status Follow-up", days: 4, stage: "Follow-up",
+    text: (l) => `Hi ${fname(l)},\n\nJust wanted to reconnect regarding your ${occasion(l).ev} photography. I completely understand that choosing the right team takes time, and families usually like to discuss it together.\n\nIf you're still exploring options, I'd be happy to suggest changes to the package or answer any questions. Feel free to reach out whenever you're ready 😊` },
+  { id: "f3", label: "Follow-up 3 (final)", hint: "Last message · no more reminders after this", days: null, stage: "Follow-up",
+    text: (l) => `Hi ${fname(l)} 😊\n\nI don't want to keep disturbing you, so I'll leave it here for now. If you're still considering us, I'd be happy to connect whenever the time is right.\n\nThank you for considering Kartheek Photography. Wishing you both ${["wedding", "engagement", "reception"].includes(occasion(l).ev) ? "a beautiful " + occasion(l).ev : "beautiful celebrations"}!` },
+  { id: "call", label: "After a call", hint: "Thank them after you speak · status Negotiation", days: 3, stage: "Negotiation",
+    text: (l) => `Hi ${fname(l)},\n\nIt was nice speaking with you, and thank you for sharing your plans with me. I hope I was able to answer your questions.\n\nIf anything else comes to mind, feel free to message me here anytime. We'd love to be a part of your celebrations!` },
+  { id: "blank", label: "Open chat only", hint: "Write your own message", days: 2, stage: null, text: () => "" }];
+function fname(l) { return String(l.customer_name || "there").trim().split(/\s+/)[0]; }
+function waLink(l, text) { const n = String(l.customer_phone || "").replace(/\D/g, "").slice(-10); return `https://wa.me/91${n}${text ? "?text=" + encodeURIComponent(text) : ""}`; }
+async function logContact(l, via, label, days, stage) {
+  const today = ymd(new Date()), next = days == null ? null : ymd(new Date(Date.now() + days * 864e5));
+  const st = l.lead_status || "New";
+  const ORDER = ["New", "Contacted", "Follow-up", "Negotiation"]; const want = stage === undefined ? (st === "New" ? "Contacted" : st) : stage;
+  const lead_status = want && ORDER.includes(st) && ORDER.indexOf(want) > ORDER.indexOf(st) ? want : st;
+  const line = `${fshort(today)}: ${via} – ${label}`;
+  const closed = ["Booked", "Lost", "Not Interested"].includes(st);
+  const patch = { last_contacted_date: today, follow_up_count: (+l.follow_up_count || 0) + 1, next_follow_up: closed ? null : next, follow_up_notes: (line + (l.follow_up_notes ? "\n" + l.follow_up_notes : "")).slice(0, 4000), ...(lead_status !== st ? { lead_status } : {}) };
+  try { await api.patch("/leads/" + encodeURIComponent(l.session_id), patch); Object.assign(l, patch); $("#lt") && ($("#lt").innerHTML = leadTable()); toast(`Logged ${via.toLowerCase()} · ${next ? "next follow-up " + fshort(next) : "no more follow-ups planned"}`); return true; }
+  catch (e) { toast("Opened, but could not log it: " + e.message, true); return false; }
+}
+/* The message that comes next for this couple, read from the last WhatsApp the CRM logged in the notes. */
+function nextMsg(l) {
+  const m = String(l.follow_up_notes || "").match(/WhatsApp – (Quote received|Follow-up 1|Follow-up 2|Follow-up 3 \(final\)|After a call)/);
+  return !m ? "first" : { "Quote received": "f1", "Follow-up 1": "f2", "Follow-up 2": "f3", "After a call": "f1" }[m[1]] || null;
+}
+function quickWhatsApp(l, after) {
+  if (!l.customer_phone) return toast("No phone number for this lead", true);
+  const o = overlay({ kicker: "WhatsApp " + (l.customer_phone || ""), title: esc(l.customer_name || "Lead"),
+    body: `<p class="mut sm">Pick a message. WhatsApp opens with it filled in, you check it and press Send. Choose <b>WhatsApp Business</b> if your phone asks which app.</p><div class="stack gap-s" style="margin-top:14px">${(() => { const nx = nextMsg(l); return [...QT].sort((a, b) => (b.id === nx) - (a.id === nx)); })().map((t, i) => `<a class="opt ${t.id === nextMsg(l) ? "pri" : ""}" data-t="${t.id}" target="_blank" rel="noopener" href="${esc(waLink(l, t.text(l)))}" style="text-decoration:none"><b>${t.label}</b><span>${t.hint}${t.days == null ? " · no further follow-up" : ` · next follow-up in ${t.days} days`}</span></a>`).join("")}</div>` });
+  o.box.addEventListener("click", (e) => { const a = e.target.closest("[data-t]"); if (!a) return; const t = QT.find((x) => x.id === a.dataset.t); setTimeout(() => o.close(), 50); logContact(l, "WhatsApp", t.label, t.days, t.stage).then((ok) => ok && after && after()); });
+}
+function quickCall(l, after) { logContact(l, "Call", "Called", 2, "Contacted").then((ok) => ok && after && after()); }
 
 /* Export: every lead (all time, all statuses) with every CRM field, as a CSV that opens in
    Google Sheets, Excel or LibreOffice. Read-only: it changes nothing in the database. */
@@ -160,7 +215,7 @@ async function openLead(sid) {
   const qs = (L.quotes || []).filter((q) => q.session_id === sid);
   const booked = !!l.booking_id;
   const o = overlay({ kind: "drawer", kicker: l.lead_status || "New", title: esc(l.customer_name || "Unnamed lead"), body: `
-  <div class="row" style="margin-bottom:14px">${l.customer_phone ? `<a class="chip" href="tel:${esc(l.customer_phone)}">${ic("phone")} ${esc(l.customer_phone)}</a>` : ""}${l.customer_phone ? `<a class="chip" target="_blank" rel="noopener" href="https://wa.me/91${esc(String(l.customer_phone).replace(/\D/g, "").slice(-10))}">WhatsApp</a>` : ""}${l.customer_email ? `<a class="chip" href="mailto:${esc(l.customer_email)}">${ic("mail")} ${esc(l.customer_email)}</a>` : ""}</div>
+  <div class="row" style="margin-bottom:14px">${l.customer_phone ? `<a class="chip" id="d-call" href="tel:${esc(l.customer_phone)}">${ic("phone")} ${esc(l.customer_phone)}</a><button type="button" class="chip" id="d-wa">${ic("wa")} WhatsApp</button>` : ""}${l.customer_email ? `<a class="chip" href="mailto:${esc(l.customer_email)}">${ic("mail")} ${esc(l.customer_email)}</a>` : ""}</div>
   <div class="mini" style="margin-bottom:16px"><div><span class="mo">Quote</span><b>${l.latest_quotation_value ? inrK(l.latest_quotation_value) : "—"}</b></div><div><span class="mo">Event</span><b style="font-size:15px">${fdate(l.event_date)}</b></div><div><span class="mo">Location</span><b style="font-size:15px">${esc(l.event_location || "—")}</b></div></div>
   ${isActive(l) ? `<div class="warnbox" style="border-color:rgba(224,169,109,.5)">${ic("pulse")} <b>${esc(l.customer_name || "This lead")}</b> was back on the website <b>${ago(l.last_activity_at)}</b>, after your last contact. A good time to call.</div>` : ""}${(l.lead_status === "Booked" && !booked) ? `<div class="warnbox">This lead is marked <b>Booked</b> but has no booking yet, so it is missing from Bookings and Deliverables. Tap <b>Book couple</b> below to create it.</div>` : ""}<form id="lfm" class="stack"><div class="fgrid"><div class="fld"><label>Status</label><select class="in" name="lead_status">${STATUSES.map((s) => `<option ${s === (l.lead_status || "New") ? "selected" : ""}>${s}</option>`).join("")}</select></div>
   <div class="fld"><label>Interest</label><select class="in" name="interest"><option value="">Not set</option>${INTERESTS.map((i) => `<option ${l.interest === i ? "selected" : ""}>${i}</option>`).join("")}</select></div>
@@ -179,6 +234,9 @@ async function openLead(sid) {
   api.get("/quotes?session_id=" + encodeURIComponent(sid)).then((r) => { const el = $("#cq", o.box); if (el && r.quotes.length) el.innerHTML = `<div class="row sp" style="margin-top:16px"><h3>Negotiated quotations</h3><span class="mo">${r.quotes.length}</span></div>` + r.quotes.map(crmDetail).join(""); }).catch(() => {});
   o.box.addEventListener("click", (e) => { const cb = e.target.closest("[data-copy]"); if (cb) copyText(cb.dataset.copy); });
   attachDates(o.box); const form = $("#lfm", o.box);
+  const refill = () => { const f = $("#lfm", o.box); if (!f) return; f.lead_status.value = l.lead_status || "New"; f.last_contacted_date.value = (l.last_contacted_date || "").slice(0, 10); f.follow_up_count.value = l.follow_up_count || 0; f.next_follow_up.value = (l.next_follow_up || "").slice(0, 10); f.follow_up_notes.value = l.follow_up_notes || ""; };
+  $("#d-wa", o.box)?.addEventListener("click", () => quickWhatsApp(l, refill));
+  $("#d-call", o.box)?.addEventListener("click", () => quickCall(l, refill));
   const toPatch = () => { const d = readForm(form); return { lead_status: d.lead_status, next_follow_up: d.next_follow_up || null, last_contacted_date: d.last_contacted_date || null, follow_up_count: +d.follow_up_count || 0, booking_value: d.booking_value === "" ? null : +d.booking_value, lost_reason: d.lost_reason, follow_up_notes: d.follow_up_notes, ...((d.interest || null) !== (l.interest || null) ? { interest: d.interest || null } : {}), ...((d.interest_note || null) !== (l.interest_note || null) ? { interest_note: d.interest_note || null } : {}), ...((d.lead_source || null) !== (l.lead_source || null) ? { lead_source: d.lead_source || null } : {}) }; };
   const bookIt = (btn) => act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); const bid = await bookLead(sid); if (!bid) return; o.close(); go("/bookings/" + bid); }, "Couple booked");
   $("#d-save", o.box).onclick = async (e) => { const btn = e.currentTarget, from = l.lead_status || "New", to = toPatch().lead_status;
