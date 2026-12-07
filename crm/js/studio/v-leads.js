@@ -135,13 +135,13 @@ function occasion(l) {
 const QT = [
   { id: "first", label: "Quote received", hint: "First message after they build a quote · status Contacted", days: 2, stage: "Contacted",
     text: (l) => `Hi ${fname(l)},\n\nThis is Kartheek from Kartheek Photography. I went through the quotation you created for ${occasion(l).full}. Thank you for considering us!\n\nWould you be free for a quick call today or tomorrow? I can walk you through the coverage and help customise the package to suit what you have in mind.\n\nWarm regards,\nKartheek` },
-  { id: "f1", label: "Follow-up 1", hint: "No reply yet · status Follow-up", days: 3, stage: "Follow-up",
+  { id: "f1", label: "Follow-up 1", hint: "No reply yet · status Follow-up", days: 2, stage: "Follow-up",
     text: (l) => `Hi ${fname(l)} 😊\n\nJust checking if you got a chance to go through the quotation. If you have any questions or would like to change anything, I'm happy to help.\n\nLooking forward to hearing from you!` },
-  { id: "f2", label: "Follow-up 2", hint: "Still deciding · status Follow-up", days: 4, stage: "Follow-up",
+  { id: "f2", label: "Follow-up 2", hint: "Still deciding · status Follow-up", days: 2, stage: "Follow-up",
     text: (l) => `Hi ${fname(l)},\n\nJust wanted to reconnect regarding your ${occasion(l).ev} photography. I completely understand that choosing the right team takes time, and families usually like to discuss it together.\n\nIf you're still exploring options, I'd be happy to suggest changes to the package or answer any questions. Feel free to reach out whenever you're ready 😊` },
   { id: "f3", label: "Follow-up 3 (final)", hint: "Last message", days: null, stage: "Follow-up",
     text: (l) => `Hi ${fname(l)} 😊\n\nI don't want to keep disturbing you, so I'll leave it here for now. If you're still considering us, I'd be happy to connect whenever the time is right.\n\nThank you for considering Kartheek Photography. Wishing you both ${["wedding", "engagement", "reception"].includes(occasion(l).ev) ? "a beautiful " + occasion(l).ev : "beautiful celebrations"}!` },
-  { id: "call", label: "After a call", hint: "Thank them after you speak · status Negotiation", days: 3, stage: "Negotiation",
+  { id: "call", label: "After a call", hint: "Thank them after you speak · status Negotiation", days: 2, stage: "Negotiation",
     text: (l) => `Hi ${fname(l)},\n\nIt was nice speaking with you, and thank you for sharing your plans with me. I hope I was able to answer your questions.\n\nIf anything else comes to mind, feel free to message me here anytime. We'd love to be a part of your celebrations!` },
   { id: "blank", label: "Open chat only", hint: "Write your own message", days: 2, stage: null, text: () => "" }];
 function fname(l) { return String(l.customer_name || "there").trim().split(/\s+/)[0]; }
@@ -150,10 +150,12 @@ async function logContact(l, via, label, days, stage) {
   const today = ymd(new Date()), next = days == null ? null : ymd(new Date(Date.now() + days * 864e5));
   const st = l.lead_status || "New";
   const ORDER = ["New", "Contacted", "Follow-up", "Negotiation"]; const want = stage === undefined ? (st === "New" ? "Contacted" : st) : stage;
-  const lead_status = want && ORDER.includes(st) && ORDER.indexOf(want) > ORDER.indexOf(st) ? want : st;
+  /* Follow-up messages always show the lead as "Follow-up" (even after a call, because the couple has gone quiet);
+     other messages only move a lead forward. Booked / Lost / Not Interested are never touched. */
+  const lead_status = !want || !ORDER.includes(st) ? st : want === "Follow-up" && /^Follow-up/.test(label) ? want : ORDER.indexOf(want) > ORDER.indexOf(st) ? want : st;
   const line = `${fshort(today)}: ${via} – ${label}`;
   const closed = ["Booked", "Lost", "Not Interested"].includes(st);
-  const patch = { last_contacted_date: today, follow_up_count: (+l.follow_up_count || 0) + 1, next_follow_up: closed ? null : next, follow_up_notes: (line + (l.follow_up_notes ? "\n" + l.follow_up_notes : "")).slice(0, 4000), ...(lead_status !== st ? { lead_status } : {}) };
+  const patch = { last_contacted_date: today, follow_up_count: (+l.follow_up_count || 0) + (/^Follow-up/.test(label) ? 1 : 0),   /* only the follow-up messages count as follow-ups */ next_follow_up: closed ? null : next, follow_up_notes: (line + (l.follow_up_notes ? "\n" + l.follow_up_notes : "")).slice(0, 4000), ...(lead_status !== st ? { lead_status } : {}) };
   try { await api.patch("/leads/" + encodeURIComponent(l.session_id), patch); Object.assign(l, patch); $("#lt") && ($("#lt").innerHTML = leadTable()); toast(`Logged ${via === "Note" ? label.toLowerCase() : via.toLowerCase()} · ${next ? "next follow-up " + fshort(next) : "no more follow-ups planned"}`); return true; }
   catch (e) { toast("Opened, but could not log it: " + e.message, true); return false; }
 }
@@ -172,7 +174,7 @@ function nextMsg(l) {
 /* Spoke / replied: you talked on the phone, or they answered on WhatsApp. Moves the lead to
    Negotiation, records today as last contacted and pushes the next reminder 3 days out,
    so no follow-up message is suggested while the conversation is going on. */
-function quickSpoke(l, after) { logContact(l, "Note", "Spoke / replied", 3, "Negotiation").then((ok) => ok && after && after()); }
+function quickSpoke(l, after) { logContact(l, "Note", "Spoke / replied", 2, "Negotiation").then((ok) => ok && after && after()); }
 function quickWhatsApp(l, after) {
   if (!l.customer_phone) return toast("No phone number for this lead", true);
   const o = overlay({ kicker: "WhatsApp " + (l.customer_phone || ""), title: esc(l.customer_name || "Lead"),
