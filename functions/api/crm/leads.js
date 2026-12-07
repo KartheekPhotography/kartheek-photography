@@ -126,8 +126,14 @@ export async function onRequestPatch({ request, env, params }) {
   try {
     // Create the manual CRM row on first edit; quote_sessions remains the source of enquiry data.
     await env.DB.prepare(`INSERT OR IGNORE INTO lead_crm (session_id, lead_status) VALUES (?, 'New')`).bind(sessionId).run();
+    const prevRow = body.lead_status !== undefined ? await env.DB.prepare(`SELECT lead_status, client_id FROM lead_crm WHERE session_id = ?`).bind(sessionId).first() : null;
     await env.DB.prepare(`UPDATE lead_crm SET ${updates.join(", ")} WHERE session_id = ?`).bind(...values).run();
     await recordAudit(env, "owner", "update_lead", "lead", sessionId, { fields: Object.keys(body) });
+    // Moving a lead OUT of Booked cancels its booking, so it leaves Bookings (Active) and the dashboard; nothing is deleted (see Bookings > Cancelled).
+    if (prevRow && prevRow.lead_status === "Booked" && body.lead_status && body.lead_status !== "Booked") {
+      const cid = prevRow.client_id || (await env.DB.prepare(`SELECT id FROM clients WHERE source_session_id = ?`).bind(sessionId).first())?.id;
+      if (cid) await env.DB.prepare(`UPDATE bookings SET status='cancelled', updated_at=? WHERE client_id=? AND status IN ('booked','in_progress')`).bind(new Date().toISOString().replace("T", " ").replace(/\.\d{3}Z$/, ""), cid).run();
+    }
     // Booked means booked: make sure the couple has a booking (timeline, costs, payments, deliverables).
     let booking_id = null, choice = null;
     if (body.lead_status === "Booked") {

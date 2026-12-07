@@ -446,7 +446,7 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 
 /* mobile lead / list cards: clearly separate boxes */
 @media (max-width:760px){
-  .tbl tr.r{margin:0 0 20px;background:#141417;border:1px solid rgba(224,169,109,.28);box-shadow:0 10px 26px -10px rgba(0,0,0,.85),0 0 0 4px rgba(10,10,12,.55);position:relative;overflow:hidden}
+  .tbl tr.r{margin:0 0 20px;background:#141417;border:1px solid rgba(224,169,109,.28);box-shadow:0 10px 26px -10px rgba(0,0,0,.85);position:relative;overflow:hidden}
   .tbl tr.r:last-child{margin-bottom:6px}
   .tbl tr.r.open{border-color:rgba(224,169,109,.5)}
   .tbl td.rowact{justify-content:flex-start;gap:10px;padding-left:0;padding-right:0}

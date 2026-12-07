@@ -143,7 +143,7 @@ const QT = [
     text: (l) => `Hi ${fname(l)} 😊\n\nI don't want to keep disturbing you, so I'll leave it here for now. If you're still considering us, I'd be happy to connect whenever the time is right.\n\nThank you for considering Kartheek Photography. Wishing you both ${["wedding", "engagement", "reception"].includes(occasion(l).ev) ? "a beautiful " + occasion(l).ev : "beautiful celebrations"}!` },
   { id: "call", label: "After a call", hint: "Thank them after you speak · status Negotiation", days: 2, stage: "Negotiation",
     text: (l) => `Hi ${fname(l)},\n\nIt was nice speaking with you, and thank you for sharing your plans with me. I hope I was able to answer your questions.\n\nIf anything else comes to mind, feel free to message me here anytime. We'd love to be a part of your celebrations!` },
-  { id: "blank", label: "Open chat only", hint: "Write your own message", days: 2, stage: null, text: () => "" }];
+  { id: "blank", label: "Open chat only", hint: "Write your own message · New becomes Contacted", days: 2, stage: "Contacted", text: () => "" }];
 function fname(l) { return String(l.customer_name || "there").trim().split(/\s+/)[0]; }
 function waLink(l, text) { const n = String(l.customer_phone || "").replace(/\D/g, "").slice(-10); return `https://wa.me/91${n}${text ? "?text=" + encodeURIComponent(text) : ""}`; }
 async function logContact(l, via, label, days, stage) {
@@ -255,7 +255,7 @@ async function openLead(sid) {
   const bookIt = (btn) => act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); const bid = await bookLead(sid); if (!bid) return; o.close(); go("/bookings/" + bid); }, "Couple booked");
   $("#d-save", o.box).onclick = async (e) => { const btn = e.currentTarget, from = l.lead_status || "New", to = toPatch().lead_status;
     if (to === "Booked" && !l.booking_id) { if (await confirmBox({ title: "Book this couple?", message: `Marking <b>${esc(l.customer_name || "this lead")}</b> as Booked also creates the booking: client, event timeline, cost sheet and payment schedule from the latest quotation, so they appear in Bookings and Deliverables.`, confirm: "Book couple" })) bookIt(btn); return; }
-    if (to !== from && !(await confirmBox({ title: "Change lead status?", message: `${esc(l.customer_name || "This lead")} will move from <b>${esc(from)}</b> to <b>${esc(to)}</b>.${from === "Booked" ? " The couple stays in Bookings, but the lead will no longer show as Booked." : ""}`, confirm: "Change status" }))) return;
+    if (to !== from && !(await confirmBox({ title: "Change lead status?", message: `${esc(l.customer_name || "This lead")} will move from <b>${esc(from)}</b> to <b>${esc(to)}</b>.${from === "Booked" ? " Its booking is cancelled: it leaves Bookings and the dashboard (you can still find it under Bookings → Cancelled)." : ""}`, confirm: "Change status" }))) return;
     act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); Object.assign(l, toPatch()); $("#lt") && ($("#lt").innerHTML = leadTable()); o.close(); }, "Lead saved"); };
   const toQuote = async (btn) => act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); const r = await api.post("/quotes", { session_id: sid }); o.close(); go("/quotes/" + r.id); });
   $("#d-quote", o.box)?.addEventListener("click", (e) => toQuote(e.currentTarget));

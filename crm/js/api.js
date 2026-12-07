@@ -19,6 +19,8 @@ async function request(method, path, body) {
     credentials: 'include',
   };
   if (body !== undefined) opts.body = JSON.stringify(body);
+  /* keepalive: a save started just before the phone switches to WhatsApp (or a call) still reaches the server */
+  if (method !== 'GET' && opts.body && opts.body.length < 60000) opts.keepalive = true;
 
   const res = await fetch(`${BASE}${path}`, opts);
   const data = await res.json().catch(() => ({}));

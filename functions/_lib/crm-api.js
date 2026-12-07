@@ -119,7 +119,13 @@ async function childCrud(env, bookingId, name, method, childId, body) {
 /* ------------------------------------------------------------------ */
 /* Bookings                                                            */
 /* ------------------------------------------------------------------ */
+/* A lead that is no longer Booked has no live booking: cancel any left over (kept under Cancelled, nothing deleted). */
+async function reconcileUnbooked(env) {
+  try { await env.DB.prepare(`UPDATE bookings SET status='cancelled', updated_at=? WHERE status IN ('booked','in_progress') AND client_id IN (
+      SELECT c.id FROM clients c JOIN lead_crm lc ON lc.session_id=c.source_session_id WHERE lc.lead_status!='Booked')`).bind(nowText()).run(); } catch {}
+}
 async function listBookings(env) {
+  await reconcileUnbooked(env);
   const rows = await all(env, `SELECT b.id, b.title, b.event_type, b.status, b.booked_on, b.agreed_total, b.discount_total, b.client_id,
       c.name AS client_name, c.partner_name, c.phone, c.email, c.city,
       (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.booking_id=b.id) AS paid,
@@ -519,6 +525,7 @@ async function sendDriveLink(env, bookingId, body) {
 /* Overview                                                            */
 /* ------------------------------------------------------------------ */
 async function overview(env, range = "all") {
+  await reconcileUnbooked(env);
   const { ymd } = istParts();
   const since = range === "today" ? ymd : range === "month" ? ymd.slice(0, 8) + "01" : "0000-01-01";
   const in30 = addDays(ymd, 30), in7 = addDays(ymd, 7);
@@ -694,6 +701,16 @@ export async function bookFromSession(env, sessionId, { quoteId = "", title = ""
   if (!client) return { error: "lead_not_found", status: 404 };
   const live = await one(env, `SELECT id FROM bookings WHERE client_id=? AND status!='cancelled' ORDER BY created_at DESC LIMIT 1`, client.id);
   if (live) return { booking_id: live.id, existing: true };
+  /* Booked again after being un-booked: bring the same booking back with all its data (events, payments, costs, deliverables), not a new one. */
+  const old = await one(env, `SELECT id, agreed_total FROM bookings WHERE client_id=? AND status='cancelled' ORDER BY updated_at DESC, created_at DESC LIMIT 1`, client.id);
+  if (old && !mode) {
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE bookings SET status='booked', updated_at=? WHERE id=?`).bind(nowText(), old.id),
+      env.DB.prepare(`UPDATE lead_crm SET lead_status='Booked', booking_value=?, client_id=?, updated_at=? WHERE session_id=?`).bind(old.agreed_total, client.id, nowText(), sessionId),
+    ]);
+    await audit(env, "rebook", "booking", old.id, {});
+    return { booking_id: old.id, existing: true, reactivated: true };
+  }
   /* Same phone number already has a live booking from another enquiry: ask whether to add to it, replace it, or start a new one. */
   const ph = String(client.phone || "").replace(/\D/g, "").slice(-10);
   if (ph.length === 10 && !mode) {

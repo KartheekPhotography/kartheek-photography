@@ -94,7 +94,7 @@ export async function onRequestGet({ request, env }) {
       // Upcoming events (30 days)
       env.DB.prepare(`SELECT COUNT(*) as count FROM booking_events
         WHERE event_date BETWEEN date('now') AND date('now', '+30 days')
-        AND status = 'planned'`).first(),
+        AND status = 'planned' AND booking_id IN (SELECT id FROM bookings WHERE status != 'cancelled')`).first(),
       // Follow-ups due
       env.DB.prepare(`SELECT COUNT(*) as count FROM lead_crm
         WHERE next_follow_up IS NOT NULL
