@@ -441,3 +441,5 @@ button.swb{appearance:none;-webkit-appearance:none;font:500 15px var(--bd,inheri
 button.swb:hover{border-color:#e0a96d;box-shadow:0 0 26px -8px rgba(224,169,109,.6);transform:translateY(-1px)}
 button.swb:active{transform:none;background:rgba(224,169,109,.18)}
 button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,169,109,.08));color:#fff6e6;border-color:#e0a96d;box-shadow:0 0 28px -6px rgba(224,169,109,.6),inset 0 0 16px rgba(224,169,109,.16)}
+/* Session ID / Quotation ID cells: never cut the copy button off with a stray ellipsis (it looked like a full stop) */
+.tbl td:has(> .cp){max-width:none;text-overflow:clip}
