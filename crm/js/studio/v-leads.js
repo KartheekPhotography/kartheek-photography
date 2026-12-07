@@ -146,6 +146,11 @@ const QT = [
   { id: "blank", label: "Open chat only", hint: "Write your own message · New becomes Contacted", days: 2, stage: "Contacted", text: () => "" }];
 function fname(l) { return String(l.customer_name || "there").trim().split(/\s+/)[0]; }
 function waLink(l, text) { const n = String(l.customer_phone || "").replace(/\D/g, "").slice(-10); return `https://wa.me/91${n}${text ? "?text=" + encodeURIComponent(text) : ""}`; }
+/* Retry any contact log that did not reach the server (the phone left the app for WhatsApp before it finished). */
+async function flushPending() {
+  try { for (const k of Object.keys(localStorage)) { if (!k.startsWith("kp_pending_")) continue; const body = JSON.parse(localStorage.getItem(k) || "null"); if (!body) { localStorage.removeItem(k); continue; } await api.patch("/leads/" + encodeURIComponent(k.slice(11)), body); localStorage.removeItem(k); } } catch {}
+}
+flushPending(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") flushPending(); });
 async function logContact(l, via, label, days, stage) {
   const today = ymd(new Date()), next = days == null ? null : ymd(new Date(Date.now() + days * 864e5));
   const st = l.lead_status || "New";
@@ -156,14 +161,26 @@ async function logContact(l, via, label, days, stage) {
   const line = `${fshort(today)}: ${via} – ${label}`;
   const closed = ["Booked", "Lost", "Not Interested"].includes(st);
   const patch = { last_contacted_date: today, follow_up_count: (+l.follow_up_count || 0) + (/^Follow-up/.test(label) ? 1 : 0),   /* only the follow-up messages count as follow-ups */ next_follow_up: closed ? null : next, follow_up_notes: (line + (l.follow_up_notes ? "\n" + l.follow_up_notes : "")).slice(0, 4000), ...(lead_status !== st ? { lead_status } : {}) };
-  try { await api.patch("/leads/" + encodeURIComponent(l.session_id), patch); Object.assign(l, patch); $("#lt") && ($("#lt").innerHTML = leadTable()); toast(`Logged ${via === "Note" ? label.toLowerCase() : via.toLowerCase()} · ${next ? "next follow-up " + fshort(next) : "no more follow-ups planned"}`); return true; }
+  const pk = "kp_pending_" + l.session_id; try { localStorage.setItem(pk, JSON.stringify(patch)); } catch {}   /* if the phone switches to WhatsApp before the save lands, it is retried next time the app is open */
+  try { await api.patch("/leads/" + encodeURIComponent(l.session_id), patch); try { localStorage.removeItem(pk); } catch {} Object.assign(l, patch); $("#lt") && ($("#lt").innerHTML = leadTable()); toast(`Logged ${via === "Note" ? label.toLowerCase() : via.toLowerCase()} · ${next ? "next follow-up " + fshort(next) : "no more follow-ups planned"}`); return true; }
   catch (e) { toast("Opened, but could not log it: " + e.message, true); return false; }
 }
 /* The message that comes next for this couple, from the newest action the CRM logged in the notes:
    a WhatsApp template moves the sequence on, a call suggests "After a call", and "Spoke / replied"
    just pushes the reminder out; when it comes due, the next follow-up in the sequence is suggested. */
 function nextMsg(l) {
-  for (const line of String(l.follow_up_notes || "").split("\n")) {
+  const st = l.lead_status || "New", lines = String(l.follow_up_notes || "").split("\n").filter(Boolean);
+  /* The status the newest logged action leaves a lead in. If the status was changed by hand since (it no longer matches), suggest from the status instead. */
+  const stageOf = (line) => /Spoke \/ replied|After a call/.test(line) ? "Negotiation" : /Follow-up \d/.test(line) ? "Follow-up" : /Quote received|Call – Called|Open chat only/.test(line) ? "Contacted" : null;
+  const last = lines.length ? stageOf(lines[0]) : null;
+  if (!lines.length || (last && last !== st)) {
+    if (st === "New") return "first";
+    if (st === "Contacted") return "f1";
+    if (st === "Follow-up") { const n = +l.follow_up_count || 0; return n <= 0 ? "f1" : n === 1 ? "f2" : "f3"; }
+    if (st === "Negotiation") return "call";
+    return null;
+  }
+  for (const line of lines) {
     if (/Spoke \/ replied/.test(line)) continue;   // a chat or call only delays the sequence, it never resets it
     if (/Call – Called/.test(line)) return "call";
     const m = line.match(/WhatsApp – (Quote received|Follow-up 1|Follow-up 2|Follow-up 3 \(final\)|After a call)/);
