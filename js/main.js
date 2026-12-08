@@ -989,3 +989,38 @@ addEventListener('keydown', e => {
 
   update();
 })();
+
+/* Good to know: each answer slides open and closed instead of jumping.
+   Without JavaScript, or with reduced motion turned on, the questions still open and close normally. */
+(function () {
+  try {
+    if (!window.Element || !Element.prototype.animate) return;
+    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.querySelectorAll('.tbox.faq details').forEach(function (d) {
+      var s = d.querySelector('summary'), body = d.querySelector('p');
+      if (!s || !body) return;
+      var anim = null, closing = false;
+      s.addEventListener('click', function (e) {
+        if (reduce) return;
+        e.preventDefault();
+        var from = d.open ? body.getBoundingClientRect().height : 0;
+        if (anim) { anim.cancel(); anim = null; }
+        body.style.overflow = 'hidden';
+        var pb = getComputedStyle(body).paddingBottom;   // animated too, so nothing jumps at either end
+        var done = function () { body.style.overflow = ''; anim = null; };
+        if (!d.open || closing) {                       // open (or reverse a close that is still running)
+          closing = false; d.classList.remove('is-closing'); d.open = true;
+          var to = body.scrollHeight;
+          anim = body.animate([{ height: from + 'px', paddingBottom: from ? pb : '0px', opacity: from ? 1 : 0 }, { height: to + 'px', paddingBottom: pb, opacity: 1 }],
+            { duration: 340, easing: 'cubic-bezier(.2,.7,.2,1)' });
+          anim.onfinish = done;
+        } else {                                        // close
+          closing = true; d.classList.add('is-closing');
+          anim = body.animate([{ height: from + 'px', paddingBottom: pb, opacity: 1 }, { height: '0px', paddingBottom: '0px', opacity: 0 }],
+            { duration: 280, easing: 'cubic-bezier(.4,0,.2,1)' });
+          anim.onfinish = function () { d.open = false; closing = false; d.classList.remove('is-closing'); done(); };
+        }
+      });
+    });
+  } catch (e) {}
+})();

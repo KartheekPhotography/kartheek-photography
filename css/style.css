@@ -2090,6 +2090,14 @@ input[aria-invalid="true"], button[aria-invalid="true"] {
 .tbox.faq details[open] summary { color:var(--amber) }
 .tbox.faq details[open] summary::after { transform:translateY(-50%) rotate(45deg) }
 .tbox.faq details p { color:var(--mut); margin:0; padding:0 0 14px; line-height:1.6; font-size:.95em }
+/* No blue flash when a question is tapped on phones; keyboard users still get a visible focus ring. */
+.tbox.faq summary { -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none }
+.tbox.faq summary:focus { outline:none }
+.tbox.faq summary:focus-visible { outline:1px solid var(--amber); outline-offset:4px; border-radius:6px }
+.tbox.faq details p { box-sizing:border-box }
+.tbox.faq summary::after { transition:transform .32s cubic-bezier(.2,.7,.2,1) }
+.tbox.faq details.is-closing summary { color:var(--fg) }
+.tbox.faq details.is-closing summary::after { transform:translateY(-50%) }
 /* side column now has 3 cards: only the last one stretches to the form's bottom edge */
 .enq .side { grid-template-rows:auto auto 1fr }
 @media (max-width:860px) { .enq .side { grid-template-rows:none } }
