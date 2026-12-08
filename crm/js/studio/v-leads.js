@@ -143,7 +143,7 @@ const QT = [
     text: (l) => `Hi ${fname(l)} 😊\n\nI don't want to keep disturbing you, so I'll leave it here for now. If you're still considering us, I'd be happy to connect whenever the time is right.\n\nThank you for considering Kartheek Photography. Wishing you both ${["wedding", "engagement", "reception"].includes(occasion(l).ev) ? "a beautiful " + occasion(l).ev : "beautiful celebrations"}!` },
   { id: "call", label: "After a call", hint: "Thank them after you speak · status Negotiation", days: 2, stage: "Negotiation",
     text: (l) => `Hi ${fname(l)},\n\nIt was nice speaking with you, and thank you for sharing your plans with me. I hope I was able to answer your questions.\n\nIf anything else comes to mind, feel free to message me here anytime. We'd love to be a part of your celebrations!` },
-  { id: "blank", label: "Open chat only", hint: "Write your own message · New becomes Contacted", days: 2, stage: "Contacted", text: () => "" }];
+  { id: "blank", label: "Just open the chat", hint: "Read their messages or write your own · nothing in the CRM changes", days: null, stage: null, text: () => "", noLog: true }];
 function fname(l) { return String(l.customer_name || "there").trim().split(/\s+/)[0]; }
 function waLink(l, text) { const n = String(l.customer_phone || "").replace(/\D/g, "").slice(-10); return `https://wa.me/91${n}${text ? "?text=" + encodeURIComponent(text) : ""}`; }
 /* Retry any contact log that did not reach the server (the phone left the app for WhatsApp before it finished). */
@@ -195,8 +195,8 @@ function quickSpoke(l, after) { logContact(l, "Note", "Spoke / replied", 2, "Neg
 function quickWhatsApp(l, after) {
   if (!l.customer_phone) return toast("No phone number for this lead", true);
   const o = overlay({ kicker: "WhatsApp " + (l.customer_phone || ""), title: esc(l.customer_name || "Lead"),
-    body: `<p class="mut sm">Pick a message. WhatsApp opens with it filled in, you check it and press Send. Choose <b>WhatsApp Business</b> if your phone asks which app.</p><div class="stack gap-s" style="margin-top:14px">${(() => { const nx = nextMsg(l); return [...QT].sort((a, b) => (b.id === nx) - (a.id === nx)); })().map((t, i) => `<a class="opt ${t.id === nextMsg(l) ? "pri" : ""}" data-t="${t.id}" target="_blank" rel="noopener" href="${esc(waLink(l, t.text(l)))}" style="text-decoration:none"><b>${t.label}</b><span>${t.hint}${t.days == null ? " · no further follow-up" : ` · next follow-up in ${t.days} days`}</span></a>`).join("")}</div>` });
-  o.box.addEventListener("click", (e) => { const a = e.target.closest("[data-t]"); if (!a) return; const t = QT.find((x) => x.id === a.dataset.t); setTimeout(() => o.close(), 50); logContact(l, "WhatsApp", t.label, t.days, t.stage).then((ok) => ok && after && after()); });
+    body: `<p class="mut sm">Pick a message. WhatsApp opens with it filled in, you check it and press Send. Choose <b>WhatsApp Business</b> if your phone asks which app.</p><div class="stack gap-s" style="margin-top:14px">${(() => { const nx = nextMsg(l); return [...QT].sort((a, b) => (b.id === nx) - (a.id === nx)); })().map((t, i) => `<a class="opt ${t.id === nextMsg(l) ? "pri" : ""}" data-t="${t.id}" target="_blank" rel="noopener" href="${esc(waLink(l, t.text(l)))}" style="text-decoration:none"><b>${t.label}</b><span>${t.hint}${t.noLog ? "" : (t.days == null ? " · no further follow-up" : ` · next follow-up in ${t.days} days`)}</span></a>`).join("")}</div>` });
+  o.box.addEventListener("click", (e) => { const a = e.target.closest("[data-t]"); if (!a) return; const t = QT.find((x) => x.id === a.dataset.t); setTimeout(() => o.close(), 50); if (t.noLog) return; logContact(l, "WhatsApp", t.label, t.days, t.stage).then((ok) => ok && after && after()); });
 }
 function quickCall(l, after) { logContact(l, "Call", "Called", 2, "Contacted").then((ok) => ok && after && after()); }
 
