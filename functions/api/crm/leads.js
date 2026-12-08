@@ -107,6 +107,8 @@ export async function onRequestPatch({ request, env, params }) {
   if ("lead_source" in body) { const v = body.lead_source; body.lead_source = (v === "" || v == null) ? null : String(v).slice(0, 60); }
   if ("interest" in body) { const v = body.interest; if (v === "" || v == null) body.interest = null; else if (!["Hot", "Warm", "Cold"].includes(v)) return json(400, { success: false, code: "bad_interest" }); }
   if (typeof body.interest_note === "string") body.interest_note = body.interest_note.slice(0, 200);
+  // A closed lead (Booked / Lost / Not Interested) has no follow-ups to do: clear its dates.
+  if (["Booked", "Lost", "Not Interested"].includes(body.lead_status)) { body.next_follow_up = null; body.next_contact_date = null; }
   const updates = [];
   const values = [];
 
