@@ -12,6 +12,7 @@ const LEADS_SQL = `SELECT
         (SELECT q.event_date FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS event_date,
         (SELECT CAST(json_extract(q.quote_json,'$.total') AS REAL) FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS latest_quotation_value,
         (SELECT q.status FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS latest_quotation_status,
+        (SELECT json_extract(q.quote_json,'$.budget') FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS budget_range,
         (SELECT q.comments FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS latest_comments,
         (SELECT COUNT(*) FROM quote_revisions qr JOIN quotes q ON q.id=qr.quote_id WHERE q.session_id=qs.session_id) AS version_count
       FROM quote_sessions qs LEFT JOIN lead_crm lc ON lc.session_id=qs.session_id

@@ -52,6 +52,8 @@ export async function onRequestPost(context) {
     if (!body.selection || !body.quote || !Array.isArray(body.quote.lines) || !Number.isFinite(body.quote.total)) {
       return json(400, { success: false, code: "invalid_quote", message: "Quotation details are incomplete." });
     }
+    // Planned budget travels inside the quote; anything other than the form choices is dropped.
+    if ("budget" in body.quote && !["1-1.5", "1.5-2", "2-2.5", "2.5-3", "3+", "undecided"].includes(body.quote.budget)) delete body.quote.budget;
     const selectionJson = safeJson(body.selection);
     const quoteJson = safeJson(body.quote);
     const now = new Date().toISOString().replace("T", " ").replace(/\.\d{3}Z$/, "");

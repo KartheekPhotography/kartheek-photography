@@ -48,6 +48,17 @@
   const panel = k => panelsBox.querySelector(`.panel[data-ev="${k}"]`);
   const evOf = k => CFG.EVENTS.find(e => e.key === k);
 
+  /* ---------- planned budget (asked only when the chosen events come to 1 lakh or more) ----------
+     The amount is never shown on the page; it only decides whether the question appears. */
+  const budgetBox = $('#budget'), BUDGET_FROM = 100000;
+  function runningTotal(sel) {                     // events still being filled in are skipped, not an error
+    let t = 0;
+    for (const k of Object.keys(sel)) { try { t += Pricing.buildLines({ [k]: sel[k] }).reduce((a, l) => a + l.amount, 0); } catch (_) {} }
+    return t;
+  }
+  const budgetShown = () => !!budgetBox && !budgetBox.hidden;
+  const getBudget = () => { if (!budgetShown()) return null; const r = budgetBox.querySelector('input[name=budget]:checked'); return r ? r.value : null; };
+
   // Each expanded event panel can be removed directly; the source chip at the
   // top is the single source of truth, so unchecking it also hides this panel.
   panelsBox.addEventListener('click', e => {
@@ -172,7 +183,8 @@
       client: job.client, eventDate: $('#date').value, comments: $('#comments').value.trim(),
       selection: job.selection, quote: {
         total: job.quote.total, installments: job.quote.installments,
-        lines: job.quote.lines.map(l => ({ name: l.name, services: l.services, amount: l.amount }))
+        lines: job.quote.lines.map(l => ({ name: l.name, services: l.services, amount: l.amount })),
+        ...(job.budget ? { budget: job.budget } : {})
       }
     };
     const response = await fetch('/api/quote', {
@@ -207,6 +219,7 @@
         p.querySelector('[data-haldi-notes]').innerHTML = [...notes].map(n => `<p class="note">${esc(n)}</p>`).join('');
       }
     }
+    if (budgetBox) budgetBox.hidden = runningTotal(getSelection()) < BUDGET_FROM;   // the choice is kept if it hides and shows again
   }
 
   /* ---------- errors ---------- */
@@ -432,6 +445,7 @@
     const client = getClient(), sel = getSelection();
     const errs = Pricing.validate(client, sel);
     if (!$('#date').value) errs.push({ field: 'dateBtn', msg: 'Please select your wedding or event date.' });
+    if (budgetShown() && !getBudget()) errs.push({ field: 'budget', msg: 'Please choose your planned budget, or "Not decided yet".' });
     if (!$('#consent').checked) errs.push({ field: 'consent', msg: 'Please tick the box so we can contact you about your quotation.' });
     if (errs.length) { showErrors(errs); return; }
 
@@ -442,7 +456,7 @@
       const bytes = PDF.build({ client, quote, date });
       const safeName = client.name.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '') || 'Client';
       const fileName = CFG.FILE_NAME.replace('{name}', safeName).replace('{date}', `${two(date.getDate())}-${two(date.getMonth() + 1)}-${date.getFullYear()}`);
-      job = { client, selection: sel, quote, bytes, fileName, createdLabel: PDF.fmtDate(date, '.') };
+      job = { client, selection: sel, quote, bytes, fileName, createdLabel: PDF.fmtDate(date, '.'), budget: quote.total >= BUDGET_FROM ? getBudget() : null };
     } catch (err) {
       console.error('Quotation build failed', err);
       errBox.textContent = CFG.COPY.buildFailed;
@@ -466,6 +480,7 @@
       return;
     }
     last = job;
+    window.__kpBudget = job.budget || '';             // read by track.js for the Meta Lead
     if (blobUrl) URL.revokeObjectURL(blobUrl);
     blobUrl = URL.createObjectURL(new Blob([job.bytes], { type: 'application/pdf' }));
     qstatus.className = 'qstatus ok';

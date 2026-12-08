@@ -47,7 +47,8 @@ export async function onRequestGet({ request, env }) {
         updated_at: row.updated_at,
         expires_at: row.expires_at,
         quote_total: Number.isFinite(Number(quote.total)) ? Number(quote.total) : "",
-        items: Array.isArray(quote.lines) ? quote.lines.map(line => line.name).filter(Boolean).join(", ") : ""
+        items: Array.isArray(quote.lines) ? quote.lines.map(line => line.name).filter(Boolean).join(", ") : "",
+        budget: ({ "1-1.5": "₹1–1.5L", "1.5-2": "₹1.5–2L", "2-2.5": "₹2–2.5L", "2.5-3": "₹2.5–3L", "3+": "Above ₹3L", undecided: "Not decided" })[quote.budget] || ""
       };
     });
 

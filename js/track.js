@@ -23,7 +23,9 @@
         var seen = false;
         try { seen = window.localStorage.getItem('kp_meta_lead') === '1'; } catch (e) {}
         if (!seen) {
-          window.fbq('track', 'Lead', { content_name: 'Quote builder' });
+          var lead = { content_name: 'Quote builder' };
+          if (window.__kpBudget) lead.budget_range = window.__kpBudget;   // e.g. "1.5-2" (no personal details)
+          window.fbq('track', 'Lead', lead);
           try { window.localStorage.setItem('kp_meta_lead', '1'); } catch (e) {}
         }
       }
@@ -47,7 +49,7 @@
       var el = document.getElementById(id);
       if (!el || !window.MutationObserver) return;
       new MutationObserver(function () {
-        if (el.classList.contains('open')) push(event, null, true);
+        if (el.classList.contains('open')) push(event, event === 'generate_lead' && window.__kpBudget ? { budget_range: window.__kpBudget } : null, true);
       }).observe(el, { attributes: true, attributeFilter: ['class'] });
     } catch (e) {}
   }
