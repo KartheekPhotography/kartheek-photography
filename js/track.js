@@ -17,8 +17,15 @@
     // Meta Pixel "Lead" (the Meta ad optimises for this): fired once, when a
     // visitor with name, phone and email has built a quotation.
     try {
+      // Once per browser: a couple who comes back to edit or rebuild the same quote is
+      // not a new lead, so Meta should not count (or optimise for) them twice.
       if (event === 'generate_lead' && typeof window.fbq === 'function') {
-        window.fbq('track', 'Lead', { content_name: 'Quote builder' });
+        var seen = false;
+        try { seen = window.localStorage.getItem('kp_meta_lead') === '1'; } catch (e) {}
+        if (!seen) {
+          window.fbq('track', 'Lead', { content_name: 'Quote builder' });
+          try { window.localStorage.setItem('kp_meta_lead', '1'); } catch (e) {}
+        }
       }
     } catch (e) {}
   }

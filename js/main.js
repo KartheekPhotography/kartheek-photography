@@ -119,12 +119,48 @@ async function findImages(folder) {
 }
 
 
+/* Progressive discovery (speed fix, Dec 2026): instead of downloading every photo in a
+   folder just to learn how many there are, find a few now and the next few only when the
+   carousel is about to need them. Same numbering convention (01.webp, 02.webp ... until a gap). */
+function imageSource(folder, firstBatch = 4, batch = 6) {
+  let nextNumber = 1, done = false, busy = null;
+  const step = size => {
+    if (done) return Promise.resolve([]);
+    if (busy) return busy;
+    const numbers = Array.from({ length: Math.min(size, 61 - nextNumber) }, (_, k) => nextNumber + k);
+    if (!numbers.length) { done = true; return Promise.resolve([]); }
+    busy = Promise.all(numbers.map(async number => {
+      const url = imageUrl(`${folder}/${String(number).padStart(2, '0')}.webp`);
+      return { url, exists: await probe(url) };
+    })).then(results => {
+      busy = null;
+      const found = [];
+      for (const r of results) { if (!r.exists) { done = true; break; } found.push(r.url); }
+      nextNumber += numbers.length;
+      if (nextNumber > 60) done = true;
+      return found;
+    });
+    return busy;
+  };
+  let first = true;
+  return { next: () => { const size = first ? firstBatch : batch; first = false; return step(size); } };
+}
+
+/* Wait for the first screen to finish loading before starting background photo work. */
+const afterLoad = fn => {
+  const run = () => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 300));
+  if (document.readyState === 'complete') run(); else window.addEventListener('load', run, { once: true });
+};
+
+
 /* =========================================================
    CAROUSEL
    ========================================================= */
 
 function carousel(root, urls, options = {}) {
-  const N = urls.length;
+  urls = [...urls];
+  let N = urls.length;
+  let exhausted = !options.more, fetching = false;
 
   let current = 0;
   let timer;
@@ -149,7 +185,7 @@ function carousel(root, urls, options = {}) {
   const dots = root.querySelector('.dots');
   const slides = [];
 
-  urls.forEach((url, i) => {
+  const addSlide = (url, i) => {
     const slide = document.createElement('div');
     slide.className = 'slide';
 
@@ -161,7 +197,28 @@ function carousel(root, urls, options = {}) {
     button.onclick = () => go(i);
 
     dots.appendChild(button);
-  });
+  };
+
+  urls.forEach(addSlide);
+
+  // Find the rest of the album quietly in the background, once the page has loaded.
+  // The dots stay hidden until every photo is found, so visitors see the full set exactly as before.
+  if (options.more) dots.style.visibility = 'hidden';
+  const finish = () => { exhausted = true; dots.style.visibility = ''; };
+  const topUp = () => {
+    if (exhausted || fetching || destroyed) return;
+    fetching = true;
+    options.more().then(list => {
+      fetching = false;
+      if (destroyed) return;
+      if (!list.length) { finish(); return; }
+      list.forEach(url => { urls.push(url); addSlide(url, N); N++; });
+      dots.children[current]?.classList.add('on');
+      if (N > 1 && !timer) play();
+      topUp();
+    }).catch(() => { fetching = false; finish(); });
+  };
+  if (options.more) afterLoad(topUp);
 
   const load = i => {
     const slide = slides[i];
@@ -192,6 +249,7 @@ function carousel(root, urls, options = {}) {
 
     load(current);
     load((current + 1) % N);
+    topUp();
 
     [...box.children].forEach((slide, i) => {
       slide.classList.toggle('on', i === current);
@@ -287,10 +345,12 @@ function carousel(root, urls, options = {}) {
    MAIN HERO CAROUSEL
    ========================================================= */
 
-findImages('src/carousel').then(urls => {
+const heroSource = imageSource('src/carousel', 3);
+heroSource.next().then(urls => {
   if (urls.length) {
     carousel($('#heroCar'), urls, {
-      interval: 3500
+      interval: 3500,
+      more: () => heroSource.next()
     });
   } else {
     $('#heroCar').innerHTML =
@@ -501,7 +561,8 @@ function showCat(i) {
       requested = true;
       if (albumObserver) albumObserver.disconnect();
 
-      findImages(folder).then(urls => {
+      const source = imageSource(folder);
+      source.next().then(urls => {
         if (!document.body.contains(element)) return;
 
         if (!urls.length) {
@@ -513,7 +574,8 @@ function showCat(i) {
         stops.push(
           carousel(element, urls, {
             interval: 4200,
-            open: openLB
+            open: openLB,
+            more: () => source.next()
           })
         );
       });
@@ -523,7 +585,7 @@ function showCat(i) {
     // probing every album in a category as soon as its tab is selected.
     if ('IntersectionObserver' in window) {
       albumObserver = new IntersectionObserver(entries => {
-        if (entries.some(entry => entry.isIntersecting)) loadAlbum();
+        if (entries.some(entry => entry.isIntersecting)) afterLoad(loadAlbum);
       }, { rootMargin: '350px 0px' });
       albumObserver.observe(element);
       albumObservers.push(albumObserver);
