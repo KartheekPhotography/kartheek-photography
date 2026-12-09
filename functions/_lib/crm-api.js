@@ -289,10 +289,24 @@ async function createQuote(env, body) {
   if (!client) return fail(404, "client_not_found");
   const count = await one(env, `SELECT COUNT(*) AS c FROM crm_quotes WHERE client_id=?`, client.id);
   let lines = [], terms = [], installments = null, eventDate = null, sourceId = null;
-  const src = client.source_session_id ? await one(env, `SELECT id, event_date, quote_json FROM quotes WHERE session_id=? ORDER BY updated_at DESC LIMIT 1`, client.source_session_id) : null;
+  const src = client.source_session_id ? await one(env, `SELECT id, event_date, quote_json, updated_at FROM quotes WHERE session_id=? ORDER BY updated_at DESC LIMIT 1`, client.source_session_id) : null;
+  /* "Quotation" from a lead: continue from your latest CRM version, not the couple's first website quote.
+     - an unsent CRM draft is simply reopened (no pile of copies);
+     - a version you already sent is copied into a new draft (lines, discount and all), so the next one starts from it;
+     - if the couple rebuilt their quote on the website after your latest version, their new website quote is used instead. */
+  let discount = { type: "none", value: 0, reason: null };
+  if (!body.copy_from && !(Array.isArray(body.lines) && body.lines.length)) {
+    const latest = await one(env, `SELECT * FROM crm_quotes WHERE client_id=? AND status IN ('draft','sent','accepted') ORDER BY version DESC, created_at DESC LIMIT 1`, client.id);
+    const websiteNewer = latest && src && String(src.updated_at || "") > String(latest.sent_at || latest.updated_at || "");
+    if (latest && !websiteNewer) {
+      if (latest.status === "draft" && !latest.sent_at) return ok({ id: latest.id, client_id: client.id, reopened: true });
+      body = { ...body, copy_from: latest.id };
+    }
+  }
   if (body.copy_from) {
     const prev = await one(env, `SELECT * FROM crm_quotes WHERE id=?`, body.copy_from);
-    if (prev) { const p = parse(prev.lines_json, {}); lines = p.lines || []; terms = p.terms || []; installments = p.installments ?? null; eventDate = prev.event_date; sourceId = prev.source_quote_id; }
+    if (prev) { const p = parse(prev.lines_json, {}); lines = p.lines || []; terms = p.terms || []; installments = p.installments ?? null; eventDate = prev.event_date; sourceId = prev.source_quote_id;
+      discount = { type: prev.discount_type || "none", value: int(prev.discount_value), reason: prev.discount_reason || null }; }
   } else if (src) {
     const q = parse(src.quote_json, {});
     lines = (q.lines || []).map((l) => ({ key: l.key || "", name: l.name, services: l.services || [], amount: int(l.amount) }));
@@ -301,10 +315,10 @@ async function createQuote(env, body) {
   if (Array.isArray(body.lines) && body.lines.length) lines = body.lines.map((l) => ({ key: text(l.key, 40), name: text(l.name, 160), services: (l.services || []).map((s) => text(s, 200)).slice(0, 30), amount: int(l.amount) }));
   if (!lines.length) return fail(400, "no_lines", "This lead has no quotation lines yet.");
   { const auto = termsFor(lines, installments); terms = auto.terms; installments = auto.installments; }
-  const price = priceQuote(lines, "none", 0), id = uid();
-  await run(env, `INSERT INTO crm_quotes (id, client_id, session_id, source_quote_id, version, status, event_date, lines_json, subtotal, discount_type, discount_value, discount_amount, total, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, 'none', 0, 0, ?, ?, ?)`,
-    id, client.id, client.source_session_id || null, sourceId, (count?.c || 0) + 1, eventDate, JSON.stringify({ lines, terms, installments }), price.subtotal, price.total, nowText(), nowText());
+  const price = priceQuote(lines, discount.type, discount.value), id = uid();
+  await run(env, `INSERT INTO crm_quotes (id, client_id, session_id, source_quote_id, version, status, event_date, lines_json, subtotal, discount_type, discount_value, discount_amount, discount_reason, total, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id, client.id, client.source_session_id || null, sourceId, (count?.c || 0) + 1, eventDate, JSON.stringify({ lines, terms, installments }), price.subtotal, price.discount_type, price.discount_value, price.discount_amount, discount.reason, price.total, nowText(), nowText());
   return ok({ id, client_id: client.id });
 }
 
