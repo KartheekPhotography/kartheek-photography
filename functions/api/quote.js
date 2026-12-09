@@ -23,6 +23,7 @@ function isValidEmail(v) {
 }
 
 import { notifyNewLead, notifySubmitted, notifyBackOnline } from "../_lib/notify.js";
+import { findLeadToJoin, changeNote, todayLabel } from "../_lib/lead-match.js";
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -39,7 +40,7 @@ export async function onRequestPost(context) {
     const email = asText(client.email, 254).toLowerCase();
     const eventDate = asText(body.eventDate, 30);
     const comments = asText(body.comments, 3000);
-    const sessionId = asText(body.sessionId, 80);
+    let sessionId = asText(body.sessionId, 80);
     if (!/^[A-Za-z0-9_-]{8,80}$/.test(sessionId)) {
       return json(400, { success: false, code: "invalid_session", message: "Session reference is missing. Please refresh and try again." });
     }
@@ -59,7 +60,27 @@ export async function onRequestPost(context) {
     const now = new Date().toISOString().replace("T", " ").replace(/\.\d{3}Z$/, "");
 
     if (action === "create") {
-      const wasNew = !(await env.DB.prepare(`SELECT 1 AS x FROM quote_sessions WHERE session_id=?`).bind(sessionId).first());
+      let wasNew = !(await env.DB.prepare(`SELECT 1 AS x FROM quote_sessions WHERE session_id=?`).bind(sessionId).first());
+      /* A browser we haven't seen: is this a couple we already have (same phone or email)? Then it joins their lead. */
+      let joined = null, note = "";
+      if (wasNew) {
+        try {
+          joined = await findLeadToJoin(env, phone, email, sessionId);
+          if (joined) {
+            const prev = await env.DB.prepare(`SELECT customer_name, customer_phone, customer_email, event_location, event_date, json_extract(quote_json,'$.total') AS total
+              FROM quotes WHERE session_id=? ORDER BY updated_at DESC LIMIT 1`).bind(joined.session_id).first();
+            const changes = changeNote(prev || joined, { name, phone, email, city, eventDate, total: body.quote.total });
+            const reopened = ["Lost", "Not Interested"].includes(joined.lead_status);
+            note = `${todayLabel()}: Built again from another browser${reopened ? ` (came back after ${joined.lead_status} – reopened as New)` : ""}${changes ? " – " + changes : " – nothing changed"}`;
+            sessionId = joined.session_id; wasNew = false;
+            await env.DB.prepare(`INSERT INTO lead_crm (session_id, lead_status, follow_up_notes, updated_at) VALUES (?, 'New', ?, ?)
+              ON CONFLICT(session_id) DO UPDATE SET follow_up_notes = ? || CASE WHEN COALESCE(lead_crm.follow_up_notes,'')='' THEN '' ELSE char(10) || lead_crm.follow_up_notes END,
+                lead_status = CASE WHEN lead_crm.lead_status IN ('Lost','Not Interested') THEN 'New' ELSE lead_crm.lead_status END,
+                lost_reason = CASE WHEN lead_crm.lead_status IN ('Lost','Not Interested') THEN NULL ELSE lead_crm.lost_reason END,
+                updated_at = ?`).bind(sessionId, note, now, note, now).run();
+          }
+        } catch (e) { console.error("lead match failed", e); joined = null; }
+      }
       const id = crypto.randomUUID();
       const token = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join("");
       const tokenHash = await hashToken(token);
@@ -85,7 +106,8 @@ export async function onRequestPost(context) {
       await env.DB.prepare(`INSERT INTO quote_session_events (session_id, quote_id, event_type, revision, amount, created_at)
         VALUES (?, ?, 'build', 1, ?, ?)`).bind(sessionId, id, Math.round(body.quote.total), now).run();
       bg(wasNew ? notifyNewLead(env, { sessionId, name, phone, city, eventDate, total: body.quote.total }) : notifyBackOnline(env, sessionId));
-      return json(200, { success: true, id, token, sessionId, revision: 1, status: "generated", inactivityDeadline: deadlineMs() });
+      /* returning: the browser should use this lead's session from now on, and not count as a new lead for Meta */
+      return json(200, { success: true, id, token, sessionId, revision: 1, status: "generated", inactivityDeadline: deadlineMs(), ...(joined ? { returning: true } : {}) });
     }
 
     if (!["save", "submit"].includes(action)) return json(400, { success: false, code: "invalid_action" });
@@ -98,7 +120,9 @@ export async function onRequestPost(context) {
       FROM quotes WHERE id = ? AND expires_at > datetime('now')`)
       .bind(id).first();
     if (!existing || existing.access_token_hash !== tokenHash) return json(404, { success: false, code: "quote_not_found" });
-    if (existing.session_id !== sessionId) return json(409, { success: false, code: "session_mismatch", message: "This quotation belongs to a different browser session." });
+    /* The quote's token proves it belongs to this visitor. Its session can differ when the quote joined an existing lead
+       (same couple from another browser), so the quote's own session is the one used from here on. */
+    sessionId = existing.session_id;
 
     const changed =
       existing.customer_name !== name ||

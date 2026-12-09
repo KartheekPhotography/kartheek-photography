@@ -200,6 +200,12 @@
       const err = new Error(data.message || 'Could not save quotation'); err.status = response.status; err.code = data.code; throw err;
     }
     if (action === 'create') savedQuote = { id: data.id, token: data.token, revision: data.revision };
+    /* Same couple from another browser: the quote joined their existing lead. Keep using that lead from now on,
+       and don't count them as a new lead for Meta. */
+    if (data.sessionId && data.sessionId !== getSessionId()) {
+      try { localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ id: data.sessionId, expiresAt: Date.now() + 24 * 60 * 60 * 1000 })); } catch (_) { window.__kpQuoteSessionId = data.sessionId; }
+    }
+    if (data.returning) { window.__kpRepeatLead = true; try { localStorage.setItem('kp_meta_lead', '1'); } catch (_) {} }
     else savedQuote = { ...savedQuote, revision: data.revision, status: data.status };
     job.quoteId = savedQuote.id; job.revision = savedQuote.revision; job.sessionId = data.sessionId || getSessionId();
     return data;

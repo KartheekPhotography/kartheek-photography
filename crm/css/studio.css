@@ -466,3 +466,10 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 @media (max-width:760px){.ms-sec{display:flex;flex-direction:column}.ms-sec>.ms-head{order:-2}.ms-sec>.ts-act{order:-1;margin:-4px 0 14px!important}.ms .ck{align-self:flex-start;margin-top:1px}}
 /* phones: wide popups (term sheet, preview) fill the width like the other sheets, so they sit centred */
 @media (max-width:760px){.modal.wide{width:100%}}
+/* one lead per couple: Returning tag, info boxes (returning / in the Bin / what changed), separate button on a version */
+.h-ret{color:#e8b87a;background:rgba(232,184,122,.08);border-color:rgba(232,184,122,.5)}
+.infobox{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;border:1px solid rgba(232,184,122,.38);background:rgba(232,184,122,.07);color:var(--fg);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.5;margin-bottom:14px}
+.infobox>.ic{width:16px;height:16px;flex:none;margin-top:2px;color:#e8b87a}.infobox>div{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.infobox a{color:#e8b87a;text-decoration:underline}.infobox>.btn{flex:none;margin-left:auto}
+.infobox.chg{margin:12px 0 4px}
+.qd .qd-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:760px){.qd summary{flex-wrap:wrap}.qd .qd-r{width:100%;justify-content:space-between}.infobox>.btn{margin-left:26px}}

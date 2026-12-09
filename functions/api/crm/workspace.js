@@ -1,5 +1,6 @@
 /* Google-Sheets-style CRM workspace data. Read-only aggregation over the existing D1 records. */
 import { json } from "../../_lib/db.js";
+import { normPhone, normEmail } from "../../_lib/lead-match.js";
 
 const LEADS_SQL = `SELECT
         qs.session_id, qs.customer_name, qs.customer_phone, qs.customer_email,
@@ -25,7 +26,7 @@ const LEADS_SQL_NO_INTEREST = LEADS_SQL_NO_SOURCE.replace(", lc.interest, lc.int
 
 export async function onRequestGet({ env }) {
   try {
-    const [sessions, quotes, events, revisions, crmQuotes] = await Promise.all([
+    const [sessions, quotes, events, revisions, crmQuotes, binned] = await Promise.all([
       env.DB.prepare(LEADS_SQL).all().catch(async (e) => {
         /* Migration 0014 (lead_source) or 0012 (interest columns) not applied yet: still return the leads, just without those fields. */
         if (/lead_source/i.test(String(e && e.message))) {
@@ -50,7 +51,9 @@ export async function onRequestGet({ env }) {
         ORDER BY qr.created_at DESC, qr.revision DESC LIMIT 20000`).all().catch(() => ({ results: [] })),
       /* Quotations you edited or sent from the CRM (they continue the website's revision numbers). */
       env.DB.prepare(`SELECT id, session_id, status, event_date, lines_json, discount_amount, total, sent_at, created_at, updated_at
-        FROM crm_quotes WHERE session_id IS NOT NULL AND status <> 'superseded' ORDER BY created_at ASC LIMIT 5000`).all().catch(() => ({ results: [] }))
+        FROM crm_quotes WHERE session_id IS NOT NULL AND status <> 'superseded' ORDER BY created_at ASC LIMIT 5000`).all().catch(() => ({ results: [] })),
+      /* Deleted leads still in the Bin: a new lead with the same phone / email gets a note about it. */
+      env.DB.prepare(`SELECT id, kind, label, data, deleted_at FROM recycle_bin WHERE kind IN ('lead','couple') ORDER BY deleted_at DESC LIMIT 500`).all().catch(() => ({ results: [] }))
     ]);
 
     const quoteRows = (quotes.results || []).map(q => {
@@ -73,13 +76,17 @@ export async function onRequestGet({ env }) {
       .map(r => { let t = 0; try { t = Number(JSON.parse(r.quote_json || "{}").total) || 0; } catch {} return { ...r, quote_total: t }; })
       .sort((x, y) => (String(y.created_at).localeCompare(String(x.created_at))) || (y.revision - x.revision));
     /* CRM versions: counted only once you have saved a change or sent them, numbered after the website revisions of that lead. */
-    const webMax = {}; for (const r of revs) webMax[r.session_id] = Math.max(webMax[r.session_id] || 0, r.revision);
+    /* Versions are numbered per lead (Rev 1, 2, 3 …) in the order they were built, even when they came from different browsers. */
+    const webMax = {};
+    for (const r of [...revs].sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)) || (x.revision - y.revision))) r.rev_no = (webMax[r.session_id] = (webMax[r.session_id] || 0) + 1);
+    const qById = Object.fromEntries(quoteRows.map((q) => [q.quote_id, q]));
+    for (const r of revs) { const q = qById[r.quote_id]; if (q) { r.event_location = q.event_location; r.event_date = r.event_date || q.event_date; r.customer_name = q.customer_name; } }
     const bySession = {};
     for (const c of (crmQuotes.results || [])) {
       if (!c.sent_at && String(c.updated_at || "") <= String(c.created_at || "")) continue;
       let j = {}; try { j = JSON.parse(c.lines_json || "{}"); } catch {}
       const n = (bySession[c.session_id] = (bySession[c.session_id] || 0) + 1);
-      revs.unshift({ quote_id: c.id, session_id: c.session_id, revision: (webMax[c.session_id] || 0) + n, source: "crm", crm_status: c.status === "accepted" ? "Booked" : c.sent_at ? "Sent to client" : "Edited in CRM",
+      revs.unshift({ quote_id: c.id, session_id: c.session_id, revision: (webMax[c.session_id] || 0) + n, rev_no: (webMax[c.session_id] || 0) + n, source: "crm", crm_status: c.status === "accepted" ? "Booked" : c.sent_at ? "Sent to client" : "Edited in CRM",
         event_date: c.event_date, quote_json: JSON.stringify({ lines: j.lines || [], discount: c.discount_amount || 0, total: c.total }), quote_total: c.total, created_at: c.sent_at || c.updated_at });
     }
     revs.sort((x, y) => (String(y.created_at).localeCompare(String(x.created_at))) || (y.revision - x.revision));
@@ -91,6 +98,20 @@ export async function onRequestGet({ env }) {
       const t = top[l.session_id];
       if (t) { l.latest_quotation_value = t.quote_total; if (t.source === "crm" && t.event_date) l.event_date = t.event_date; }
       if (l.booked_total != null) { l.latest_quotation_value = l.booked_total; if (l.booked_date) l.event_date = l.booked_date; }
+    }
+    /* Returning: an older lead (not joined to this one) has the same phone or email. In the Bin: a deleted lead has it. */
+    const leadsAll = sessions.results || [];
+    const keyOf = (l) => [normPhone(l.customer_phone) && "p" + normPhone(l.customer_phone), normEmail(l.customer_email) && "e" + normEmail(l.customer_email)].filter(Boolean);
+    const byKey = {};
+    for (const l of leadsAll) for (const k of keyOf(l)) (byKey[k] = byKey[k] || []).push(l);
+    for (const l of leadsAll) {
+      const older = [...new Set(keyOf(l).flatMap((k) => byKey[k] || []))].filter((o) => o !== l && String(o.first_seen_at) < String(l.first_seen_at))
+        .sort((a, b) => String(b.first_seen_at).localeCompare(String(a.first_seen_at)));
+      if (older.length) { const o = older[0]; l.returning_of = { session_id: o.session_id, name: o.customer_name, status: o.lead_status || "New", first_seen_at: o.first_seen_at, by: normPhone(o.customer_phone) && normPhone(o.customer_phone) === normPhone(l.customer_phone) ? "number" : "email" }; }
+    }
+    for (const b of (binned.results || [])) {
+      let d = {}; try { d = JSON.parse(b.data || "{}"); } catch {}
+      for (const s of (d.quote_sessions || [])) for (const k of keyOf(s)) for (const l of (byKey[k] || [])) if (!l.bin_note) l.bin_note = { bin_id: b.id, name: s.customer_name || b.label, deleted_at: b.deleted_at };
     }
     return json(200, { success: true, generated_at: new Date().toISOString(),
       leads: sessions.results || [], quotes: quoteRows, events: events.results || [], revisions: revs });

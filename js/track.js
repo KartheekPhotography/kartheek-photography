@@ -22,6 +22,7 @@
       if (event === 'generate_lead' && typeof window.fbq === 'function') {
         var seen = false;
         try { seen = window.localStorage.getItem('kp_meta_lead') === '1'; } catch (e) {}
+        if (window.__kpRepeatLead) seen = true;   // a couple we already have (same phone / email): not a new lead
         if (!seen) {
           var lead = { content_name: 'Quote builder' };
           if (window.__kpBudget) lead.budget_range = window.__kpBudget;   // e.g. "1.5-2" (no personal details)

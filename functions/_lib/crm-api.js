@@ -308,6 +308,70 @@ async function dateFromEvent(env, bookingId, eventId, oldDate, newDate) {
   if (fq && newDate && fq.event_date !== newDate) await run(env, `UPDATE crm_quotes SET event_date=?, updated_at=? WHERE id=?`, newDate, nowText(), fq.id);
   await shiftMilestones(env, bookingId, oldDate || (fq && fq.event_date), newDate);
 }
+/* ---------- One lead per couple: merge two leads, or take a quote out into its own lead ---------- */
+const RANK = { "Booked": 6, "Negotiation": 5, "Follow-up": 4, "Contacted": 3, "New": 2, "Not Interested": 1, "Lost": 1 };
+const dLabel = () => { const t = istParts().ymd; return `${+t.slice(8, 10)} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+t.slice(5, 7) - 1]}`; };
+async function mergeLeads(env, from, into) {
+  if (!from || !into || from === into) return fail(400, "bad_merge", "Pick two different leads to merge.");
+  const F = await one(env, `SELECT * FROM quote_sessions WHERE session_id=?`, from), T = await one(env, `SELECT * FROM quote_sessions WHERE session_id=?`, into);
+  if (!F || !T) return fail(404, "lead_not_found");
+  const lf = await one(env, `SELECT * FROM lead_crm WHERE session_id=?`, from), lt = await one(env, `SELECT * FROM lead_crm WHERE session_id=?`, into);
+  const newer = String(F.last_activity_at) > String(T.last_activity_at) ? F : T;   /* the lead shows the latest contact details */
+  const ids = [...new Set([...parse(T.quote_ids_json, []), ...parse(F.quote_ids_json, [])])];
+  const note = `${dLabel()}: Merged with the lead from ${F.customer_name || "another browser"} (${F.customer_phone || F.customer_email || "same couple"})`;
+  const st = [
+    env.DB.prepare(`UPDATE quote_sessions SET customer_name=?, customer_phone=?, customer_email=?, event_location=?, first_seen_at=?, last_activity_at=?,
+        quote_count=quote_count+?, build_count=build_count+?, download_count=download_count+?, inactivity_count=inactivity_count+?, quote_ids_json=?, updated_at=? WHERE session_id=?`)
+      .bind(newer.customer_name, newer.customer_phone, newer.customer_email || null, newer.event_location,
+        String(F.first_seen_at) < String(T.first_seen_at) ? F.first_seen_at : T.first_seen_at, newer.last_activity_at,
+        F.quote_count || 0, F.build_count || 0, F.download_count || 0, F.inactivity_count || 0, JSON.stringify(ids), nowText(), into),
+    env.DB.prepare(`UPDATE quotes SET session_id=? WHERE session_id=?`).bind(into, from),
+    env.DB.prepare(`UPDATE quote_session_events SET session_id=? WHERE session_id=?`).bind(into, from),
+    env.DB.prepare(`UPDATE crm_quotes SET session_id=? WHERE session_id=?`).bind(into, from),
+    env.DB.prepare(`UPDATE clients SET source_session_id=? WHERE source_session_id=?`).bind(into, from),
+  ];
+  const notes = [note, lt?.follow_up_notes, lf?.follow_up_notes].filter((x) => x && String(x).trim()).join("\n");
+  if (lt) {
+    const best = lf && (RANK[lf.lead_status] || 0) > (RANK[lt.lead_status] || 0) ? lf.lead_status : lt.lead_status;
+    st.push(env.DB.prepare(`UPDATE lead_crm SET lead_status=?, follow_up_notes=?, follow_up_count=COALESCE(follow_up_count,0)+?,
+        next_follow_up=COALESCE(next_follow_up, ?), last_contacted_date=COALESCE(last_contacted_date, ?), booking_value=COALESCE(booking_value, ?),
+        client_id=COALESCE(client_id, ?), lost_reason=CASE WHEN ? IN ('Lost','Not Interested') THEN COALESCE(lost_reason, ?) ELSE NULL END, updated_at=? WHERE session_id=?`)
+      .bind(best, notes, lf?.follow_up_count || 0, lf?.next_follow_up || null, lf?.last_contacted_date || null, lf?.booking_value ?? null, lf?.client_id || null, best, lf?.lost_reason || null, nowText(), into));
+  } else {
+    st.push(env.DB.prepare(`INSERT INTO lead_crm (session_id, lead_status, follow_up_notes, updated_at) VALUES (?, ?, ?, ?)`).bind(into, lf?.lead_status || "New", notes, nowText()));
+    if (lf) st.push(env.DB.prepare(`UPDATE lead_crm SET next_follow_up=?, last_contacted_date=?, follow_up_count=?, booking_value=?, client_id=?, lost_reason=? WHERE session_id=?`)
+      .bind(lf.next_follow_up, lf.last_contacted_date, lf.follow_up_count || 0, lf.booking_value, lf.client_id, lf.lost_reason, into));
+  }
+  /* keep the optional columns (interest, source) when the target has none */
+  st.push(env.DB.prepare(`DELETE FROM lead_crm WHERE session_id=?`).bind(from), env.DB.prepare(`DELETE FROM quote_sessions WHERE session_id=?`).bind(from));
+  await env.DB.batch(st);
+  if (lf) { try { await run(env, `UPDATE lead_crm SET interest=COALESCE(interest, ?), interest_note=COALESCE(interest_note, ?) WHERE session_id=?`, lf.interest || null, lf.interest_note || null, into); } catch {}
+    try { await run(env, `UPDATE lead_crm SET lead_source=COALESCE(lead_source, ?) WHERE session_id=?`, lf.lead_source || null, into); } catch {} }
+  await audit(env, "merge_leads", "lead", into, { from });
+  return ok({ session_id: into });
+}
+async function separateQuote(env, sid, quoteId) {
+  const q = await one(env, `SELECT * FROM quotes WHERE id=? AND session_id=?`, quoteId, sid);
+  if (!q) return fail(404, "quote_not_found");
+  const others = await all(env, `SELECT id, customer_name, customer_phone, customer_email, event_location FROM quotes WHERE session_id=? AND id<>? ORDER BY updated_at DESC`, sid, quoteId);
+  if (!others.length) return fail(400, "only_quote", "This is the lead's only quotation, so there is nothing to separate.");
+  const S = await one(env, `SELECT * FROM quote_sessions WHERE session_id=?`, sid);
+  const ev = await one(env, `SELECT COUNT(*) AS b, SUM(event_type='download') AS d FROM quote_session_events WHERE session_id=? AND quote_id=?`, sid, quoteId);
+  const nsid = "SES-" + crypto.randomUUID(), latest = others[0];
+  const keep = parse(S?.quote_ids_json, []).filter((x) => x !== quoteId);
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO quote_sessions (session_id, customer_name, customer_phone, customer_email, event_location, first_seen_at, last_activity_at, quote_count, build_count, download_count, quote_ids_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`).bind(nsid, q.customer_name, q.customer_phone, q.customer_email || null, q.event_location, q.created_at, q.last_activity_at || q.updated_at, ev?.b || 1, ev?.d || 0, JSON.stringify([quoteId]), nowText(), nowText()),
+    env.DB.prepare(`UPDATE quotes SET session_id=? WHERE id=?`).bind(nsid, quoteId),
+    env.DB.prepare(`UPDATE quote_session_events SET session_id=? WHERE session_id=? AND quote_id=?`).bind(nsid, sid, quoteId),
+    env.DB.prepare(`UPDATE quote_sessions SET customer_name=?, customer_phone=?, customer_email=?, event_location=?, quote_count=MAX(quote_count-1,1), quote_ids_json=?, updated_at=? WHERE session_id=?`)
+      .bind(latest.customer_name, latest.customer_phone, latest.customer_email || null, latest.event_location, JSON.stringify(keep), nowText(), sid),
+    env.DB.prepare(`INSERT INTO lead_crm (session_id, lead_status, follow_up_notes, updated_at) VALUES (?, 'New', ?, ?)`).bind(nsid, `${dLabel()}: Separated from ${S?.customer_name || "another"}'s lead (not the same couple)`, nowText()),
+  ]);
+  await audit(env, "separate_quote", "lead", nsid, { from: sid, quote: quoteId });
+  return ok({ session_id: nsid });
+}
+
 /* ---------- Term sheet on the quotation ----------
    A quotation carries its payment schedule (stage, % and wording). Until you change it, it is the standard schedule for its events.
    Once the couple is booked, the booking's payment stages ARE the schedule: editing either one changes the other. */
@@ -944,6 +1008,8 @@ export async function handle({ request, env, params }) {
         return ok({ settings: await getSettings(env) });
       }
     }
+    if (a === "leads-merge" && m === "POST") return mergeLeads(env, text(body.from, 80), text(body.into, 80));
+    if (a === "leads-separate" && m === "POST") return separateQuote(env, text(body.session_id, 80), text(body.quote_id, 80));
     if (a === "bin") {
       try {
         if (!id && m === "GET") return ok({ items: await all(env, `SELECT id, kind, label, sub, item_count, deleted_at FROM recycle_bin ORDER BY deleted_at DESC, rowid DESC LIMIT 1000`) });
