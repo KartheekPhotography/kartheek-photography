@@ -64,6 +64,51 @@ function cleanFields(cfg, body, creating) {
   return out;
 }
 
+/* ---------- Payment screenshots (proof), kept privately in R2 next to the quotation PDFs ----------
+   payments/{booking}/{payment}/{time}-{rand}.jpg   ·   payments/{booking}/unlinked/… for screenshots kept after their payment was deleted */
+const R2 = (env) => env.QUOTE_PDFS || null;
+const IMG_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+async function r2List(env, prefix) {
+  const b = R2(env); if (!b) return [];
+  const out = []; let cursor;
+  do { const r = await b.list({ prefix, cursor, include: ["customMetadata"] }); out.push(...r.objects); cursor = r.truncated ? r.cursor : null; } while (cursor);
+  return out;
+}
+async function r2DeletePrefix(env, prefix) { const b = R2(env); if (!b) return 0; const objs = await r2List(env, prefix); for (let i = 0; i < objs.length; i += 500) await b.delete(objs.slice(i, i + 500).map((o) => o.key)); return objs.length; }
+async function listProofs(env, bookingId) {
+  return (await r2List(env, `payments/${bookingId}/`)).map((o) => ({ key: o.key, payment_id: o.key.split("/")[2] === "unlinked" ? null : o.key.split("/")[2], size: o.size, uploaded: (o.uploaded instanceof Date ? o.uploaded.toISOString() : String(o.uploaded || "")).replace("T", " ").slice(0, 19), name: o.customMetadata?.name || "" }))
+    .sort((a, b) => a.uploaded.localeCompare(b.uploaded));
+}
+async function addProof(env, bookingId, paymentId, body) {
+  const b = R2(env); if (!b) return fail(503, "storage_not_ready", "Screenshot storage is not connected.");
+  if (!(await one(env, `SELECT id FROM payments WHERE id=? AND booking_id=?`, paymentId, bookingId))) return fail(404, "payment_not_found");
+  const type = text(body.type, 40), ext = IMG_TYPES[type];
+  if (!ext) return fail(400, "bad_type", "Only JPG, PNG or WebP images.");
+  let bytes; try { bytes = Uint8Array.from(atob(String(body.data || "").replace(/^data:[^,]+,/, "")), (c) => c.charCodeAt(0)); } catch { return fail(400, "bad_image"); }
+  if (!bytes.length || bytes.length > 4 * 1024 * 1024) return fail(400, "too_big", "That image is too large (max 4 MB).");
+  const key = `payments/${bookingId}/${paymentId}/${Date.now()}-${uid().slice(0, 8)}.${ext}`;
+  await b.put(key, bytes, { httpMetadata: { contentType: type }, customMetadata: { name: text(body.name, 120) || "" } });
+  await audit(env, "add_payment_proof", "booking", bookingId, { payment: paymentId, key });
+  return ok({ key });
+}
+const proofKeyOk = (k) => /^payments\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/.test(k || "");
+/* A payment was deleted: its screenshots are deleted, or kept as "unlinked" for that couple. */
+async function proofsAfterPaymentDelete(env, bookingId, paymentId, keep) {
+  const b = R2(env); if (!b) return;
+  const objs = await r2List(env, `payments/${bookingId}/${paymentId}/`);
+  for (const o of objs) {
+    if (keep) { const g = await b.get(o.key); if (g) await b.put(o.key.replace(`/${paymentId}/`, "/unlinked/"), await g.arrayBuffer(), { httpMetadata: g.httpMetadata, customMetadata: g.customMetadata }); }
+    await b.delete(o.key);
+  }
+}
+/* Deleted for good from the Bin: remove its files from R2 too (quotation PDFs, payment screenshots). */
+async function purgeFilesFor(env, item) {
+  if (!R2(env)) return;
+  let d = {}; try { d = JSON.parse(item.data || "{}"); } catch {}
+  for (const q of d.quotes || []) if (q.id) await R2(env).delete(`quotes/${q.id}.pdf`);
+  for (const bk of d.bookings || []) if (bk.id) await r2DeletePrefix(env, `payments/${bk.id}/`);
+}
+
 async function childCrud(env, bookingId, name, method, childId, body) {
   const cfg = COLLECTIONS[name];
   if (!cfg) return fail(404, "not_found");
@@ -115,7 +160,7 @@ async function childCrud(env, bookingId, name, method, childId, body) {
     }
     const payGone = name === "payments" ? await one(env, `SELECT * FROM payments WHERE id=?`, childId) : null;
     await run(env, `DELETE FROM ${cfg.table} WHERE id=?`, childId);
-    if (payGone) await paymentInvoiceAfter(env, bookingId, payGone, true);
+    if (payGone) { await paymentInvoiceAfter(env, bookingId, payGone, true); try { await proofsAfterPaymentDelete(env, bookingId, childId, body?.proofs !== "delete"); } catch (e) { console.error("proofs after delete", e); } }
     if (name === "milestones") { const b = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId); await rebalanceMilestones(env, bookingId, b.agreed_total); }
     if (name === "payments") await audit(env, "delete_payment", "booking", bookingId, {});
     return ok();
@@ -1059,7 +1104,7 @@ export async function handle({ request, env, params }) {
   const seg = (Array.isArray(params.path) ? params.path : [params.path]).filter(Boolean);
   const m = request.method;
   let body = {};
-  if (["POST", "PATCH", "PUT"].includes(m)) { try { body = await request.json(); } catch { body = {}; } }
+  if (["POST", "PATCH", "PUT", "DELETE"].includes(m)) { try { body = await request.json(); } catch { body = {}; } }
   const [a, id, b, cid] = seg;
   try {
     if (a === "overview" && m === "GET") return overview(env, new URL(request.url).searchParams.get("range") || "all");
@@ -1071,6 +1116,14 @@ export async function handle({ request, env, params }) {
         return ok({ settings: await getSettings(env) });
       }
     }
+    if (a === "proof") {
+      const key = new URL(request.url).searchParams.get("key") || "";
+      if (!proofKeyOk(key)) return fail(400, "bad_key");
+      if (!R2(env)) return fail(503, "storage_not_ready");
+      if (m === "GET") { const o = await R2(env).get(key); if (!o) return fail(404, "not_found");
+        return new Response(o.body, { status: 200, headers: { "Content-Type": o.httpMetadata?.contentType || "image/jpeg", "Cache-Control": "private, max-age=86400", "Content-Disposition": `inline; filename="${key.split("/").pop()}"` } }); }
+      if (m === "DELETE") { await R2(env).delete(key); await audit(env, "delete_payment_proof", "booking", key.split("/")[1], { key }); return ok(); }
+    }
     if (a === "leads-merge" && m === "POST") return mergeLeads(env, text(body.from, 80), text(body.into, 80));
     if (a === "leads-separate" && m === "POST") return separateQuote(env, text(body.session_id, 80), text(body.quote_id, 80));
     if (a === "bin") {
@@ -1080,6 +1133,7 @@ export async function handle({ request, env, params }) {
         if (id === "restore" && m === "POST") { let n = 0; for (const x of ids) if (await restoreBin(env, x)) n++; await audit(env, "restore_bin", "bin", "", { n }); return ok({ restored: n }); }
         if ((id === "purge" && m === "POST") || (id && id !== "purge" && id !== "restore" && m === "DELETE")) {
           if (!ids.length) return fail(400, "nothing_selected");
+          for (const x of ids) { const it = await one(env, `SELECT data FROM recycle_bin WHERE id=?`, x); if (it) try { await purgeFilesFor(env, it); } catch (e) { console.error("purge files", e); } }
           await env.DB.batch(ids.map((x) => env.DB.prepare(`DELETE FROM recycle_bin WHERE id=?`).bind(x))); await audit(env, "purge_bin", "bin", "", { n: ids.length }); return ok({ deleted: ids.length });
         }
       } catch (e) { if (/no such table/i.test(String(e.message))) return fail(500, "bin_not_ready", "Recycle bin is not set up yet. Run: npx wrangler d1 migrations apply kartheek-quotes --remote"); throw e; }
@@ -1098,7 +1152,7 @@ export async function handle({ request, env, params }) {
           return r.error ? (r.body ? json(400, r.body) : fail(r.status || 400, r.error)) : ok(r);
         }
       } else if (!b) {
-        if (m === "GET") { const d = await bookingDetail(env, id); return d ? ok(d) : fail(404, "booking_not_found"); }
+        if (m === "GET") { const d = await bookingDetail(env, id); if (!d) return fail(404, "booking_not_found"); let proofs = []; try { proofs = await listProofs(env, id); } catch (e) { console.error("proofs", e); } return ok({ ...d, proofs }); }
         if (m === "PATCH") {
           const f = {};
           if (body.title !== undefined) f.title = text(body.title, 160);
@@ -1120,6 +1174,7 @@ export async function handle({ request, env, params }) {
           const st = ["booking_events", "booking_costs", "payment_milestones", "payments", "deliverables", "invoices", "crm_quotes"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE booking_id=?`).bind(id));
           st.push(env.DB.prepare(`DELETE FROM crm_notes WHERE entity_type='booking' AND entity_id=?`).bind(id), env.DB.prepare(`DELETE FROM bookings WHERE id=?`).bind(id));
           await env.DB.batch(st);
+          try { await r2DeletePrefix(env, `payments/${id}/`); } catch (e) { console.error("proofs", e); }
           await audit(env, "delete_booking", "booking", id, {});
           return ok();
         }
@@ -1134,6 +1189,8 @@ export async function handle({ request, env, params }) {
         const t = text(body.body, 2000); if (!t) return fail(400, "empty_note");
         const nid = uid(); await run(env, `INSERT INTO crm_notes (id, entity_type, entity_id, body) VALUES (?, 'booking', ?, ?)`, nid, id, t); return ok({ id: nid });
       } else if (b === "payments" && cid && seg[4] === "invoice" && m === "POST") return invoiceForPayment(env, id, cid);
+      else if (b === "payments" && cid && seg[4] === "proofs" && m === "POST") return addProof(env, id, cid, body);
+      else if (b === "proofs" && m === "GET") return ok({ proofs: await listProofs(env, id) });
       else if (COLLECTIONS[b]) return childCrud(env, id, b, m, cid, body);
     }
     if (a === "clients" && id) {
