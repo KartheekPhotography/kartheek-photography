@@ -104,7 +104,7 @@ register("leads", async ({ q }) => {
       $("#lq", page).oninput = (e) => { L.q = e.target.value; draw(); }; $("#ls", page).onchange = (e) => { L.sort = e.target.value; draw(); };
       $("#lh", page).onclick = (e) => { const c = e.target.closest("[data-h]"); if (!c) return; L.heat = c.dataset.h; $$("#lh .chip", page).forEach((x) => x.classList.toggle("on", x === c)); draw(); };
       $("#lf", page).onclick = (e) => { const c = e.target.closest("[data-f]"); if (!c) return; L.filter = c.dataset.f; $$("#lf .chip", page).forEach((x) => x.classList.toggle("on", x === c)); draw(); };
-      $("#lt", page).onclick = async (e) => { const wb = e.target.closest("[data-wa]"); if (wb) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === wb.dataset.wa); if (l) quickWhatsApp(l); return; } const cl = e.target.closest("[data-call]"); if (cl) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === cl.dataset.call); if (l) quickCall(l); return; } const mb = e.target.closest("[data-more]"); if (mb) { e.stopPropagation(); const tr = mb.closest("tr"); tr.classList.toggle("open"); mb.textContent = tr.classList.contains("open") ? "Hide details" : "All details"; return; } const cb = e.target.closest("[data-copy]"); if (cb) { e.stopPropagation(); copyText(cb.dataset.copy); return; } const d = e.target.closest("[data-del]"); if (d) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === d.dataset.del); if (l && await deleteLead(l)) draw(); return; } const r = e.target.closest("[data-sid]"); if (r) openLead(r.dataset.sid); };
+      $("#lt", page).onclick = async (e) => { const wb = e.target.closest("[data-wa]"); if (wb) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === wb.dataset.wa); if (l) quickWhatsApp(l); return; } const cl = e.target.closest("[data-call]"); if (cl) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === cl.dataset.call); if (l) quickCall(l); return; } const mb = e.target.closest("[data-more]"); if (mb) { e.stopPropagation(); slideDetails(mb.closest("tr"), mb); return; } const cb = e.target.closest("[data-copy]"); if (cb) { e.stopPropagation(); copyText(cb.dataset.copy); return; } const d = e.target.closest("[data-del]"); if (d) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === d.dataset.del); if (l && await deleteLead(l)) draw(); return; } const r = e.target.closest("[data-sid]"); if (r) openLead(r.dataset.sid); };
       if (q.get("open")) { const sid = q.get("open"); history.replaceState(null, "", "#/leads"); openLead(sid); } } };   /* open it once, then drop ?open= so a refresh (or the auto-refresh) never re-opens it */
 });
 const isClosed = (x) => ["Booked", "Lost", "Not Interested"].includes(x.lead_status);
@@ -250,6 +250,31 @@ async function exportLeads(btn) {
     toast(`Exported ${rows.length} lead${rows.length === 1 ? "" : "s"}`);
   } catch (e) { toast(e.message || "Export failed", true); } finally { btn.disabled = false; }
 }
+/* Phone cards: "All details" slides the extra rows open (and closed) instead of jumping. */
+function slideDetails(tr, btn) {
+  if (tr._anim) return;
+  const opening = !tr.classList.contains("open");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  btn.textContent = opening ? "Hide details" : "All details";
+  if (opening) tr.classList.add("open");
+  const cells = [...tr.querySelectorAll("td.hide-m")];
+  if (reduce || !cells.length || !cells[0].animate) { if (!opening) tr.classList.remove("open"); return; }
+  const ease = "cubic-bezier(.22,.8,.18,1)", dur = opening ? 380 : 300;
+  const anims = cells.map((td, i) => {
+    const cs = getComputedStyle(td), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+    const bh = td.getBoundingClientRect().height, h = cs.boxSizing === "border-box" ? bh : bh - pad;   /* end exactly at the real height: no jump at the end */
+    const full = { height: h + "px", paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, opacity: 1, transform: "none" };
+    const shut = { height: "0px", paddingTop: "0px", paddingBottom: "0px", opacity: 0, transform: "translateY(-6px)" };
+    td.style.overflow = "hidden";
+    return td.animate(opening ? [shut, full] : [full, shut], { duration: dur, delay: opening ? Math.round(i * Math.min(18, 120 / cells.length)) : 0, easing: ease, fill: "both" });
+  });
+  tr._anim = true;
+  Promise.all(anims.map((a) => a.finished.catch(() => {}))).then(() => {
+    if (!opening) tr.classList.remove("open");
+    anims.forEach((a) => a.cancel()); cells.forEach((td) => (td.style.overflow = ""));
+    tr._anim = false;
+  });
+}
 async function deleteLead(l) {
   if (!(await confirmBox({ title: `Delete ${l.customer_name || "this lead"}?`, message: "The enquiry, its website quotations and any linked couple records move to the Recycle bin. You can restore them there, or delete them permanently from the database.", confirm: "Move to recycle bin", danger: true }))) return false;
   try { await api.delete("/leads/" + encodeURIComponent(l.session_id)); L.rows = L.rows.filter((x) => x !== l); toast("Moved to recycle bin"); return true; } catch (e) { toast(e.message, true); return false; }
@@ -314,8 +339,8 @@ async function openLead(sid) {
       try { await api.post("/leads-merge", { from: sid, into }); toast("Merged into one lead"); o.close(); await loadLeads(); redrawLeads(); setTimeout(() => openLead(into), 350); } catch (er) { toast(er.message || "Couldn't merge", true); } return; }
     const sp = e.target.closest("[data-sep]");
     if (sp) { e.preventDefault(); e.stopPropagation();
-      if (!(await confirmBox({ title: "Not the same couple?", message: "This quotation moves out into its own new lead. The rest stays here.", confirm: "Separate" }))) return;
-      try { const r = await api.post("/leads-separate", { session_id: sid, quote_id: sp.dataset.sep }); toast("Moved to its own lead"); o.close(); await loadLeads(); redrawLeads(); setTimeout(() => openLead(r.session_id), 350); } catch (er) { toast(er.message || "Couldn't separate", true); } } });
+      if (!(await confirmBox({ title: "Not the same couple?", message: "This version moves out into its own lead. If it came from a lead you merged, that lead comes back exactly as it was before — its own quotations, status, notes and follow-ups.", confirm: "Separate" }))) return;
+      try { const r = await api.post("/leads-separate", { session_id: sid, quote_id: sp.dataset.sep }); toast(r.unmerged ? "Un-merged: both leads are back as they were" : "Moved to its own lead"); o.close(); await loadLeads(); redrawLeads(); setTimeout(() => openLead(r.session_id), 350); } catch (er) { toast(er.message || "Couldn't separate", true); } } });
   attachDates(o.box); const form = $("#lfm", o.box);
   /* Booked, Lost and Not Interested leads have no follow-ups: those fields are hidden (and a booked couple's value comes from the booking). */
   const shutFields = () => { const st = form.lead_status.value; const shut = ["Booked", "Lost", "Not Interested"].includes(st); $$("[data-open]", form).forEach((el) => (el.hidden = shut)); $$("[data-unbooked]", form).forEach((el) => (el.hidden = st === "Booked")); };

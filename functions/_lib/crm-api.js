@@ -317,6 +317,12 @@ async function mergeLeads(env, from, into) {
   if (!F || !T) return fail(404, "lead_not_found");
   const lf = await one(env, `SELECT * FROM lead_crm WHERE session_id=?`, from), lt = await one(env, `SELECT * FROM lead_crm WHERE session_id=?`, into);
   const newer = String(F.last_activity_at) > String(T.last_activity_at) ? F : T;   /* the lead shows the latest contact details */
+  /* Keep a copy of both leads as they were, so "Not the same couple – separate" can bring each one back exactly (status, notes, follow-ups …). */
+  const snap = { from, into, at: nowText(), F, T, lf: lf || null, lt: lt || null,
+    fQuotes: (await all(env, `SELECT id FROM quotes WHERE session_id=?`, from)).map((r) => r.id),
+    tQuotes: (await all(env, `SELECT id FROM quotes WHERE session_id=?`, into)).map((r) => r.id),
+    fCrm: (await all(env, `SELECT id FROM crm_quotes WHERE session_id=?`, from)).map((r) => r.id),
+    fClients: (await all(env, `SELECT id FROM clients WHERE source_session_id=?`, from)).map((r) => r.id) };
   const ids = [...new Set([...parse(T.quote_ids_json, []), ...parse(F.quote_ids_json, [])])];
   const note = `${dLabel()}: Merged with the lead from ${F.customer_name || "another browser"} (${F.customer_phone || F.customer_email || "same couple"})`;
   const st = [
@@ -344,15 +350,72 @@ async function mergeLeads(env, from, into) {
   }
   /* keep the optional columns (interest, source) when the target has none */
   st.push(env.DB.prepare(`DELETE FROM lead_crm WHERE session_id=?`).bind(from), env.DB.prepare(`DELETE FROM quote_sessions WHERE session_id=?`).bind(from));
+  st.push(env.DB.prepare(`INSERT INTO crm_notes (id, entity_type, entity_id, body) VALUES (?, 'lead_merge', ?, ?)`).bind(uid(), into, JSON.stringify(snap)));
   await env.DB.batch(st);
+  const after = await one(env, `SELECT * FROM lead_crm WHERE session_id=?`, into);
+  await run(env, `UPDATE crm_notes SET body=? WHERE entity_type='lead_merge' AND entity_id=? AND body=?`, JSON.stringify({ ...snap, merged: after }), into, JSON.stringify(snap));
   if (lf) { try { await run(env, `UPDATE lead_crm SET interest=COALESCE(interest, ?), interest_note=COALESCE(interest_note, ?) WHERE session_id=?`, lf.interest || null, lf.interest_note || null, into); } catch {}
     try { await run(env, `UPDATE lead_crm SET lead_source=COALESCE(lead_source, ?) WHERE session_id=?`, lf.lead_source || null, into); } catch {} }
   await audit(env, "merge_leads", "lead", into, { from });
   return ok({ session_id: into });
 }
+/* Undo a merge: each lead comes back as it was before (its own quotes, status, notes, follow-ups, CRM quotations, booking).
+   Anything you changed on the merged lead afterwards stays with the lead that was merged into. */
+async function unmergeLead(env, noteId, s) {
+  const { from, into, F, T, lf, lt, merged } = s;
+  const fQ = s.fQuotes || [], tQ = s.tQuotes || [];
+  const inQ = (ids) => ids.length ? ids.map(() => "?").join(",") : "''";
+  const cur = await one(env, `SELECT * FROM lead_crm WHERE session_id=?`, into);
+  const st = [];
+  const fLast = (await one(env, `SELECT MAX(COALESCE(last_activity_at, updated_at)) AS m FROM quotes WHERE id IN (${inQ(fQ)})`, ...fQ))?.m;
+  st.push(env.DB.prepare(`INSERT OR REPLACE INTO quote_sessions (session_id, customer_name, customer_phone, customer_email, event_location, first_seen_at, last_activity_at, quote_count, build_count, download_count, inactivity_count, quote_ids_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(from, F.customer_name, F.customer_phone, F.customer_email || null, F.event_location, F.first_seen_at,
+      fLast && String(fLast) > String(F.last_activity_at) ? fLast : F.last_activity_at, F.quote_count || 1, F.build_count || 0, F.download_count || 0, F.inactivity_count || 0, F.quote_ids_json || "[]", F.created_at || nowText(), nowText()));
+  if (fQ.length) {
+    st.push(env.DB.prepare(`UPDATE quotes SET session_id=? WHERE session_id=? AND id IN (${inQ(fQ)})`).bind(from, into, ...fQ));
+    st.push(env.DB.prepare(`UPDATE quote_session_events SET session_id=? WHERE session_id=? AND quote_id IN (${inQ(fQ)})`).bind(from, into, ...fQ));
+  }
+  if ((s.fCrm || []).length) st.push(env.DB.prepare(`UPDATE crm_quotes SET session_id=? WHERE id IN (${inQ(s.fCrm)})`).bind(from, ...s.fCrm));
+  if ((s.fClients || []).length) st.push(env.DB.prepare(`UPDATE clients SET source_session_id=? WHERE id IN (${inQ(s.fClients)})`).bind(from, ...s.fClients));
+  const back = `${dLabel()}: Separated again from ${T.customer_name || "the other"}'s lead (was merged by mistake)`;
+  if (lf) {
+    const cols = Object.keys(lf).filter((k) => k !== "session_id");
+    st.push(env.DB.prepare(`INSERT OR REPLACE INTO lead_crm (session_id, ${cols.join(",")}) VALUES (?, ${cols.map(() => "?").join(",")})`).bind(from, ...cols.map((k) => k === "follow_up_notes" ? [back, lf.follow_up_notes].filter(Boolean).join("\n") : k === "updated_at" ? nowText() : lf[k])));
+  } else st.push(env.DB.prepare(`INSERT OR REPLACE INTO lead_crm (session_id, lead_status, follow_up_notes, updated_at) VALUES (?, 'New', ?, ?)`).bind(from, back, nowText()));
+  /* the lead that stays: take out what the merge added, keep what you changed since */
+  if (cur) {
+    const m = merged || {}, same = (k) => String(cur[k] ?? "") === String(m[k] ?? "");
+    const was = (k) => (lt ? lt[k] ?? null : null);
+    let notes = String(cur.follow_up_notes || "");
+    for (const line of String(m.follow_up_notes || "").split("\n").filter((l) => /^\d+ \w+: Merged with the lead from /.test(l))) notes = notes.replace(line + "\n", "").replace(line, "");
+    if (lf && lf.follow_up_notes) notes = notes.replace("\n" + lf.follow_up_notes, "").replace(lf.follow_up_notes, "");
+    const set = { follow_up_notes: notes.trim() || null, follow_up_count: Math.max(0, (+cur.follow_up_count || 0) - (+lf?.follow_up_count || 0)) };
+    for (const k of ["lead_status", "next_follow_up", "last_contacted_date", "booking_value", "client_id", "lost_reason", "interest", "interest_note", "lead_source"])
+      if (k in cur && same(k) && String(m[k] ?? "") !== String(was(k) ?? "")) set[k] = k === "lead_status" ? (was(k) || "New") : was(k);
+    const ks = Object.keys(set);
+    st.push(env.DB.prepare(`UPDATE lead_crm SET ${ks.map((k) => k + "=?").join(",")}, updated_at=? WHERE session_id=?`).bind(...ks.map((k) => set[k]), nowText(), into));
+  }
+  const keepIds = parse((await one(env, `SELECT quote_ids_json FROM quote_sessions WHERE session_id=?`, into))?.quote_ids_json, []).filter((x) => !fQ.includes(x));
+  st.push(env.DB.prepare(`UPDATE quote_sessions SET quote_ids_json=?, quote_count=MAX(quote_count-?,1), build_count=MAX(build_count-?,0), download_count=MAX(download_count-?,0), inactivity_count=MAX(inactivity_count-?,0), first_seen_at=?, updated_at=? WHERE session_id=?`)
+    .bind(JSON.stringify(keepIds), F.quote_count || 0, F.build_count || 0, F.download_count || 0, F.inactivity_count || 0, T.first_seen_at, nowText(), into));
+  st.push(env.DB.prepare(`DELETE FROM crm_notes WHERE id=?`).bind(noteId));
+  await env.DB.batch(st);
+  /* the staying lead shows its own latest contact details again */
+  const lq = await one(env, `SELECT customer_name, customer_phone, customer_email, event_location FROM quotes WHERE session_id=? ORDER BY updated_at DESC LIMIT 1`, into);
+  if (lq) await run(env, `UPDATE quote_sessions SET customer_name=?, customer_phone=?, customer_email=?, event_location=? WHERE session_id=?`, lq.customer_name, lq.customer_phone, lq.customer_email || null, lq.event_location, into);
+  await audit(env, "unmerge_leads", "lead", from, { into });
+  return from;
+}
 async function separateQuote(env, sid, quoteId) {
   const q = await one(env, `SELECT * FROM quotes WHERE id=? AND session_id=?`, quoteId, sid);
   if (!q) return fail(404, "quote_not_found");
+  /* This version came in through a merge you did: undo that merge, so both leads come back with their own data. */
+  const snaps = (await all(env, `SELECT id, body FROM crm_notes WHERE entity_type='lead_merge' AND entity_id=? ORDER BY created_at DESC, rowid DESC`, sid)).map((r) => ({ id: r.id, s: parse(r.body, {}) }));
+  const hit = snaps.find((x) => (x.s.fQuotes || []).includes(quoteId) || (x.s.tQuotes || []).includes(quoteId));
+  if (hit) {
+    const from = await unmergeLead(env, hit.id, hit.s);
+    return ok({ session_id: (hit.s.fQuotes || []).includes(quoteId) ? from : sid, unmerged: true, other: (hit.s.fQuotes || []).includes(quoteId) ? sid : from });
+  }
   const others = await all(env, `SELECT id, customer_name, customer_phone, customer_email, event_location FROM quotes WHERE session_id=? AND id<>? ORDER BY updated_at DESC`, sid, quoteId);
   if (!others.length) return fail(400, "only_quote", "This is the lead's only quotation, so there is nothing to separate.");
   const S = await one(env, `SELECT * FROM quote_sessions WHERE session_id=?`, sid);

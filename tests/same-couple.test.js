@@ -108,3 +108,42 @@ r = await quoteApi(ctx({ action: "save", sessionId: "SES-Q0000001", id: jr.id, t
 t("wrong token is still refused", r.status === 404);
 await Promise.allSettled(waits);
 console.log(`\n${n} passed`);
+
+/* ---- Un-merge keeps each lead's own data ---- */
+{
+  let m = 0; const u = (name, c, x) => { if (!c) console.log("   got:", JSON.stringify(x)); assert.ok(c, name); m++; console.log("PASS U" + m, name); };
+  await build("SES-U0000001", { name: "Asha", phone: "7100000001", email: "asha@x.com", city: "Hyderabad" });
+  await build("SES-U0000002", { name: "Ravi", phone: "7100000002", email: "ravi@x.com", city: "Vizag", total: 90000 });
+  await db.prepare(`INSERT INTO lead_crm (session_id, lead_status, follow_up_notes, follow_up_count, next_follow_up, last_contacted_date, interest) VALUES ('SES-U0000001','Contacted','asha: called once',1,'2099-01-05','2026-12-01','Warm')`).run();
+  await db.prepare(`INSERT INTO lead_crm (session_id, lead_status, follow_up_notes, follow_up_count, next_follow_up, lost_reason, interest, booking_value) VALUES ('SES-U0000002','Negotiation','ravi: wants discount',3,'2099-01-02',NULL,'Hot',85000)`).run();
+  const before1 = await lead("SES-U0000001"), before2 = await lead("SES-U0000002");
+  const ravi = (await ws()).quotes.find((q) => q.session_id === "SES-U0000002");
+  const cq = await crm("POST", "quotes", { session_id: "SES-U0000002" });   // a CRM quotation made for Ravi
+  await crm("POST", "leads-merge", { from: "SES-U0000002", into: "SES-U0000001" });
+  let M = await lead("SES-U0000001");
+  u("merged: one lead, best status, both notes", !(await lead("SES-U0000002")) && M.lead_status === "Negotiation" && /asha: called once/.test(M.follow_up_notes) && /ravi: wants discount/.test(M.follow_up_notes) && M.follow_up_count === 4, M);
+  // a change made after the merge
+  await db.prepare(`UPDATE lead_crm SET follow_up_notes = '10 Dec: called after merge' || char(10) || follow_up_notes WHERE session_id='SES-U0000001'`).run();
+  const r2 = await crm("POST", "leads-separate", { session_id: "SES-U0000001", quote_id: ravi.quote_id });
+  u("separating Ravi's version un-merges (Ravi's own lead id comes back)", r2.unmerged && r2.session_id === "SES-U0000002", r2);
+  const A = await lead("SES-U0000001"), R = await lead("SES-U0000002");
+  const keys = ["customer_name", "customer_phone", "customer_email", "event_location", "first_seen_at", "lead_status", "follow_up_count", "next_follow_up", "last_contacted_date", "interest", "booking_value", "lost_reason"];
+  const diffs = (a, b) => keys.filter((k) => String(a[k] ?? "") !== String(b[k] ?? ""));
+  u("Ravi is back exactly as before (status, follow-ups, interest, value, details)", diffs(before2, R).length === 0, diffs(before2, R).map((k) => [k, before2[k], R[k]]));
+  u("Ravi's notes are his own again (+ a line saying it was separated)", /ravi: wants discount/.test(R.follow_up_notes) && !/asha/.test(R.follow_up_notes) && /Separated again from Asha/.test(R.follow_up_notes), R.follow_up_notes);
+  u("Asha is back as before (status Contacted, 1 follow-up, her date)", diffs(before1, A).length === 0, diffs(before1, A).map((k) => [k, before1[k], A[k]]));
+  u("Asha keeps her own notes and the note added after the merge; Ravi's notes gone", /asha: called once/.test(A.follow_up_notes) && /called after merge/.test(A.follow_up_notes) && !/ravi/.test(A.follow_up_notes) && !/Merged with/.test(A.follow_up_notes), A.follow_up_notes);
+  const W2 = await ws();
+  u("each lead has its own quotations again", W2.quotes.filter((q) => q.session_id === "SES-U0000002").length === 1 && W2.quotes.filter((q) => q.session_id === "SES-U0000001").length === 1);
+  const cqRow = await db.prepare(`SELECT session_id FROM crm_quotes WHERE id=?`).bind(cq.id).first();
+  u("Ravi's CRM quotation went back with him", cqRow.session_id === "SES-U0000002", cqRow);
+  // auto-joined version (no merge) still separates into a new lead
+  const plain = await crm("POST", "leads-separate", { session_id: "SES-U0000001", quote_id: W2.quotes.find((q) => q.session_id === "SES-U0000001").quote_id });
+  u("a lead with one quote still can't be split", plain.code === "only_quote");
+  // tapping "separate" on the other lead's version also un-merges
+  await crm("POST", "leads-merge", { from: "SES-U0000002", into: "SES-U0000001" });
+  const asha = (await ws()).quotes.find((q) => q.session_id === "SES-U0000001" && q.customer_name === "Asha");
+  const r3 = await crm("POST", "leads-separate", { session_id: "SES-U0000001", quote_id: asha.quote_id });
+  u("tapping it on either version un-merges", r3.unmerged && (await lead("SES-U0000002"))?.lead_status === "Negotiation" && (await lead("SES-U0000001"))?.lead_status === "Contacted", r3);
+  console.log(`\nun-merge: ${m} passed`);
+}
