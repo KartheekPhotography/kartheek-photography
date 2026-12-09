@@ -58,8 +58,8 @@ export function openViewer({ items, start = 0, title = "Payment screenshots", su
   st.addEventListener("touchend", (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 40) { i += dx < 0 ? 1 : -1; show(); } });
   o.box.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") { i++; show(); } if (e.key === "ArrowLeft") { i--; show(); } });
   $("#pfv-del", o.box).onclick = async (e) => {
-    if (!(await confirmBox({ title: "Delete this screenshot?", message: "It is deleted from storage for good. The payment and its invoice stay.", confirm: "Delete", danger: true }))) return;
-    await act(e.currentTarget, async () => { await api.delete("/proof?key=" + encodeURIComponent(items[i].key)); items.splice(i, 1); onChanged?.(); show(); }, "Screenshot deleted");
+    if (!(await confirmBox({ title: "Delete this screenshot?", message: "It moves to the Recycle bin, where you can restore it. The payment and its invoice stay.", confirm: "Move to recycle bin", danger: true }))) return;
+    await act(e.currentTarget, async () => { await api.delete("/proof?key=" + encodeURIComponent(items[i].key)); items.splice(i, 1); onChanged?.(); show(); }, "Moved to recycle bin");
   };
   const add = $("#pfv-add", o.box);
   if (add) add.onchange = async () => { const fs = [...add.files]; add.value = ""; if (!fs.length) return; toast(`Uploading ${fs.length}…`);

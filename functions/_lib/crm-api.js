@@ -91,15 +91,38 @@ async function addProof(env, bookingId, paymentId, body) {
   await audit(env, "add_payment_proof", "booking", bookingId, { payment: paymentId, key });
   return ok({ key });
 }
-const proofKeyOk = (k) => /^payments\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/.test(k || "");
+const proofKeyOk = (k) => /^(trash\/)?payments\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/.test(k || "");
+async function r2Move(env, from, to) { const b = R2(env), g = await b.get(from); if (!g) return false; await b.put(to, await g.arrayBuffer(), { httpMetadata: g.httpMetadata, customMetadata: g.customMetadata }); await b.delete(from); return true; }
+/* Deleting a screenshot moves it to the Recycle bin (file kept under trash/ in R2) — restorable until you delete it there. */
+async function trashProofs(env, bookingId, keys) {
+  if (!keys.length) return null;
+  const moved = [];
+  for (const key of keys) if (await r2Move(env, key, "trash/" + key)) moved.push({ key, trash: "trash/" + key });
+  if (!moved.length) return null;
+  const bk = await one(env, `SELECT c.name FROM bookings b LEFT JOIN clients c ON c.id=b.client_id WHERE b.id=?`, bookingId);
+  const pid = moved[0].key.split("/")[2], pay = pid !== "unlinked" ? await one(env, `SELECT amount, received_on FROM payments WHERE id=?`, pid) : null;
+  const id = uid();
+  await run(env, `INSERT INTO recycle_bin (id, kind, label, sub, item_count, data, deleted_at) VALUES (?, 'screenshot', ?, ?, ?, ?, ?)`, id,
+    `${moved.length > 1 ? moved.length + " payment screenshots" : "Payment screenshot"} · ${bk?.name || "Couple"}`,
+    pay ? `₹${Math.round(pay.amount).toLocaleString("en-IN")} payment · ${dmy(pay.received_on)}` : "Payment already deleted", moved.length,
+    JSON.stringify({ booking_id: bookingId, proofs: moved }), nowText());
+  return id;
+}
+/* Restore from the Bin: back on its payment (or with the couple's kept screenshots if that payment is gone). */
+async function untrashProofs(env, item) {
+  let d = {}; try { d = JSON.parse(item.data || "{}"); } catch {}
+  for (const p of d.proofs || []) {
+    const pid = p.key.split("/")[2];
+    const live = pid !== "unlinked" && await one(env, `SELECT id FROM payments WHERE id=?`, pid);
+    await r2Move(env, p.trash, live || pid === "unlinked" ? p.key : p.key.replace(`/${pid}/`, "/unlinked/"));
+  }
+}
 /* A payment was deleted: its screenshots are deleted, or kept as "unlinked" for that couple. */
 async function proofsAfterPaymentDelete(env, bookingId, paymentId, keep) {
   const b = R2(env); if (!b) return;
   const objs = await r2List(env, `payments/${bookingId}/${paymentId}/`);
-  for (const o of objs) {
-    if (keep) { const g = await b.get(o.key); if (g) await b.put(o.key.replace(`/${paymentId}/`, "/unlinked/"), await g.arrayBuffer(), { httpMetadata: g.httpMetadata, customMetadata: g.customMetadata }); }
-    await b.delete(o.key);
-  }
+  if (!keep) { await trashProofs(env, bookingId, objs.map((o) => o.key)); return; }
+  for (const o of objs) await r2Move(env, o.key, o.key.replace(`/${paymentId}/`, "/unlinked/"));
 }
 /* Deleted for good from the Bin: remove its files from R2 too (quotation PDFs, payment screenshots). */
 async function purgeFilesFor(env, item) {
@@ -107,6 +130,7 @@ async function purgeFilesFor(env, item) {
   let d = {}; try { d = JSON.parse(item.data || "{}"); } catch {}
   for (const q of d.quotes || []) if (q.id) await R2(env).delete(`quotes/${q.id}.pdf`);
   for (const bk of d.bookings || []) if (bk.id) await r2DeletePrefix(env, `payments/${bk.id}/`);
+  for (const p of d.proofs || []) if (p.trash) await R2(env).delete(p.trash);
 }
 
 async function childCrud(env, bookingId, name, method, childId, body) {
@@ -1122,15 +1146,16 @@ export async function handle({ request, env, params }) {
       if (!R2(env)) return fail(503, "storage_not_ready");
       if (m === "GET") { const o = await R2(env).get(key); if (!o) return fail(404, "not_found");
         return new Response(o.body, { status: 200, headers: { "Content-Type": o.httpMetadata?.contentType || "image/jpeg", "Cache-Control": "private, max-age=86400", "Content-Disposition": `inline; filename="${key.split("/").pop()}"` } }); }
-      if (m === "DELETE") { await R2(env).delete(key); await audit(env, "delete_payment_proof", "booking", key.split("/")[1], { key }); return ok(); }
+      if (m === "DELETE") { if (key.startsWith("trash/")) return fail(400, "bad_key"); const binId = await trashProofs(env, key.split("/")[1], [key]); await audit(env, "delete_payment_proof", "booking", key.split("/")[1], { key, binId }); return binId ? ok({ bin_id: binId }) : fail(404, "not_found"); }
     }
     if (a === "leads-merge" && m === "POST") return mergeLeads(env, text(body.from, 80), text(body.into, 80));
     if (a === "leads-separate" && m === "POST") return separateQuote(env, text(body.session_id, 80), text(body.quote_id, 80));
     if (a === "bin") {
       try {
-        if (!id && m === "GET") return ok({ items: await all(env, `SELECT id, kind, label, sub, item_count, deleted_at FROM recycle_bin ORDER BY deleted_at DESC, rowid DESC LIMIT 1000`) });
+        if (!id && m === "GET") return ok({ items: (await all(env, `SELECT id, kind, label, sub, item_count, deleted_at, CASE WHEN kind='screenshot' THEN data END AS data FROM recycle_bin ORDER BY deleted_at DESC, rowid DESC LIMIT 1000`))
+          .map((r) => { let thumb = null; if (r.data) { try { thumb = JSON.parse(r.data).proofs?.[0]?.trash || null; } catch {} } return { ...r, data: undefined, thumb }; }) });
         const ids = (id && id !== "restore" && id !== "purge" ? [id] : Array.isArray(body.ids) ? body.ids : []).map((x) => text(x, 60)).filter(Boolean).slice(0, 500);
-        if (id === "restore" && m === "POST") { let n = 0; for (const x of ids) if (await restoreBin(env, x)) n++; await audit(env, "restore_bin", "bin", "", { n }); return ok({ restored: n }); }
+        if (id === "restore" && m === "POST") { let n = 0; for (const x of ids) { const it = await one(env, `SELECT kind, data FROM recycle_bin WHERE id=?`, x); if (it?.kind === "screenshot" && R2(env)) await untrashProofs(env, it); if (await restoreBin(env, x)) n++; } await audit(env, "restore_bin", "bin", "", { n }); return ok({ restored: n }); }
         if ((id === "purge" && m === "POST") || (id && id !== "purge" && id !== "restore" && m === "DELETE")) {
           if (!ids.length) return fail(400, "nothing_selected");
           for (const x of ids) { const it = await one(env, `SELECT data FROM recycle_bin WHERE id=?`, x); if (it) try { await purgeFilesFor(env, it); } catch (e) { console.error("purge files", e); } }

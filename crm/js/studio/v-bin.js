@@ -1,8 +1,8 @@
 import { api, register, setHead, go, act } from "./core.js";
 import { $, $$, esc, ic, ftime, confirmBox, toast } from "./ui.js";
 
-const KINDS = [["all", "All"], ["lead", "Leads"], ["client", "Couples"], ["invoice", "Invoices"], ["quotation", "Quotations"]];
-const KL = { lead: "Lead", client: "Couple", invoice: "Invoice", quotation: "Quotation" };
+const KINDS = [["all", "All"], ["lead", "Leads"], ["couple", "Couples"], ["invoice", "Invoices"], ["quotation", "Quotations"], ["screenshot", "Screenshots"]];
+const KL = { lead: "Lead", couple: "Couple", client: "Couple", invoice: "Invoice", quotation: "Quotation", screenshot: "Screenshot" };
 let F = "all";
 
 register("bin", async () => {
@@ -21,7 +21,7 @@ register("bin", async () => {
       const sync = () => { const n = sel().length, v = view().length; $("#bc", page).textContent = n ? `${n} selected` : `${v} item${v === 1 ? "" : "s"}`; $("#br", page).disabled = $("#bd", page).disabled = !n; $("#ba", page).checked = !!v && n === v; };
       const draw = () => {
         const v = view();
-        $("#bl", page).innerHTML = v.length ? v.map((i) => `<label class="binrow"><input type="checkbox" value="${esc(i.id)}"><div class="t"><b>${esc(i.label)}</b><span class="mut">${esc(i.sub || "")}${i.item_count > 1 ? ` · ${i.item_count} records` : ""}</span></div><div style="text-align:right"><span class="mo amb">${KL[i.kind] || esc(i.kind)}</span><div class="mo mut" style="margin-top:4px">${ftime(i.deleted_at)}</div></div></label>`).join("") : `<div class="empty">Recycle bin is empty${F === "all" ? "" : " for this filter"}.</div>`;
+        $("#bl", page).innerHTML = v.length ? v.map((i) => `<label class="binrow${i.thumb ? " has-th" : ""}"><input type="checkbox" value="${esc(i.id)}">${i.thumb ? `<img class="bin-th" loading="lazy" src="/api/crm/proof?key=${encodeURIComponent(i.thumb)}" alt="">` : ""}<div class="t"><b>${esc(i.label)}</b><span class="mut">${esc(i.sub || "")}${i.item_count > 1 ? ` · ${i.item_count} records` : ""}</span></div><div style="text-align:right"><span class="mo amb">${KL[i.kind] || esc(i.kind)}</span><div class="mo mut" style="margin-top:4px">${ftime(i.deleted_at)}</div></div></label>`).join("") : `<div class="empty">Recycle bin is empty${F === "all" ? "" : " for this filter"}.</div>`;
         $$(".binrow input", page).forEach((c) => (c.onchange = sync)); sync();
       };
       $$("#bf button", page).forEach((b) => (b.onclick = () => { F = b.dataset.k; $$("#bf button", page).forEach((x) => x.classList.toggle("on", x === b)); draw(); }));

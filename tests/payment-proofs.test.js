@@ -38,8 +38,16 @@ const v = await raw("GET", "proof?key=" + encodeURIComponent(r.key));
 t("view: image comes back with its type", v.status === 200 && v.headers.get("content-type") === "image/jpeg" && (await v.arrayBuffer()).byteLength === 8);
 t("view: only payment screenshot keys allowed", (await call("GET", "proof?key=" + encodeURIComponent("quotes/wq1.pdf"))).code === "bad_key");
 // delete one
-await call("DELETE", "proof?key=" + encodeURIComponent(r.key));
-t("delete one screenshot -> gone from R2", !store.has(r.key) && (await call("GET", `bookings/${bk}`)).proofs.length === 2);
+const del1 = await call("DELETE", "proof?key=" + encodeURIComponent(r.key));
+t("delete one screenshot -> moves to the Bin (file kept under trash/)", del1.bin_id && !store.has(r.key) && store.has("trash/" + r.key) && (await call("GET", `bookings/${bk}`)).proofs.length === 2);
+let binItems = (await call("GET", "bin")).items;
+t("Bin lists it as a screenshot with a thumbnail", binItems.some((i) => i.kind === "screenshot" && i.thumb === "trash/" + r.key && /Payment screenshot · Ruchitha/.test(i.label) && /₹14,500 payment/.test(i.sub)), binItems);
+t("thumbnail in the Bin can be viewed", (await raw("GET", "proof?key=" + encodeURIComponent("trash/" + r.key))).status === 200);
+await call("POST", "bin/restore", { ids: [del1.bin_id] });
+t("restore -> back on its payment", store.has(r.key) && !store.has("trash/" + r.key) && (await call("GET", `bookings/${bk}`)).proofs.filter((x) => x.payment_id === p1).length === 2);
+const del2 = await call("DELETE", "proof?key=" + encodeURIComponent(r.key));
+await call("POST", "bin/purge", { ids: [del2.bin_id] });
+t("delete from the Bin -> gone from R2 for good", !store.has(r.key) && !store.has("trash/" + r.key) && (await call("GET", `bookings/${bk}`)).proofs.length === 2);
 // delete payment, keep screenshots
 await call("DELETE", `bookings/${bk}/payments/${p1}`, { proofs: "keep" });
 d = await call("GET", `bookings/${bk}`);
@@ -47,21 +55,25 @@ t("delete payment + keep -> screenshot moved to 'unlinked', still there", d.proo
 // delete payment and its screenshots
 await call("DELETE", `bookings/${bk}/payments/${p2}`, { proofs: "delete" });
 d = await call("GET", `bookings/${bk}`);
-t("delete payment + delete -> its screenshots gone from R2", d.proofs.length === 1 && ![...store.keys()].some((k) => k.includes(`/${p2}/`)), d.proofs);
+t("delete payment + delete screenshots -> they go to the Bin", d.proofs.length === 1 && ![...store.keys()].some((k) => k.startsWith("payments/") && k.includes(`/${p2}/`)) && [...store.keys()].some((k) => k.startsWith("trash/") && k.includes(`/${p2}/`)), [...store.keys()]);
+const bItem = (await call("GET", "bin")).items.find((i) => i.kind === "screenshot");
+await call("POST", "bin/restore", { ids: [bItem.id] });
+d = await call("GET", `bookings/${bk}`);
+t("restoring them after the payment is gone -> kept with the couple's unlinked screenshots", d.proofs.length === 2 && d.proofs.filter((x) => x.payment_id === null).length === 2, d.proofs);
 // payment still records its invoice behaviour (unchanged)
 t("payment invoices still voided on delete", (await db.prepare(`SELECT COUNT(*) AS n FROM invoices WHERE status='void'`).first()).n === 2);
 // couple to Bin: files stay; restore keeps them; delete from Bin removes them (screenshots + quote PDF)
 const p3 = (await call("POST", `bookings/${bk}/payments`, { received_on: "2026-12-21", amount: 1000, mode: "UPI" })).id;
 await call("POST", `bookings/${bk}/payments/${p3}/proofs`, { data: JPG, type: "image/jpeg" });
-const before = store.size;
+const before = store.size, nProofs = (await call("GET", `bookings/${bk}`)).proofs.length;
 const cid = d.client.id;
 await call("DELETE", `clients/${cid}`);
 t("couple in the Bin -> files kept in R2", store.size === before && store.has("quotes/wq1.pdf"));
-const bin = (await call("GET", "bin")).items[0];
+const bin = (await call("GET", "bin")).items.find((i) => i.kind !== "screenshot");
 await call("POST", "bin/restore", { ids: [bin.id] });
-t("restore from the Bin -> screenshots show again", (await call("GET", `bookings/${bk}`)).proofs.length === 2);
+t("restore from the Bin -> screenshots show again", (await call("GET", `bookings/${bk}`)).proofs.length === nProofs);
 await call("DELETE", `clients/${cid}`);
-const bin2 = (await call("GET", "bin")).items[0];
+const bin2 = (await call("GET", "bin")).items.find((i) => i.kind !== "screenshot");
 await call("POST", "bin/purge", { ids: [bin2.id] });
 t("deleted from the Bin for good -> screenshots and quotation PDF removed from R2", ![...store.keys()].some((k) => k.startsWith(`payments/${bk}/`)) && !store.has("quotes/wq1.pdf"), [...store.keys()]);
 // a lead (no booking) deleted for good -> its quote PDF goes

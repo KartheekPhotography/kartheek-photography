@@ -211,7 +211,7 @@ function wireBooking(page, d, redraw) {
     else if (q("[data-del]") && q("[data-del]").dataset.del.startsWith("payments/") && (d.proofs || []).some((x) => x.payment_id === q("[data-del]").dataset.del.split("/")[1])) {
       const pid = q("[data-del]").dataset.del.split("/")[1], n = d.proofs.filter((x) => x.payment_id === pid).length;
       const ch = await pickOption({ title: "Delete this payment?", kicker: `${n} screenshot${n > 1 ? "s" : ""} attached`, message: "The payment is removed and its invoice is voided. What should happen to its screenshots?",
-        options: [{ id: "keep", label: "Delete payment, keep screenshots", hint: "They stay under “All screenshots” for this couple" }, { id: "delete", label: "Delete payment and its screenshots", hint: "The screenshots are deleted from storage for good" }, { id: "", label: "Cancel" }] });
+        options: [{ id: "keep", label: "Delete payment, keep screenshots", hint: "They stay under “All screenshots” for this couple" }, { id: "delete", label: "Delete payment and its screenshots", hint: "The screenshots go to the Recycle bin (you can restore them)" }, { id: "", label: "Cancel" }] });
       if (ch) ok(() => api.delete(`/bookings/${bid}/payments/${pid}`, { proofs: ch }), "Payment deleted"); }
     else if (q("[data-del]")) { const [k, id] = q("[data-del]").dataset.del.split("/"); if (await confirmBox({ title: "Delete this entry?", message: "It will be removed from the database.", confirm: "Delete", danger: true })) ok(() => api.delete(`/bookings/${bid}/${k}/${id}`), "Deleted"); }
     else if (q("#nt-add")) { const v = $("#nt", page).value.trim(); if (v) ok(() => api.post(`/bookings/${bid}/notes`, { body: v }), "Note added"); }
