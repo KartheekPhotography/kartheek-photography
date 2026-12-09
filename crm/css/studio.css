@@ -462,3 +462,7 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 }
 /* phones: stage and payment rows put the name on its own line, amount and buttons underneath (long term-sheet names stay readable) */
 @media (max-width:760px){.ms{flex-wrap:wrap;row-gap:10px}.ms .t{flex:1 1 calc(100% - 50px)}.ms>.num{margin-right:auto}.ms .ck~.num,.ms .ck~.t+.btn{margin-left:42px}.ms .ck~.t+.btn{margin-right:auto}}
+/* phones: term sheet buttons sit right under "Payment schedule", and each row's circle lines up with its title */
+@media (max-width:760px){.ms-sec{display:flex;flex-direction:column}.ms-sec>.ms-head{order:-2}.ms-sec>.ts-act{order:-1;margin:-4px 0 14px!important}.ms .ck{align-self:flex-start;margin-top:1px}}
+/* phones: wide popups (term sheet, preview) fill the width like the other sheets, so they sit centred */
+@media (max-width:760px){.modal.wide{width:100%}}
