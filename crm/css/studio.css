@@ -432,6 +432,13 @@ html{-webkit-tap-highlight-color:transparent}
 #pkl .nrow:active,.popts .nrow:active{background:rgba(224,169,109,.26);box-shadow:inset 0 0 0 1px rgba(224,169,109,.55)}
 #pkl .nrow.on{background:rgba(224,169,109,.10);box-shadow:inset 0 0 0 1px rgba(224,169,109,.35)}
 .popts .nrow{padding-left:12px;padding-right:12px}
+/* "Add an event" list: give each row room inside its highlight, so the gold box never hugs the text */
+#pkl .nrow{padding-left:16px;padding-right:16px}
+/* Quotation descriptions grow to fit every line (no cut-off last line); a little space under the last line */
+textarea.in[data-d]{overflow:hidden;resize:none;padding-bottom:12px}
+/* Number boxes (amounts, values, installments): no browser up/down arrows crowding the number; typing works as before */
+input.in[type=number]{-moz-appearance:textfield;appearance:textfield;padding-right:16px}
+input.in[type=number]::-webkit-inner-spin-button,input.in[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;appearance:none;margin:0}
 
 /* option switch on a quotation line (2 / 4 persons etc.): the chosen one is lit, the others stay selectable */
 

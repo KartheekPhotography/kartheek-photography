@@ -104,23 +104,37 @@ export async function route(silent) {
   const raw = location.hash.replace(/^#/, "") || "/overview"; const [pathPart, qs] = raw.split("?"); const parts = pathPart.split("/").filter(Boolean);
   const id = parts[0] || "overview"; const r = ROUTES.find((x) => x.id === id) || ROUTES[0]; setActive(r.id);
   const view = $("#view"); if (!view) return; if (!silent) closeAll();
-  const token = (S.route = Symbol());
+  const token = (S.route = Symbol()); S.live = null; if (!silent) S.dirty = false;   /* opening a screen starts clean */   /* a view that can update in place sets S.live again after it renders */
   if (!silent) view.innerHTML = `<div class="page"><div class="grid4">${'<div class="gl kpi" style="height:120px;opacity:.5"></div>'.repeat(4)}</div></div>`;
   if (!silent) scrollTo(0, 0);
-  try { const html = await views[r.id]({ parts: parts.slice(1), q: new URLSearchParams(qs || ""), token }); if (S.route !== token) return; if (html === undefined) return; const page = document.createElement("div"); page.className = "page"; page.innerHTML = html.html || html; view.replaceChildren(page); html.after?.(page); attachDates(page); animateIn(page); }
+  try { const html = await views[r.id]({ parts: parts.slice(1), q: new URLSearchParams(qs || ""), token }); if (S.route !== token) return; if (html === undefined) return;
+    const markup = html.html || html;
+    if (silent && markup === S.lastHtml && view.firstElementChild) { S.live = S.keepLive; return; }   /* background refresh found nothing new: leave the screen exactly as it is */
+    const y = scrollY, page = document.createElement("div"); page.className = "page"; page.innerHTML = markup; view.replaceChildren(page); S.lastHtml = markup;
+    html.after?.(page); S.keepLive = S.live; attachDates(page); animateIn(page, !!silent); if (silent) scrollTo(0, y); }
   catch (e) { if (S.route !== token) return; view.innerHTML = `<div class="gl empty"><h3>Couldn't load this view</h3><p>${esc(errMsg(e))}</p><button class="btn" onclick="location.reload()" style="margin-top:14px">Retry</button></div>`; }
 }
-/* Keep the lead/overview screens in step with the website: quietly reload them every minute and when the app comes back to the front. */
+/* Keep the lead/overview screens in step with the website: quietly reload them every 30 seconds and when the app comes back to the front. */
 const LIVE = ["overview", "leads", "pipeline", "bookings"];
 function autoRefresh() {
+  /* Never refresh under your hands: not while you hold the mouse / finger down (dragging a card), and not once you have typed
+     anything on the screen that is not saved yet (it waits until you open another screen). The leads search box is the only exception:
+     the leads refresh keeps whatever is typed there. */
+  let pressed = false;
+  addEventListener("pointerdown", () => (pressed = true), true); addEventListener("pointerup", () => (pressed = false), true);
+  addEventListener("pointercancel", () => (pressed = false), true); addEventListener("dragend", () => (pressed = false), true);
+  addEventListener("input", (e) => { const t = e.target; if (t && t.closest && t.closest("#view") && t.id !== "lq") S.dirty = true; }, true);
   const tick = () => {
     if (document.hidden || !S.user) return;
-    const id = (location.hash.replace(/^#\/?/, "").split("?")[0].split("/")[0]) || "overview";
-    if (!LIVE.includes(id)) return;
-    if (document.querySelector(".drawer, .modal, .cal, .scrim") || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName)) return;
+    const path = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean), id = path[0] || "overview";
+    if (!LIVE.includes(id) || path.length > 1) return;                       /* list screens only: a booking's own page is never refreshed */
+    if (pressed || S.dirty || document.querySelector(".drag")) return;
+    if (document.querySelector(".drawer, .modal, .cal, .scrim")) return;   /* never change what is open in front of you */
+    if (S.live) { S.live().catch(() => {}); return; }                     /* Leads: refresh the data in place, even while the search box has the cursor */
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName)) return;
     route(true);
   };
-  setInterval(tick, 60000);
+  setInterval(tick, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 }
 export function boot() {

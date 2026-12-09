@@ -130,8 +130,20 @@ export function countUp(el, to, fmt = inr, ms = 1100) {
   if (matchMedia("(prefers-reduced-motion:reduce)").matches) { el.textContent = fmt(to); return; }
   const t0 = performance.now(); const step = (t) => { const p = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - p, 4); el.textContent = fmt(to * e); if (p < 1) requestAnimationFrame(step); else el.textContent = fmt(to); }; requestAnimationFrame(step);
 }
-export function animateIn(root) {
-  $$("[data-count]", root).forEach((el) => countUp(el, +el.dataset.count, el.dataset.fmt === "n" ? (v) => String(Math.round(v)) : el.dataset.fmt === "k" ? inrK : inr));
+/* instant = a background refresh: show the final state straight away (no fade-in, no count-up, no bars growing), so nothing blinks. */
+export function animateIn(root, instant = false) {
+  const fmtOf = (el) => (el.dataset.fmt === "n" ? (v) => String(Math.round(v)) : el.dataset.fmt === "k" ? inrK : inr);
+  if (instant) {
+    const els = $$("[data-w],[data-h],[data-dash],[data-off],.rv", root); els.forEach((el) => (el.style.transition = "none"));
+    $$("[data-count]", root).forEach((el) => (el.textContent = fmtOf(el)(+el.dataset.count)));
+    $$("[data-w]", root).forEach((el) => (el.style.width = el.dataset.w + "%")); $$("[data-h]", root).forEach((el) => (el.style.height = el.dataset.h + "%"));
+    $$("[data-dash]", root).forEach((el) => (el.style.strokeDasharray = el.dataset.dash)); $$("[data-off]", root).forEach((el) => (el.style.strokeDashoffset = el.dataset.off));
+    $$(".rv", root).forEach((el) => el.classList.add("shown"));
+    requestAnimationFrame(() => requestAnimationFrame(() => els.forEach((el) => (el.style.transition = ""))));
+    $$(".gl.hv", root).forEach((el) => { el.addEventListener("pointermove", (e) => { const r = el.getBoundingClientRect(); el.style.setProperty("--mx", e.clientX - r.left + "px"); el.style.setProperty("--my", e.clientY - r.top + "px"); }); });
+    return;
+  }
+  $$("[data-count]", root).forEach((el) => countUp(el, +el.dataset.count, fmtOf(el)));
   requestAnimationFrame(() => requestAnimationFrame(() => {
     $$("[data-w]", root).forEach((el) => (el.style.width = el.dataset.w + "%")); $$("[data-h]", root).forEach((el) => (el.style.height = el.dataset.h + "%"));
     $$("[data-dash]", root).forEach((el) => (el.style.strokeDasharray = el.dataset.dash)); $$("[data-off]", root).forEach((el) => (el.style.strokeDashoffset = el.dataset.off));

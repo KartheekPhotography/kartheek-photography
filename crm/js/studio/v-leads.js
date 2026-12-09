@@ -84,14 +84,20 @@ export function bookCard(b) {
 
 /* ================= LEADS ================= */
 let L = { filter: "All", q: "", sort: "recent", heat: "all", rows: [] };
+/* Filter chips with their counts (New 2, Contacted 4… / Hot, Warm…), built from the current rows so they can be redrawn after any change. */
+const statusChips = () => ["All", ...STATUSES].map((s) => chip(s, L.filter === s, `data-f="${s}"`, s === "All" ? L.rows.length : L.rows.filter((r) => (r.lead_status || "New") === s).length)).join("");
+const heatChips = () => `<span class="mo" style="align-self:center;margin-right:4px">Interest</span>${[["all", "Any"], ["Hot", "Hot"], ["Warm", "Warm"], ["Cold", "Cold"], ["active", "Back on website"]].map(([k, l]) => chip(l, L.heat === k, `data-h="${k}"`, k === "all" ? "" : L.rows.filter((r) => k === "active" ? isActive(r) : r.interest === k).length)).join("")}`;
+/* Redraw the table AND the counts, so a WhatsApp / Call / status change shows at once, without refreshing the page. */
+function redrawLeads() { const lt = $("#lt"); if (!lt) return; lt.innerHTML = leadTable(); const lf = $("#lf"), lh = $("#lh"); if (lf) lf.innerHTML = statusChips(); if (lh) lh.innerHTML = heatChips(); }
+const loadLeads = async () => { const w = await api.get("/workspace"); L.rows = (w.leads || []).filter((x) => inRange("leads", x.last_activity_at || x.first_seen_at)); L.quotes = w.quotes || []; L.revisions = w.revisions || []; };
 register("leads", async ({ q }) => {
   setHead("Enquiries from the website", "Leads", rangeSeg("leads") + `<button type="button" class="btn ghost s" id="lexp" title="Download every lead as a file that opens in Google Sheets or Excel">${ic("down")} Export</button>`);
-  const w = await api.get("/workspace"); L.rows = (w.leads || []).filter((x) => inRange("leads", x.last_activity_at || x.first_seen_at)); L.quotes = w.quotes || []; L.revisions = w.revisions || [];
-  const counts = (s) => (s === "All" ? L.rows.length : L.rows.filter((r) => (r.lead_status || "New") === s).length);
+  await loadLeads();
   return { html: `<div class="bar rv"><div class="sfield grow">${ic("search")}<input class="in" id="lq" placeholder="Search name, phone, email, location…" value="${esc(L.q)}"></div><select class="in" id="ls" style="width:auto"><option value="recent">Latest activity</option><option value="event">Event date</option><option value="value">Quote value</option><option value="follow">Follow-up due</option></select></div>
-  <div class="chips scroll rv" id="lf" style="margin-bottom:10px">${["All", ...STATUSES].map((s) => chip(s, L.filter === s, `data-f="${s}"`, counts(s))).join("")}</div>
-  <div class="chips scroll rv" id="lh" style="margin-bottom:16px"><span class="mo" style="align-self:center;margin-right:4px">Interest</span>${[["all", "Any"], ["Hot", "Hot"], ["Warm", "Warm"], ["Cold", "Cold"], ["active", "Back on website"]].map(([k, l]) => chip(l, L.heat === k, `data-h="${k}"`, k === "all" ? "" : L.rows.filter((r) => k === "active" ? isActive(r) : r.interest === k).length)).join("")}</div><div id="lt"></div>`,
-    after(page) { const ex = $("#lexp"); if (ex) ex.onclick = () => exportLeads(ex); $("#ls", page).value = L.sort; const draw = () => { $("#lt", page).innerHTML = leadTable(); }; draw();
+  <div class="chips scroll rv" id="lf" style="margin-bottom:10px">${statusChips()}</div>
+  <div class="chips scroll rv" id="lh" style="margin-bottom:16px">${heatChips()}</div><div id="lt"></div>`,
+    after(page) { S.live = async () => { if ($("#lt tr.open")) return; const before = JSON.stringify([L.rows, L.quotes]); await loadLeads(); if (JSON.stringify([L.rows, L.quotes]) !== before) redrawLeads(); };   /* redraw only when something actually changed */   /* the auto-refresh updates the rows in place: search text, filters and scroll stay as they are */
+      const ex = $("#lexp"); if (ex) ex.onclick = () => exportLeads(ex); $("#ls", page).value = L.sort; const draw = () => { $("#lt", page).innerHTML = leadTable(); }; draw();
       $("#lq", page).oninput = (e) => { L.q = e.target.value; draw(); }; $("#ls", page).onchange = (e) => { L.sort = e.target.value; draw(); };
       $("#lh", page).onclick = (e) => { const c = e.target.closest("[data-h]"); if (!c) return; L.heat = c.dataset.h; $$("#lh .chip", page).forEach((x) => x.classList.toggle("on", x === c)); draw(); };
       $("#lf", page).onclick = (e) => { const c = e.target.closest("[data-f]"); if (!c) return; L.filter = c.dataset.f; $$("#lf .chip", page).forEach((x) => x.classList.toggle("on", x === c)); draw(); };
@@ -165,7 +171,10 @@ function fname(l) { return String(l.customer_name || "there").trim().split(/\s+/
 function waLink(l, text) { const n = String(l.customer_phone || "").replace(/\D/g, "").slice(-10); return `https://wa.me/91${n}${text ? "?text=" + encodeURIComponent(text) : ""}`; }
 /* Retry any contact log that did not reach the server (the phone left the app for WhatsApp before it finished). */
 async function flushPending() {
-  try { for (const k of Object.keys(localStorage)) { if (!k.startsWith("kp_pending_")) continue; const body = JSON.parse(localStorage.getItem(k) || "null"); if (!body) { localStorage.removeItem(k); continue; } await api.patch("/leads/" + encodeURIComponent(k.slice(11)), body); localStorage.removeItem(k); } } catch {}
+  let sent = 0;
+  try { for (const k of Object.keys(localStorage)) { if (!k.startsWith("kp_pending_")) continue; const body = JSON.parse(localStorage.getItem(k) || "null"); if (!body) { localStorage.removeItem(k); continue; } await api.patch("/leads/" + encodeURIComponent(k.slice(11)), body); localStorage.removeItem(k); sent++; } } catch {}
+  /* show the saved update straight away when you come back from WhatsApp, instead of waiting for the next background refresh */
+  if (sent && $("#lt") && !document.querySelector(".drawer, .modal")) { try { await loadLeads(); redrawLeads(); } catch {} }
 }
 flushPending(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") flushPending(); });
 async function logContact(l, via, label, days, stage) {
@@ -179,7 +188,7 @@ async function logContact(l, via, label, days, stage) {
   const closed = ["Booked", "Lost", "Not Interested"].includes(st);
   const patch = { last_contacted_date: today, follow_up_count: (+l.follow_up_count || 0) + (/^Follow-up/.test(label) ? 1 : 0),   /* only the follow-up messages count as follow-ups */ next_follow_up: closed ? null : next, follow_up_notes: (line + (l.follow_up_notes ? "\n" + l.follow_up_notes : "")).slice(0, 4000), ...(lead_status !== st ? { lead_status } : {}) };
   const pk = "kp_pending_" + l.session_id; try { localStorage.setItem(pk, JSON.stringify(patch)); } catch {}   /* if the phone switches to WhatsApp before the save lands, it is retried next time the app is open */
-  try { await api.patch("/leads/" + encodeURIComponent(l.session_id), patch); try { localStorage.removeItem(pk); } catch {} Object.assign(l, patch); $("#lt") && ($("#lt").innerHTML = leadTable()); toast(`Logged ${via === "Note" ? label.toLowerCase() : via.toLowerCase()} · ${next ? "next follow-up " + fshort(next) : "no more follow-ups planned"}`); return true; }
+  try { await api.patch("/leads/" + encodeURIComponent(l.session_id), patch); try { localStorage.removeItem(pk); } catch {} Object.assign(l, patch); redrawLeads(); toast(`Logged ${via === "Note" ? label.toLowerCase() : via.toLowerCase()} · ${next ? "next follow-up " + fshort(next) : "no more follow-ups planned"}`); return true; }
   catch (e) { toast("Opened, but could not log it: " + e.message, true); return false; }
 }
 /* The message that comes next for this couple, from the newest action the CRM logged in the notes:
@@ -290,12 +299,12 @@ async function openLead(sid) {
   $("#d-save", o.box).onclick = async (e) => { const btn = e.currentTarget, from = l.lead_status || "New", to = toPatch().lead_status;
     if (to === "Booked" && !l.booking_id) { if (await confirmBox({ title: "Book this couple?", message: `Marking <b>${esc(l.customer_name || "this lead")}</b> as Booked also creates the booking: client, event timeline, cost sheet and payment schedule from the latest quotation, so they appear in Bookings and Deliverables.`, confirm: "Book couple" })) bookIt(btn); return; }
     if (to !== from && !(await confirmBox({ title: "Change lead status?", message: `${esc(l.customer_name || "This lead")} will move from <b>${esc(from)}</b> to <b>${esc(to)}</b>.${from === "Booked" ? " Its booking is cancelled: it leaves Bookings and the dashboard (you can still find it under Bookings → Cancelled)." : ""}`, confirm: "Change status" }))) return;
-    act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); Object.assign(l, toPatch()); $("#lt") && ($("#lt").innerHTML = leadTable()); o.close(); }, "Lead saved"); };
+    act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); Object.assign(l, toPatch()); redrawLeads(); o.close(); }, "Lead saved"); };
   const toQuote = async (btn) => act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); const r = await api.post("/quotes", { session_id: sid }); o.close(); go("/quotes/" + r.id); });
   $("#d-quote", o.box)?.addEventListener("click", (e) => toQuote(e.currentTarget));
   $("#d-book", o.box)?.addEventListener("click", async (e) => { if (!(await confirmBox({ title: "Book this couple?", message: "Creates the client, booking, event timeline, cost sheet and payment schedule from the latest quotation. You can edit everything after.", confirm: "Book couple" }))) return;
     act(e.currentTarget, async () => { const bid = await bookLead(sid); if (!bid) return; o.close(); go("/bookings/" + bid); }, "Couple booked"); });
-  $("#d-del", o.box).onclick = async () => { if (await deleteLead(l)) { o.close(); $("#lt") && ($("#lt").innerHTML = leadTable()); } };
+  $("#d-del", o.box).onclick = async () => { if (await deleteLead(l)) { o.close(); redrawLeads(); } };
 }
 
 /* ================= PIPELINE ================= */
