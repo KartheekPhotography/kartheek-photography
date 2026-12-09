@@ -48,6 +48,19 @@ async function quoteEditor(id) {
     /* events with options (2 / 4 persons, Photos / Video, sheets, haldi type): a switch that swaps the name, price and description */
     let cat = []; catalog().then((c) => { cat = c; draw(); }).catch(() => {});
     const sib = (l) => { const m = cat.find((it) => String(l.name || "").toLowerCase() === it.name.toLowerCase() || (l.key && l.key === it.key)) || cat.find((it) => String(l.name || "").toLowerCase().startsWith(it.base.toLowerCase())); return m ? cat.filter((it) => it.group === m.group) : []; };
+    /* Haldi works like the website: Bride and Groom can both be on (each its own line), Couple replaces them. */
+    const isHaldi = (it) => String(it.key || "").startsWith("haldi_");
+    const keyOf = (l) => l.key || (cat.find((it) => it.name.toLowerCase() === String(l.name || "").toLowerCase()) || {}).key || "";
+    const haldiOn = (it) => lines.some((l) => keyOf(l) === it.key);
+    const pickHaldi = (li, it) => {
+      const mk = () => ({ key: it.key, name: it.name, services: [...it.services], amount: it.amount, opt: it.label });
+      const hs = () => lines.map((l, i) => [l, i]).filter(([l]) => keyOf(l).startsWith("haldi_"));
+      if (it.key === "haldi_couple") { lines[li] = mk(); lines = lines.filter((l, i) => i === li || !keyOf(l).startsWith("haldi_")); return; }
+      const have = lines.findIndex((l) => keyOf(l) === it.key);
+      if (have >= 0) { if (hs().length > 1) lines.splice(have, 1); return; }   /* tap again to remove it (the last Haldi line stays; use ✕ for that) */
+      if (keyOf(lines[li]) === "haldi_couple") { lines[li] = mk(); return; }
+      const last = hs().at(-1)[1]; lines.splice(last + 1, 0, mk());
+    };
     const swChips = (l, i) => { const opts = sib(l); if (opts.length < 2) return ""; const nm = (x) => String(x || "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, " ").trim(), sv = (x) => (x || []).join("|").toLowerCase(), ln = nm(l.name);
       /* Options in one group share a key (Pre-Wedding Photos / Video / both, Engagement and Reception 2 / 4 persons, Album sizes),
          so the key cannot tell them apart: use the option picked here, else the description, else the name, else the amount.
@@ -59,7 +72,7 @@ async function quoteEditor(id) {
         || one(opts.filter((it) => String(it.name).toLowerCase() === lnm))
         || one(opts.filter((it) => nm(it.name) === ln && +it.amount === amt))
         || one(opts.filter((it) => +it.amount === amt)) || null;
-      const same = (it) => it === cur;
+      const same = (it) => isHaldi(it) ? haldiOn(it) : it === cur;
       return `<div class="swrow" role="group" aria-label="Option">${opts.map((it) => `<button type="button" class="swb${same(it) ? " on" : ""}" data-sw="${i}:${cat.indexOf(it)}">${esc(it.label)}</button>`).join("")}</div>`; };
     let instManual = false;   /* once you type a number yourself it stays; until then it follows the events on the quotation */
     const autoInst = async () => { if (instManual) return; try { const n = await suggestInstallments(lines); $("#ni", page).value = n || ""; $("#ih", page).textContent = n ? "· suggested from the events" : ""; } catch {} };
@@ -67,8 +80,10 @@ async function quoteEditor(id) {
     draw(); const body = $("#lines", page);
     body.addEventListener("input", () => { linesTouched = true; drawSched(); }); body.addEventListener("click", (e) => { if (e.target.closest("[data-sw],[data-rm]")) { linesTouched = true; setTimeout(drawSched); } });
     body.oninput = (e) => { const t = e.target; if (t.dataset.a !== undefined) lines[t.dataset.a].amount = Math.max(0, +t.value || 0); if (t.dataset.n !== undefined) lines[t.dataset.n].name = t.value; if (t.dataset.d !== undefined) { lines[t.dataset.d].services = t.value.split("\n").map((x) => x.trim()).filter(Boolean); fit(t); } calc(); };
-    body.onclick = (e) => { const sw = e.target.closest("[data-sw]"); if (sw) { const [li, ci] = sw.dataset.sw.split(":").map(Number), it = cat[ci]; lines[li] = { key: it.key, name: it.name, services: [...it.services], amount: it.amount, opt: it.label };   /* opt: which option is highlighted (kept while editing only) */ draw(); autoInst(); return; } const r = e.target.closest("[data-rm]"); if (r && lines.length > 1) { lines.splice(+r.dataset.rm, 1); draw(); autoInst(); } };
-    const addLine = (l) => { lines.push({ key: l.key || "", name: l.name, services: l.services || [], amount: l.amount || 0 }); draw(); autoInst(); const last = body.lastElementChild; last && last.scrollIntoView({ behavior: "smooth", block: "center" }); };
+    body.onclick = (e) => { const sw = e.target.closest("[data-sw]"); if (sw) { const [li, ci] = sw.dataset.sw.split(":").map(Number), it = cat[ci]; if (isHaldi(it)) { pickHaldi(li, it); draw(); autoInst(); return; } lines[li] = { key: it.key, name: it.name, services: [...it.services], amount: it.amount, opt: it.label };   /* opt: which option is highlighted (kept while editing only) */ draw(); autoInst(); return; } const r = e.target.closest("[data-rm]"); if (r && lines.length > 1) { lines.splice(+r.dataset.rm, 1); draw(); autoInst(); } };
+    const addLine = (l) => { const hi = isHaldi(l) ? lines.findIndex((x) => keyOf(x).startsWith("haldi_")) : -1;
+      if (hi >= 0) { pickHaldi(hi, l); draw(); autoInst(); return; }   /* Haldi from "Add line" follows the same rule: Couple replaces Bride / Groom, and the other way round */
+      lines.push({ key: l.key || "", name: l.name, services: l.services || [], amount: l.amount || 0 }); draw(); autoInst(); const last = body.lastElementChild; last && last.scrollIntoView({ behavior: "smooth", block: "center" }); };
     $("#addl", page).onclick = async () => {
       let items = []; try { items = await catalog(); } catch (er) { toast(errMsg(er) + " — you can still add a custom event.", true); }
       /* one row per event (like the website); events with choices open to their options (2 / 4 persons, Photos / Video, sheets...) */

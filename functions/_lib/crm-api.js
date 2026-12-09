@@ -38,7 +38,7 @@ const I = (x) => (x === "" || x === null ? 0 : int(x));
 const IN = (x) => (x === "" || x === null ? null : int(x));
 const URLV = (x) => { const s = text(x, 500); if (!s) return null; return /^https?:\/\/\S+$/i.test(s) ? s : undefined; };
 const COLLECTIONS = {
-  events: { table: "booking_events", order: "sort_order, event_date", fields: {
+  events: { table: "booking_events", order: "event_date IS NULL, event_date, sort_order", fields: {
     title: T(160), event_key: T(60), event_date: D, start_time: T(20), venue: T(200), city: T(120), team_notes: T(1000),
     status: ENUM("planned", "done", "cancelled"), sort_order: I }, required: ["title"] },
   costs: { table: "booking_costs", order: "rowid", fields: {
@@ -162,7 +162,7 @@ async function bookingDetail(env, id) {
   if (!booking) return null;
   const client = await one(env, `SELECT * FROM clients WHERE id=?`, booking.client_id);
   const [events, costs0, milestones, payments, invoices, deliverables, quotes, notes] = await Promise.all([
-    all(env, `SELECT * FROM booking_events WHERE booking_id=? ORDER BY sort_order, event_date`, id),
+    all(env, `SELECT * FROM booking_events WHERE booking_id=? ORDER BY event_date IS NULL, event_date, sort_order, rowid`, id),   /* by date; events without a date (Date TBD) last */
     all(env, `SELECT * FROM booking_costs WHERE booking_id=? ORDER BY rowid`, id),
     all(env, `SELECT * FROM payment_milestones WHERE booking_id=? ORDER BY sort_order, due_date`, id),
     all(env, `SELECT * FROM payments WHERE booking_id=? ORDER BY received_on DESC, created_at DESC`, id),
@@ -957,7 +957,7 @@ export async function handle({ request, env, params }) {
     }
     if (a === "deliverables" && m === "GET") {
       const bks = await all(env, `SELECT b.id, b.title, b.event_type, b.status, c.name AS client_name, c.partner_name, c.phone FROM bookings b JOIN clients c ON c.id=b.client_id WHERE b.status!='cancelled' ORDER BY b.created_at DESC`);
-      const evs = await all(env, `SELECT id, booking_id, title, event_date, venue, city FROM booking_events WHERE status!='cancelled' ORDER BY event_date, sort_order`);
+      const evs = await all(env, `SELECT id, booking_id, title, event_date, venue, city FROM booking_events WHERE status!='cancelled' ORDER BY event_date IS NULL, event_date, sort_order, rowid`);
       const dvs = await all(env, `SELECT * FROM deliverables ORDER BY due_date IS NULL, due_date, created_at`);
       return ok({ bookings: bks.map((b) => ({ ...b, events: evs.filter((e) => e.booking_id === b.id), deliverables: dvs.filter((d) => d.booking_id === b.id) })) });
     }

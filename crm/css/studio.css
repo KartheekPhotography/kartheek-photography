@@ -460,3 +460,5 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
   .tbl td.rowact .btn.ico{flex:none}
   .tbl td.rowact .more-m{flex:1}
 }
+/* phones: stage and payment rows put the name on its own line, amount and buttons underneath (long term-sheet names stay readable) */
+@media (max-width:760px){.ms{flex-wrap:wrap;row-gap:10px}.ms .t{flex:1 1 calc(100% - 50px)}.ms>.num{margin-right:auto}.ms .ck~.num,.ms .ck~.t+.btn{margin-left:42px}.ms .ck~.t+.btn{margin-right:auto}}
