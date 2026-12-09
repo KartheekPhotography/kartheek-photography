@@ -44,7 +44,7 @@ r = await call("POST", `quotes/${qid}/accept`, {}); assert.equal(r.success, true
 r = await call("GET", "bookings/" + bid); assert.equal(r.success, true);
 assert.equal(r.booking.agreed_total, 85000); assert.equal(r.events.length, 2, "albums is a deliverable, not an event");
 assert.equal(r.events.find((e) => e.event_key === "wedding").event_date, "2027-02-14");
-assert.equal(r.costs.length, 7); assert.equal(r.milestones.length, 3);
+assert.equal(r.costs.length, 7); assert.ok(r.milestones.length >= 3); assert.equal(r.milestones[0].label, "Advance Payment", "payment stages come from the quotation's term sheet");
 assert.equal(r.milestones.reduce((s, m) => s + m.amount, 0), 85000);
 assert.ok(r.deliverables.some((d) => d.kind === "album"));
 const lead = await db.prepare(`SELECT lead_status, booking_value FROM lead_crm WHERE session_id='sess-0001'`).first();
@@ -62,7 +62,7 @@ r = await call("POST", `bookings/${bid}/payments`, { received_on: "2026-11-30", 
 r = await call("POST", `bookings/${bid}/payments`, { received_on: "2026-11-30", amount: 0 }); assert.equal(r.status, 400);
 r = await call("GET", "bookings/" + bid);
 assert.equal(r.money.paid, 20000); assert.equal(r.money.due, 60000); assert.equal(r.money.cost, 48000); assert.equal(r.money.profit, 32000); assert.equal(r.money.margin, 40);
-assert.equal(r.milestones.reduce((s, m) => s + m.amount, 0), 80000, "milestones follow the negotiated total"); assert.equal(r.milestones[0].state, "part"); assert.equal(r.milestones[1].state, "open");
+assert.equal(r.milestones.reduce((s, m) => s + m.amount, 0), 80000, "milestones follow the negotiated total"); assert.equal(r.milestones[0].state, "paid"); assert.equal(r.milestones.at(-1).state, "open");
 
 /* 5. invoices: sequential numbers, PDF, email, no-email fallback */
 r = await call("POST", "invoices", { booking_id: bid }); assert.equal(r.success, true);
@@ -71,7 +71,7 @@ r = await call("POST", "invoices", { booking_id: bid, invoice_amount: 15000 }); 
 r = await call("GET", `invoices/${inv1}/pdf`); assert.equal(r.status, 200); assert.ok(r.pdf.length > 5000);
 r = await call("POST", `invoices/${inv1}/send`, {}); assert.equal(r.success, true);
 assert.ok(sent.at(-1).attachments[0].filename === `Invoice_${num1}.pdf`);
-r = await call("GET", "invoices"); assert.equal(r.invoices.length, 2); assert.equal(r.invoices.find((i) => i.id === inv1).status, "sent");
+r = await call("GET", "invoices"); assert.equal(r.invoices.length, 3, "2 made here + 1 made automatically for the ₹20,000 payment"); assert.equal(r.invoices.find((i) => i.id === inv1).status, "sent");
 await db.prepare(`UPDATE clients SET email=NULL`).run(); await db.prepare(`UPDATE invoices SET billed_email=NULL`).run();
 r = await call("POST", `invoices/${inv1}/send`, {}); assert.equal(r.code, "no_email");
 r = await call("PATCH", "clients/" + (await db.prepare(`SELECT id FROM clients`).first()).id, { email: "not-an-email" }); assert.equal(r.code, "invalid_email");
@@ -84,7 +84,7 @@ r = await call("PATCH", `bookings/${bid}/milestones/${(await call("GET", "bookin
 r = await call("POST", `bookings/${bid}/costs`, { component: "other", planned_amount: 100 }); assert.equal(r.code, "missing_label");
 
 r = await call("GET", "deliverables"); assert.equal(r.bookings.length, 1); assert.ok(r.bookings[0].deliverables.length > 0 && r.bookings[0].events.length > 0);
-{ const ms = (await call("GET", "bookings/" + bid)).milestones; await call("DELETE", `bookings/${bid}/milestones/${ms[1].id}`); await call("DELETE", `bookings/${bid}/milestones/${ms[2].id}`);
+{ const ms = (await call("GET", "bookings/" + bid)).milestones; for (const x of ms.slice(1)) await call("DELETE", `bookings/${bid}/milestones/${x.id}`);
   r = await call("DELETE", `bookings/${bid}/milestones/${ms[0].id}`); assert.equal(r.code, "last_milestone");
   const left = (await call("GET", "bookings/" + bid)).milestones; assert.equal(left.length, 1); assert.equal(left[0].amount, 80000, "last stage absorbs the full total"); }
 

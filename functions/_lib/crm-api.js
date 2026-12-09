@@ -5,7 +5,7 @@ import {
 } from "./crm-core.js";
 import { sendEmail, logFailedEmail } from "./email.js";
 import { quotationEmail, invoiceEmail, paymentReminderEmail, driveLinkEmail, termSheetEmail } from "./emailTemplates.js";
-import { standardStages, splitByPct, termStages, detectCase } from "./term-sheet.js";
+import { standardStages, splitByPct, termStages, detectCase, STAGES } from "./term-sheet.js";
 import pdf from "./pdf.js";
 import { buildCatalog, termsFor } from "./catalog.js";
 import { notify, getPrefs, setPrefs, runReminders } from "./notify.js";
@@ -87,7 +87,8 @@ async function childCrud(env, bookingId, name, method, childId, body) {
     const id = uid(), cols = ["id", "booking_id", ...Object.keys(f)];
     if (name === "deliverables") { cols.push("updated_at"); f.updated_at = nowText(); }
     await run(env, `INSERT INTO ${cfg.table} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`, id, bookingId, ...Object.keys(f).map((k) => f[k]));
-    if (name === "payments") await audit(env, "record_payment", "booking", bookingId, { amount: f.amount });
+    if (name === "payments") { await audit(env, "record_payment", "booking", bookingId, { amount: f.amount });
+      try { const r = await (await invoiceForPayment(env, bookingId, id)).json(); return ok({ id, invoice_id: r.id || null, invoice_number: r.number || null, invoice_matched: !!r.matched }); } catch (e) { console.error("invoice for payment", e); } }
     if (name === "milestones") { const bt = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId); await rebalanceAround(env, bookingId, bt.agreed_total, id); }
     return ok({ id });
   }
@@ -99,7 +100,11 @@ async function childCrud(env, bookingId, name, method, childId, body) {
     if (name === "deliverables") f.updated_at = nowText();
     const keys = Object.keys(f);
     if (!keys.length) return fail(400, "no_valid_fields");
+    const payBefore = name === "payments" ? await one(env, `SELECT * FROM payments WHERE id=?`, childId) : null;
+    const before = name === "events" && f.event_date !== undefined ? await one(env, `SELECT event_date FROM booking_events WHERE id=?`, childId) : null;
     await run(env, `UPDATE ${cfg.table} SET ${keys.map((k) => k + "=?").join(",")} WHERE id=?`, ...keys.map((k) => f[k]), childId);
+    if (before && f.event_date && before.event_date !== f.event_date) await dateFromEvent(env, bookingId, childId, before.event_date, f.event_date);
+    if (payBefore) await paymentInvoiceAfter(env, bookingId, payBefore, false);
     if (name === "milestones" && f.amount !== undefined) { const bt = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId); await rebalanceAround(env, bookingId, bt.agreed_total, childId); }
     return ok();
   }
@@ -108,7 +113,9 @@ async function childCrud(env, bookingId, name, method, childId, body) {
       const n = await one(env, `SELECT COUNT(*) AS c FROM payment_milestones WHERE booking_id=?`, bookingId);
       if (n.c <= 1) return fail(400, "last_milestone", "At least one payment stage must remain. Edit it instead.");
     }
+    const payGone = name === "payments" ? await one(env, `SELECT * FROM payments WHERE id=?`, childId) : null;
     await run(env, `DELETE FROM ${cfg.table} WHERE id=?`, childId);
+    if (payGone) await paymentInvoiceAfter(env, bookingId, payGone, true);
     if (name === "milestones") { const b = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId); await rebalanceMilestones(env, bookingId, b.agreed_total); }
     if (name === "payments") await audit(env, "delete_payment", "booking", bookingId, {});
     return ok();
@@ -215,7 +222,7 @@ async function bookFromQuote(env, quoteId, { title } = {}) {
   const eventDate = isoDate(q.event_date);
   const evLines = lines.filter((l) => l.key !== "albums");
   const wedIdx = Math.max(0, evLines.findIndex((l) => l.key === "wedding"));
-  const total = int(q.total), a = Math.round(total * 0.3), b = Math.round(total * 0.4);
+  const total = int(q.total);
   const st = [];
   st.push(env.DB.prepare(`INSERT INTO bookings (id, client_id, title, event_type, status, booked_on, final_quote_id, agreed_total, discount_total, created_at, updated_at)
       VALUES (?, ?, ?, 'Wedding', 'booked', ?, ?, ?, ?, ?, ?)`).bind(bookingId, client.id, text(title || client.name + " · Wedding", 160), today, q.id, total, int(q.discount_amount), nowText(), nowText()));
@@ -223,14 +230,16 @@ async function bookFromQuote(env, quoteId, { title } = {}) {
   evLines.forEach((l, i) => st.push(env.DB.prepare(`INSERT INTO booking_events (id, booking_id, event_key, title, event_date, city, status, sort_order) VALUES (?, ?, ?, ?, ?, ?, 'planned', ?)`)
     .bind(evIds[i], bookingId, l.key || "", text(l.name, 160), i === wedIdx ? eventDate : null, client.city || "", i)));
   COST_COMPONENTS.forEach(([k, label]) => st.push(env.DB.prepare(`INSERT INTO booking_costs (id, booking_id, component, label, planned_amount) VALUES (?, ?, ?, ?, 0)`).bind(uid(), bookingId, k, label)));
-  [["Advance", today, a], ["Second payment", eventDate ? addDays(eventDate, -14) : null, b], ["Final payment", eventDate, total - a - b]]
-    .forEach(([label, due, amt], i) => st.push(env.DB.prepare(`INSERT INTO payment_milestones (id, booking_id, label, due_date, amount, sort_order) VALUES (?, ?, ?, ?, ?, ?)`).bind(uid(), bookingId, label, due, amt, i)));
+  /* Payment stages = the quotation's term sheet (what the couple was sent), so the booking shows the same terms. */
+  const sched = cleanSchedule(payload.schedule) || standardForLines(lines), amts = splitByPct(sched.map((x) => x.pct), total);
+  sched.forEach((x, i) => { const due = i === 0 ? today : /all events/i.test(x.label) ? eventDate : null;
+    st.push(env.DB.prepare(`INSERT INTO payment_milestones (id, booking_id, label, due_date, amount, sort_order, terms) VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(uid(), bookingId, x.label, due, amts[i], i, x.terms || null)); });
   lines.forEach((l) => { const evId = evLines.indexOf(l) >= 0 ? evIds[evLines.indexOf(l)] : null; deliverablesForLine(l).forEach(([kind, label]) => st.push(env.DB.prepare(`INSERT INTO deliverables (id, booking_id, kind, title, status, event_id, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)`).bind(uid(), bookingId, kind, label, evId, nowText()))); });
   st.push(env.DB.prepare(`UPDATE crm_quotes SET booking_id=?, client_id=?, status='accepted', updated_at=? WHERE id=?`).bind(bookingId, client.id, nowText(), q.id));
   st.push(env.DB.prepare(`UPDATE crm_quotes SET status='superseded', updated_at=? WHERE client_id=? AND id!=? AND status IN ('draft','sent')`).bind(nowText(), client.id, q.id));
   if (client.source_session_id) {
     st.push(env.DB.prepare(`INSERT OR IGNORE INTO lead_crm (session_id, lead_status) VALUES (?, 'New')`).bind(client.source_session_id));
-    st.push(env.DB.prepare(`UPDATE lead_crm SET lead_status='Booked', booking_value=?, client_id=?, updated_at=? WHERE session_id=?`).bind(total, client.id, nowText(), client.source_session_id));
+    st.push(env.DB.prepare(`UPDATE lead_crm SET lead_status='Booked', booking_value=?, client_id=?, next_follow_up=NULL, next_contact_date=NULL, updated_at=? WHERE session_id=?`).bind(total, client.id, nowText(), client.source_session_id));
   }
   await env.DB.batch(st);
   await audit(env, "create_booking", "booking", bookingId, { total });
@@ -267,6 +276,86 @@ async function rebalanceMilestones(env, bookingId, total) {
   await env.DB.batch(ms.map((m, i) => env.DB.prepare(`UPDATE payment_milestones SET amount=? WHERE id=?`).bind(amounts[i], m.id)));
 }
 
+/* ---------- One wedding date, kept the same everywhere ----------
+   The booking's main event (the Wedding, else the event on the quotation's date, else the first event) and the
+   final quotation's event date are the same date. Changing either one moves the other, and payment stages that
+   were due on the old date (or two weeks before it) move with it. */
+const isWedding = (e) => String(e.event_key || "") === "wedding" || (/wedding/i.test(e.title || "") && !/pre[\s-]?wedding/i.test(e.title || ""));
+async function mainEvent(env, bookingId, quoteDate) {
+  const evs = await all(env, `SELECT id, event_key, title, event_date, status FROM booking_events WHERE booking_id=? AND status!='cancelled' ORDER BY sort_order, rowid`, bookingId);
+  return evs.find(isWedding) || (quoteDate && evs.find((e) => e.event_date === quoteDate)) || evs[0] || null;
+}
+async function shiftMilestones(env, bookingId, oldDate, newDate) {
+  if (!oldDate || !newDate || oldDate === newDate) return;
+  await run(env, `UPDATE payment_milestones SET due_date=? WHERE booking_id=? AND due_date=?`, newDate, bookingId, oldDate);
+  await run(env, `UPDATE payment_milestones SET due_date=? WHERE booking_id=? AND due_date=?`, addDays(newDate, -14), bookingId, addDays(oldDate, -14));
+}
+/* The final quotation's date changed (or was saved): put the booking's main event on it. */
+async function dateFromQuote(env, bookingId, oldDate, newDate) {
+  if (!newDate) return;
+  const ev = await mainEvent(env, bookingId, oldDate);
+  const evOld = ev ? ev.event_date : null;
+  if (ev && evOld !== newDate) await run(env, `UPDATE booking_events SET event_date=? WHERE id=?`, newDate, ev.id);
+  await shiftMilestones(env, bookingId, oldDate || evOld, newDate);
+  if (evOld && evOld !== oldDate) await shiftMilestones(env, bookingId, evOld, newDate);
+}
+/* The main event's date was edited on the timeline: the final quotation follows. */
+async function dateFromEvent(env, bookingId, eventId, oldDate, newDate) {
+  const b = await one(env, `SELECT final_quote_id FROM bookings WHERE id=?`, bookingId);
+  const fq = b && b.final_quote_id ? await one(env, `SELECT id, event_date FROM crm_quotes WHERE id=?`, b.final_quote_id) : null;
+  const ev = await mainEvent(env, bookingId, fq ? fq.event_date : oldDate);
+  if (!ev || ev.id !== eventId) return;
+  if (fq && newDate && fq.event_date !== newDate) await run(env, `UPDATE crm_quotes SET event_date=?, updated_at=? WHERE id=?`, newDate, nowText(), fq.id);
+  await shiftMilestones(env, bookingId, oldDate || (fq && fq.event_date), newDate);
+}
+/* ---------- Term sheet on the quotation ----------
+   A quotation carries its payment schedule (stage, % and wording). Until you change it, it is the standard schedule for its events.
+   Once the couple is booked, the booking's payment stages ARE the schedule: editing either one changes the other. */
+function standardForLines(lines) {
+  const evs = (lines || []).filter((l) => l.key !== "albums").map((l) => ({ title: l.name, event_key: l.key || "" }));
+  const albums = (lines || []).some((l) => l.key === "albums" || /album/i.test(l.name || ""));
+  if (!detectCase(evs).wed) return [{ label: STAGES.advance.label, terms: STAGES.advance.terms, pct: 50 },
+    { label: "Final Payment Before Delivery", terms: "The final {amount} ({pct} of the total) is payable before the final deliverables are handed over.", pct: 50 }];
+  return standardStages({ events: evs, deliverables: albums ? [{ kind: "album" }] : [], bookedOn: null }).map((x) => ({ label: x.label, terms: x.terms, pct: x.pct }));
+}
+const pctOf = (amount, total) => (total ? Math.round(amount / total * 10000) / 100 : 0);
+function cleanSchedule(arr) {
+  if (!Array.isArray(arr)) return null;
+  const out = arr.slice(0, 24).map((x) => ({ label: text(x.label, 160), terms: text(x.terms, 500) || null, pct: Math.max(0, Math.min(100, Math.round((+x.pct || 0) * 100) / 100)) })).filter((x) => x.label);
+  return out.length ? out : null;
+}
+const pctTotalOk = (st) => Math.abs(st.reduce((a, x) => a + x.pct, 0) - 100) < 0.05;
+/* The schedule shown on a quotation, with amounts for its total. */
+async function quoteSchedule(env, q) {
+  const final = q.booking_id ? await one(env, `SELECT final_quote_id FROM bookings WHERE id=?`, q.booking_id) : null;
+  if (final && final.final_quote_id === q.id) {
+    const ms = await all(env, `SELECT label, terms, amount, due_date FROM payment_milestones WHERE booking_id=? ORDER BY sort_order, due_date, rowid`, q.booking_id);
+    if (ms.length) return { stages: ms.map((m) => ({ label: m.label, terms: m.terms, pct: pctOf(m.amount, q.total), amount: m.amount })), custom: true, from_booking: true };
+  }
+  const custom = cleanSchedule(q.schedule);
+  const st = custom || standardForLines(q.lines);
+  const amounts = splitByPct(st.map((x) => x.pct), q.total);
+  return { stages: st.map((x, i) => ({ ...x, amount: amounts[i] })), custom: !!custom, from_booking: false };
+}
+/* Booked: make the booking's payment stages match this schedule (same stages keep their id, due date and payments). */
+async function scheduleToBooking(env, bookingId, stages, total) {
+  const ms = await all(env, `SELECT id, label, terms, amount FROM payment_milestones WHERE booking_id=? ORDER BY sort_order, due_date, rowid`, bookingId);
+  const amounts = splitByPct(stages.map((x) => x.pct), total);
+  const same = ms.length === stages.length && ms.every((m, i) => m.label === stages[i].label && (m.terms || null) === (stages[i].terms || null) && m.amount === amounts[i]);
+  if (same) return;
+  const st = [];
+  stages.forEach((x, i) => { const m = ms[i];
+    st.push(m ? env.DB.prepare(`UPDATE payment_milestones SET label=?, terms=?, amount=?, sort_order=? WHERE id=?`).bind(x.label, x.terms, amounts[i], i, m.id)
+      : env.DB.prepare(`INSERT INTO payment_milestones (id, booking_id, label, due_date, amount, sort_order, terms) VALUES (?, ?, ?, NULL, ?, ?, ?)`).bind(uid(), bookingId, x.label, amounts[i], i, x.terms)); });
+  ms.slice(stages.length).forEach((m) => st.push(env.DB.prepare(`UPDATE payments SET milestone_id=NULL WHERE milestone_id=?`).bind(m.id), env.DB.prepare(`DELETE FROM payment_milestones WHERE id=?`).bind(m.id)));
+  await env.DB.batch(st);
+}
+
+/* The agreed amount changed: the lead shows the same booking value. */
+async function leadValueFromBooking(env, bookingId, total) {
+  await run(env, `UPDATE lead_crm SET booking_value=?, updated_at=? WHERE session_id=(SELECT c.source_session_id FROM bookings b JOIN clients c ON c.id=b.client_id WHERE b.id=?)`, total, nowText(), bookingId);
+}
+
 /* ------------------------------------------------------------------ */
 /* Clients & quotations                                                */
 /* ------------------------------------------------------------------ */
@@ -288,7 +377,7 @@ async function createQuote(env, body) {
   else if (sessionId) client = await ensureClientForSession(env, sessionId);
   if (!client) return fail(404, "client_not_found");
   const count = await one(env, `SELECT COUNT(*) AS c FROM crm_quotes WHERE client_id=?`, client.id);
-  let lines = [], terms = [], installments = null, eventDate = null, sourceId = null;
+  let lines = [], terms = [], installments = null, eventDate = null, sourceId = null, schedule = null;
   const src = client.source_session_id ? await one(env, `SELECT id, event_date, quote_json, updated_at FROM quotes WHERE session_id=? ORDER BY updated_at DESC LIMIT 1`, client.source_session_id) : null;
   /* "Quotation" from a lead: continue from your latest CRM version, not the couple's first website quote.
      - an unsent CRM draft is simply reopened (no pile of copies);
@@ -305,7 +394,7 @@ async function createQuote(env, body) {
   }
   if (body.copy_from) {
     const prev = await one(env, `SELECT * FROM crm_quotes WHERE id=?`, body.copy_from);
-    if (prev) { const p = parse(prev.lines_json, {}); lines = p.lines || []; terms = p.terms || []; installments = p.installments ?? null; eventDate = prev.event_date; sourceId = prev.source_quote_id;
+    if (prev) { const p = parse(prev.lines_json, {}); lines = p.lines || []; terms = p.terms || []; installments = p.installments ?? null; schedule = cleanSchedule(p.schedule); eventDate = prev.event_date; sourceId = prev.source_quote_id;
       discount = { type: prev.discount_type || "none", value: int(prev.discount_value), reason: prev.discount_reason || null }; }
   } else if (src) {
     const q = parse(src.quote_json, {});
@@ -318,7 +407,7 @@ async function createQuote(env, body) {
   const price = priceQuote(lines, discount.type, discount.value), id = uid();
   await run(env, `INSERT INTO crm_quotes (id, client_id, session_id, source_quote_id, version, status, event_date, lines_json, subtotal, discount_type, discount_value, discount_amount, discount_reason, total, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    id, client.id, client.source_session_id || null, sourceId, (count?.c || 0) + 1, eventDate, JSON.stringify({ lines, terms, installments }), price.subtotal, price.discount_type, price.discount_value, price.discount_amount, discount.reason, price.total, nowText(), nowText());
+    id, client.id, client.source_session_id || null, sourceId, (count?.c || 0) + 1, eventDate, JSON.stringify({ lines, terms, installments, ...(schedule ? { schedule } : {}) }), price.subtotal, price.discount_type, price.discount_value, price.discount_amount, discount.reason, price.total, nowText(), nowText());
   return ok({ id, client_id: client.id });
 }
 
@@ -327,7 +416,9 @@ async function getQuote(env, id) {
   if (!q) return null;
   const p = parse(q.lines_json, {});
   const client = q.client_id ? await one(env, `SELECT * FROM clients WHERE id=?`, q.client_id) : null;
-  return { ...q, lines: p.lines || [], terms: p.terms || [], installments: p.installments ?? null, client, lines_json: undefined };
+  const out = { ...q, lines: p.lines || [], terms: p.terms || [], installments: p.installments ?? null, schedule: p.schedule || null, client, lines_json: undefined };
+  const sc = await quoteSchedule(env, out);
+  return { ...out, schedule: sc.stages, schedule_custom: sc.custom, schedule_from_booking: sc.from_booking };
 }
 
 async function patchQuote(env, id, body) {
@@ -337,7 +428,17 @@ async function patchQuote(env, id, body) {
     ? body.lines.map((l) => ({ key: text(l.key, 40), name: text(l.name, 160), services: (l.services || []).map((s) => text(s, 200)).slice(0, 30), amount: Math.max(0, int(l.amount)) })).filter((l) => l.name)
     : q.lines;
   if (!lines.length) return fail(400, "no_lines", "A quotation needs at least one line.");
-  const inst = body.installments === undefined ? q.installments : (int(body.installments) >= 1 ? Math.min(24, int(body.installments)) : null);
+  /* term sheet: undefined = keep, null = back to the standard schedule, a list = your own stages (must add up to 100%) */
+  const rawSched = parse((await one(env, `SELECT lines_json FROM crm_quotes WHERE id=?`, id))?.lines_json, {}).schedule || null;
+  let sched = rawSched;
+  if (body.schedule === null) sched = null;
+  else if (body.schedule !== undefined) {
+    sched = cleanSchedule(body.schedule);
+    if (!sched) return fail(400, "no_stages", "The term sheet needs at least one payment stage.");
+    if (!pctTotalOk(sched)) return fail(400, "schedule_pct", `The payment stages add up to ${Math.round(sched.reduce((a, x) => a + x.pct, 0) * 100) / 100}%. They must add up to 100%.`);
+  }
+  let inst = body.installments === undefined ? q.installments : (int(body.installments) >= 1 ? Math.min(24, int(body.installments)) : null);
+  if (Array.isArray(body.schedule) && sched) inst = sched.length;   /* the quotation's "divided into N installments" matches the term sheet */
   const dt = ["none", "flat", "percent"].includes(body.discount_type) ? body.discount_type : q.discount_type;
   const dv = body.discount_value !== undefined ? int(body.discount_value) : q.discount_value;
   const price = priceQuote(lines, dt, dv);
@@ -346,12 +447,15 @@ async function patchQuote(env, id, body) {
   const notes = body.notes !== undefined ? text(body.notes, 1000) : q.notes;
   const eventDate = body.event_date !== undefined ? isoDate(body.event_date) : q.event_date;
   await run(env, `UPDATE crm_quotes SET lines_json=?, subtotal=?, discount_type=?, discount_value=?, discount_amount=?, discount_reason=?, total=?, notes=?, event_date=?, updated_at=? WHERE id=?`,
-    JSON.stringify({ lines, terms: auto.terms, installments: auto.installments }), price.subtotal, price.discount_type, price.discount_value, price.discount_amount, reason, price.total, notes, eventDate, nowText(), id);
+    JSON.stringify({ lines, terms: auto.terms, installments: auto.installments, ...(sched ? { schedule: sched } : {}) }), price.subtotal, price.discount_type, price.discount_value, price.discount_amount, reason, price.total, notes, eventDate, nowText(), id);
   if (q.booking_id) {   // the accepted quotation drives the booking's agreed amount
     const b = await one(env, `SELECT final_quote_id FROM bookings WHERE id=?`, q.booking_id);
     if (b && b.final_quote_id === id) {
       await run(env, `UPDATE bookings SET agreed_total=?, discount_total=?, updated_at=? WHERE id=?`, price.total, price.discount_amount, nowText(), q.booking_id);
       await rebalanceMilestones(env, q.booking_id, price.total);
+      if (body.schedule !== undefined) await scheduleToBooking(env, q.booking_id, sched || standardForLines(lines), price.total);
+      await leadValueFromBooking(env, q.booking_id, price.total);
+      await dateFromQuote(env, q.booking_id, q.event_date, eventDate);
     }
   }
   return ok({ total: price.total, subtotal: price.subtotal, discount_amount: price.discount_amount });
@@ -413,6 +517,61 @@ async function createInvoice(env, body) {
   return ok({ id, number });
 }
 
+/* ---------- A payment recorded = an invoice for it ----------
+   Recording a payment makes a paid invoice for that amount (or marks your open invoice for the same amount as paid),
+   so you don't have to raise one by hand. Editing or deleting the payment updates or voids that invoice. */
+async function invoiceForPayment(env, bookingId, paymentId) {
+  const p = await one(env, `SELECT * FROM payments WHERE id=? AND booking_id=?`, paymentId, bookingId);
+  if (!p) return fail(404, "payment_not_found");
+  if (p.invoice_id && await one(env, `SELECT id FROM invoices WHERE id=? AND status!='void'`, p.invoice_id)) return ok({ id: p.invoice_id, existing: true });
+  const d = await bookingDetail(env, bookingId);
+  const { booking, client, money } = d;
+  const paidUpTo = (await one(env, `SELECT COALESCE(SUM(amount),0) AS s FROM payments WHERE booking_id=? AND (received_on < ? OR (received_on = ? AND created_at <= ?))`, bookingId, p.received_on, p.received_on, p.created_at)).s;
+  const before = paidUpTo - p.amount;
+  let cum = 0, stage = p.milestone_id ? d.milestones.find((m) => m.id === p.milestone_id) : null;
+  if (!stage) for (const m of d.milestones) { cum += m.amount; if (cum > before) { stage = m; break; } }
+  const note = `Received ₹${p.amount.toLocaleString("en-IN")} on ${dmy(p.received_on)}${p.mode ? " via " + p.mode : ""}${stage ? " towards " + stage.label : ""}. Thank you.`;
+  const due = Math.max(0, money.total - paidUpTo);
+  const open = await one(env, `SELECT id FROM invoices WHERE booking_id=? AND status IN ('draft','sent') AND invoice_amount=? AND id NOT IN (SELECT invoice_id FROM payments WHERE invoice_id IS NOT NULL) ORDER BY issued_on, number LIMIT 1`, bookingId, p.amount);
+  let id;
+  if (open) {
+    id = open.id;
+    await run(env, `UPDATE invoices SET status='paid', paid_amount=?, amount_due=?, total_amount=?, discount_amount=?, updated_at=? WHERE id=?`, paidUpTo, due, money.total + int(booking.discount_total), int(booking.discount_total), nowText(), id);
+  } else {
+    const [y, mo, dd] = String(p.received_on).split("-");
+    const number = await nextInvoiceNumber(env, dd + mo);
+    id = uid();
+    const snapshot = { items: [{ label: "Total Amount", amount: money.total + int(booking.discount_total) }, ...(booking.discount_total ? [{ label: "Discount", amount: -int(booking.discount_total) }] : []), { label: "Paid Amount", amount: paidUpTo }], created_from_booking: booking.id, from_payment: p.id };
+    await run(env, `INSERT INTO invoices (id, number, booking_id, client_id, issued_on, due_date, event_label, billed_name, billed_city, billed_phone, billed_email,
+        total_amount, discount_amount, paid_amount, amount_due, invoice_amount, notes, status, snapshot_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, ?, ?)`,
+      id, number, booking.id, client.id, p.received_on, p.received_on, booking.event_type || "Wedding", client.name, client.city || "", client.phone || "", client.email || null,
+      money.total + int(booking.discount_total), int(booking.discount_total), paidUpTo, due, p.amount, note, JSON.stringify(snapshot), nowText(), nowText());
+  }
+  await run(env, `UPDATE payments SET invoice_id=? WHERE id=?`, id, p.id);
+  await audit(env, "invoice_for_payment", "invoice", id, { payment: p.id, amount: p.amount });
+  const inv = await one(env, `SELECT id, number FROM invoices WHERE id=?`, id);
+  return ok({ id, number: inv.number, matched: !!open });
+}
+/* The payment changed or was removed: its invoice follows. */
+async function paymentInvoiceAfter(env, bookingId, payment, removed) {
+  if (!payment || !payment.invoice_id) return;
+  const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, payment.invoice_id);
+  if (!inv || inv.status === "void") return;
+  const auto = parse(inv.snapshot_json, {}).from_payment === payment.id;
+  if (removed) {
+    if (auto) await run(env, `UPDATE invoices SET status='void', notes=?, updated_at=? WHERE id=?`, `Void: the payment was deleted. ${inv.notes || ""}`.slice(0, 500), nowText(), inv.id);
+    else await run(env, `UPDATE invoices SET status=?, updated_at=? WHERE id=?`, inv.sent_at ? "sent" : "draft", nowText(), inv.id);
+    return;
+  }
+  const p = await one(env, `SELECT * FROM payments WHERE id=?`, payment.id);
+  if (!p || !auto) return;
+  const d = await bookingDetail(env, bookingId);
+  const paidUpTo = (await one(env, `SELECT COALESCE(SUM(amount),0) AS s FROM payments WHERE booking_id=? AND (received_on < ? OR (received_on = ? AND created_at <= ?))`, bookingId, p.received_on, p.received_on, p.created_at)).s;
+  const note = String(inv.notes || "").replace(/^Received ₹[\d,]+ on [^.]*?(?= towards|\.)/, `Received ₹${p.amount.toLocaleString("en-IN")} on ${dmy(p.received_on)}${p.mode ? " via " + p.mode : ""}`);
+  await run(env, `UPDATE invoices SET invoice_amount=?, issued_on=?, due_date=?, paid_amount=?, amount_due=?, notes=?, updated_at=? WHERE id=?`, p.amount, p.received_on, p.received_on, paidUpTo, Math.max(0, d.money.total - paidUpTo), note, nowText(), inv.id);
+}
+
 async function invoicePdfBytes(env, inv) {
   const client = { name: inv.billed_name, city: inv.billed_city || "", phone: inv.billed_phone || "", email: inv.billed_email || "" };
   const invoice = { ...inv, total_amount: inv.total_amount, discount_amount: inv.discount_amount };
@@ -470,6 +629,30 @@ async function termSheetBytes(env, bookingId) {
     stages: termStages(d.milestones.map((m) => ({ label: m.label, terms: m.terms, amount: m.amount, due_date: m.due_date })), total),
   });
   return { bytes, d, filename: `Payment_Schedule_Terms_${safeName(d.client.name)}.pdf` };
+}
+
+/* The same term sheet, straight from a quotation (before booking). */
+async function quoteTermSheetBytes(env, id) {
+  const q = await getQuote(env, id);
+  if (!q) return null;
+  const c = q.client || {}, stages = q.schedule;
+  const bytes = pdf.buildTermSheetPdf({
+    client: { name: (c.name || "Client") + (c.partner_name ? " & " + c.partner_name : ""), city: c.city || "", phone: c.phone || "", email: c.email || "" },
+    event_label: "Wedding", issued_on: istParts().ymd, event_date: q.event_date || "", total: q.total, stages: termStages(stages, q.total),
+  });
+  return { bytes, q, filename: `Payment_Schedule_Terms_${safeName(c.name)}.pdf` };
+}
+async function sendQuoteTermSheet(env, id, body) {
+  const t = await quoteTermSheetBytes(env, id);
+  if (!t) return fail(404, "quote_not_found");
+  const to = text(body.to || t.q.client?.email, 254).toLowerCase();
+  if (!isValidEmail(to)) return fail(400, "no_email", "This client has no valid email. Download the PDF and send it yourself.");
+  if (t.q.schedule.reduce((n, m) => n + m.amount, 0) !== t.q.total) return fail(400, "schedule_mismatch", "The payment stages do not add up to the quotation total yet.");
+  const stages = termStages(t.q.schedule, t.q.total);
+  const tpl = termSheetEmail({ clientName: t.q.client?.name || "there", eventLabel: "wedding", total: t.q.total, stages, pdfFilename: t.filename });
+  await mail(env, { to, kind: "term_sheet", relatedType: "quote", relatedId: id, tpl, attachments: [{ filename: t.filename, content: toBase64(t.bytes) }] });
+  await audit(env, "send_term_sheet", "quote", id, { to, total: t.q.total, stages: stages.map((x) => ({ title: x.title, amount: x.amount })) });
+  return ok({ sent_to: to });
 }
 
 async function sendTermSheet(env, bookingId, body) {
@@ -701,7 +884,7 @@ async function applyWebsiteQuote(env, bookingId, { wqId = "", sessionId = "", mo
   st.push(env.DB.prepare(`UPDATE crm_quotes SET booking_id=?, status='accepted', updated_at=? WHERE id=?`).bind(bookingId, nowText(), qid));
   [client?.source_session_id, wq.session_id].filter(Boolean).forEach((sess) => {
     st.push(env.DB.prepare(`INSERT OR IGNORE INTO lead_crm (session_id, lead_status) VALUES (?, 'New')`).bind(sess));
-    st.push(env.DB.prepare(`UPDATE lead_crm SET lead_status='Booked', booking_value=?, client_id=?, updated_at=? WHERE session_id=?`).bind(newTotal, b.client_id, nowText(), sess));
+    st.push(env.DB.prepare(`UPDATE lead_crm SET lead_status='Booked', booking_value=?, client_id=?, next_follow_up=NULL, next_contact_date=NULL, updated_at=? WHERE session_id=?`).bind(newTotal, b.client_id, nowText(), sess));
   });
   await env.DB.batch(st);
   await rebalanceMilestones(env, bookingId, newTotal);
@@ -720,7 +903,7 @@ export async function bookFromSession(env, sessionId, { quoteId = "", title = ""
   if (old && !mode) {
     await env.DB.batch([
       env.DB.prepare(`UPDATE bookings SET status='booked', updated_at=? WHERE id=?`).bind(nowText(), old.id),
-      env.DB.prepare(`UPDATE lead_crm SET lead_status='Booked', booking_value=?, client_id=?, updated_at=? WHERE session_id=?`).bind(old.agreed_total, client.id, nowText(), sessionId),
+      env.DB.prepare(`UPDATE lead_crm SET lead_status='Booked', booking_value=?, client_id=?, next_follow_up=NULL, next_contact_date=NULL, updated_at=? WHERE session_id=?`).bind(old.agreed_total, client.id, nowText(), sessionId),
     ]);
     await audit(env, "rebook", "booking", old.id, {});
     return { booking_id: old.id, existing: true, reactivated: true };
@@ -799,7 +982,7 @@ export async function handle({ request, env, params }) {
           if (!keys.length) return fail(400, "no_valid_fields");
           keys.push("updated_at"); f.updated_at = nowText();
           await run(env, `UPDATE bookings SET ${keys.map((k) => k + "=?").join(",")} WHERE id=?`, ...keys.map((k) => f[k]), id);
-          if (f.agreed_total !== undefined) await rebalanceMilestones(env, id, f.agreed_total);
+          if (f.agreed_total !== undefined) { await rebalanceMilestones(env, id, f.agreed_total); await leadValueFromBooking(env, id, f.agreed_total); }
           return ok();
         }
         if (m === "DELETE") {
@@ -821,7 +1004,8 @@ export async function handle({ request, env, params }) {
       else if (b === "notes" && m === "POST") {
         const t = text(body.body, 2000); if (!t) return fail(400, "empty_note");
         const nid = uid(); await run(env, `INSERT INTO crm_notes (id, entity_type, entity_id, body) VALUES (?, 'booking', ?, ?)`, nid, id, t); return ok({ id: nid });
-      } else if (COLLECTIONS[b]) return childCrud(env, id, b, m, cid, body);
+      } else if (b === "payments" && cid && seg[4] === "invoice" && m === "POST") return invoiceForPayment(env, id, cid);
+      else if (COLLECTIONS[b]) return childCrud(env, id, b, m, cid, body);
     }
     if (a === "clients" && id) {
       if (m === "GET") { const c = await one(env, `SELECT * FROM clients WHERE id=?`, id); return c ? ok({ client: c }) : fail(404, "client_not_found"); }
@@ -832,6 +1016,9 @@ export async function handle({ request, env, params }) {
         const keys = Object.keys(f); if (!keys.length) return fail(400, "no_valid_fields");
         keys.push("updated_at"); f.updated_at = nowText();
         await run(env, `UPDATE clients SET ${keys.map((k) => k + "=?").join(",")} WHERE id=?`, ...keys.map((k) => f[k]), id);
+        /* The lead shows the same name, phone, email and city as the client. */
+        const sync = [["name", "customer_name"], ["phone", "customer_phone"], ["email", "customer_email"], ["city", "event_location"]].filter(([k]) => f[k] !== undefined && !(k === "name" && !f[k]));
+        if (sync.length) await run(env, `UPDATE quote_sessions SET ${sync.map(([, c]) => c + "=?").join(",")} WHERE session_id=(SELECT source_session_id FROM clients WHERE id=?)`, ...sync.map(([k]) => f[k]), id);
         return ok();
       }
       if (m === "DELETE") {
@@ -861,6 +1048,8 @@ export async function handle({ request, env, params }) {
           if (q.booking_id) { const bk = await one(env, `SELECT final_quote_id FROM bookings WHERE id=?`, q.booking_id); if (bk && bk.final_quote_id === id) return fail(409, "quote_in_use", "This is the accepted quotation for a booking, so it can't be deleted. Delete the booking (or accept a newer version) first."); }
           await binSimple(env, "quotation", "crm_quotes", id, `${q.name || "Client"} · quotation v${q.version}`, "₹" + Math.round(q.total).toLocaleString("en-IN")); await audit(env, "delete_quote", "quote", id, { version: q.version }); return ok(); }
       } else if (b === "send" && m === "POST") return sendQuote(env, id, body);
+      else if (b === "term-sheet" && m === "GET") { const t = await quoteTermSheetBytes(env, id); return t ? pdfResponse(t.bytes, t.filename) : fail(404, "quote_not_found"); }
+      else if (b === "term-sheet" && m === "POST") return sendQuoteTermSheet(env, id, body);
       else if (b === "accept" && m === "POST") return ok(await bookFromQuote(env, id, { title: text(body.title, 160) }));
       else if (b === "pdf" && m === "GET") {
         const q = await getQuote(env, id); if (!q) return fail(404, "quote_not_found");

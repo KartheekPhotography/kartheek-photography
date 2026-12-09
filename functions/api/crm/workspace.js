@@ -10,6 +10,9 @@ const LEADS_SQL = `SELECT
         lc.booking_value, lc.lost_reason, lc.client_id, lc.interest, lc.interest_note, lc.lead_source,
         (SELECT b.id FROM clients c JOIN bookings b ON b.client_id=c.id WHERE c.source_session_id=qs.session_id ORDER BY b.created_at DESC LIMIT 1) AS booking_id,
         (SELECT q.event_date FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS event_date,
+        (SELECT b.agreed_total FROM clients c JOIN bookings b ON b.client_id=c.id WHERE c.source_session_id=qs.session_id AND b.status!='cancelled' ORDER BY b.created_at DESC LIMIT 1) AS booked_total,
+        (SELECT COALESCE(fq.event_date, (SELECT MIN(e.event_date) FROM booking_events e WHERE e.booking_id=b.id AND e.status!='cancelled')) FROM clients c JOIN bookings b ON b.client_id=c.id LEFT JOIN crm_quotes fq ON fq.id=b.final_quote_id
+           WHERE c.source_session_id=qs.session_id AND b.status!='cancelled' ORDER BY b.created_at DESC LIMIT 1) AS booked_date,
         (SELECT CAST(json_extract(q.quote_json,'$.total') AS REAL) FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS latest_quotation_value,
         (SELECT q.status FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS latest_quotation_status,
         (SELECT json_extract(q.quote_json,'$.budget') FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS budget_range,
@@ -46,7 +49,7 @@ export async function onRequestGet({ env }) {
         FROM quote_revisions qr JOIN quotes q ON q.id=qr.quote_id
         ORDER BY qr.created_at DESC, qr.revision DESC LIMIT 20000`).all().catch(() => ({ results: [] })),
       /* Quotations you edited or sent from the CRM (they continue the website's revision numbers). */
-      env.DB.prepare(`SELECT id, session_id, event_date, lines_json, discount_amount, total, sent_at, created_at, updated_at
+      env.DB.prepare(`SELECT id, session_id, status, event_date, lines_json, discount_amount, total, sent_at, created_at, updated_at
         FROM crm_quotes WHERE session_id IS NOT NULL AND status <> 'superseded' ORDER BY created_at ASC LIMIT 5000`).all().catch(() => ({ results: [] }))
     ]);
 
@@ -76,13 +79,19 @@ export async function onRequestGet({ env }) {
       if (!c.sent_at && String(c.updated_at || "") <= String(c.created_at || "")) continue;
       let j = {}; try { j = JSON.parse(c.lines_json || "{}"); } catch {}
       const n = (bySession[c.session_id] = (bySession[c.session_id] || 0) + 1);
-      revs.unshift({ quote_id: c.id, session_id: c.session_id, revision: (webMax[c.session_id] || 0) + n, source: "crm", crm_status: c.sent_at ? "Sent to client" : "Edited in CRM",
+      revs.unshift({ quote_id: c.id, session_id: c.session_id, revision: (webMax[c.session_id] || 0) + n, source: "crm", crm_status: c.status === "accepted" ? "Booked" : c.sent_at ? "Sent to client" : "Edited in CRM",
         event_date: c.event_date, quote_json: JSON.stringify({ lines: j.lines || [], discount: c.discount_amount || 0, total: c.total }), quote_total: c.total, created_at: c.sent_at || c.updated_at });
     }
     revs.sort((x, y) => (String(y.created_at).localeCompare(String(x.created_at))) || (y.revision - x.revision));
     const top = {};   // newest mailed revision per session -> headline value
     for (const r of revs) { const c = top[r.session_id]; if (!c || r.created_at > c.created_at || (r.created_at === c.created_at && r.revision > c.revision)) top[r.session_id] = r; }
-    for (const l of (sessions.results || [])) if (top[l.session_id]) l.latest_quotation_value = top[l.session_id].quote_total;
+    /* One value and one date per lead, the same as everywhere else:
+       booked -> the booking's agreed total and wedding date; otherwise your newest quotation (a CRM version's date when that is the newest). */
+    for (const l of (sessions.results || [])) {
+      const t = top[l.session_id];
+      if (t) { l.latest_quotation_value = t.quote_total; if (t.source === "crm" && t.event_date) l.event_date = t.event_date; }
+      if (l.booked_total != null) { l.latest_quotation_value = l.booked_total; if (l.booked_date) l.event_date = l.booked_date; }
+    }
     return json(200, { success: true, generated_at: new Date().toISOString(),
       leads: sessions.results || [], quotes: quoteRows, events: events.results || [], revisions: revs });
   } catch (error) {
