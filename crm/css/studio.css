@@ -81,8 +81,8 @@ select.in option{background:#151518;color:var(--fg)}
 .pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:100px;border:1px solid var(--line);font:500 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
 .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .p-New{color:var(--blue);border-color:rgba(127,154,168,.5)}.p-Contacted{color:#b3c4cd;border-color:rgba(179,196,205,.4)}.p-Follow-up{color:#f0c58f;border-color:rgba(240,197,143,.45)}
-.p-Negotiation{color:var(--amber);border-color:var(--hair2);background:rgba(224,169,109,.08)}.p-Booked{color:#17130e;background:var(--fg);border-color:var(--fg)}.p-Lost,.p-Not\ Interested{color:#7a766f;border-color:#3a3a40}
-.p-paid,.p-delivered,.p-done,.p-completed,.p-accepted{color:var(--ok);border-color:rgba(201,216,168,.4)}.p-part,.p-sent,.p-in_progress,.p-ready,.p-booked{color:var(--amber);border-color:var(--hair2)}
+.p-Negotiation{color:var(--amber);border-color:var(--hair2);background:rgba(224,169,109,.08)}.p-Booked{color:#0f1a0e;background:#8fd18a;border-color:#8fd18a}.p-Lost,.p-Not\ Interested{color:#7a766f;border-color:#3a3a40}
+.p-paid,.p-delivered,.p-done,.p-completed,.p-accepted{color:var(--ok);border-color:rgba(201,216,168,.4)}.p-part,.p-sent,.p-in_progress,.p-ready{color:var(--amber);border-color:var(--hair2)}.p-booked{color:#8fd18a;border-color:rgba(143,209,138,.45)}
 .p-open,.p-draft,.p-pending,.p-planned{color:var(--mut)}.p-void,.p-cancelled,.p-superseded,.p-failed,.p-overdue{color:var(--bad);border-color:rgba(229,138,124,.4)}
 
 /* ---------- login ---------- */
