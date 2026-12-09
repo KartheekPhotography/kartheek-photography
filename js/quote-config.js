@@ -34,8 +34,8 @@
     /* ---------- EVENTS (form order = PDF order) ----------
        kind: choice  = pick one option (nothing preselected)
              fixed   = one fixed option, preselected and locked
-             multi   = tick one or more options (pre-wedding)
-             haldi   = tick Bride / Groom / Couple with exclusion rules   */
+             multi   = pick one: each option, or all of them together (pre-wedding)
+             haldi   = tick Bride / Groom (together allowed) or Couple; a tap switches, nothing is disabled   */
     EVENTS: [
       { key: 'engagement', label: 'Engagement', kind: 'choice', compare: true,
         options: [{ value: 2, label: '2 Persons Coverage' }, { value: 4, label: '4 Persons Coverage' }],
@@ -147,7 +147,7 @@
     /* ---------- FORM COPY ---------- */
     COPY: {
       eventsNote: "Select every event you'd like us to cover. Options for each event will appear below.",
-      preweddingNote: 'Choose both Photos and Cinematic Video for the complete story. Covering both needs a minimum of 2 days.',
+      preweddingNote: 'Choose Photos + Cinematic Video for the complete story. Covering both needs a minimum of 2 days.',
       albumsNote: 'Each album has 50 sheets. Choose the size that suits your story.',
       building: 'Building…',
       sendFailed: "We couldn't send your quotation just now, so it hasn't been created. Please check your connection and try again, or message us on WhatsApp and we'll help right away.",

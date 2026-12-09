@@ -35,7 +35,9 @@
       body = `<div class="opts">${radio(ev.key + '_opt', 'fixed', ev.fixed, ' locked')}</div>` + (ev.note ? `<p class="note">${esc(ev.note)}</p>` : '');
     } else if (ev.kind === 'multi') {
       title = 'Pre-Wedding shoot';
-      body = `<div class="opts">${ev.options.map(o => `<label class="opt"><input type="checkbox" data-opt="${o.id}"><span>${esc(o.label)}</span></label>`).join('')}</div>` +
+      // One choice, like the CRM: Photos, Cinematic Video, or both. Tapping another simply switches; nothing is ever disabled.
+      const picks = [...ev.options.map(o => ({ v: o.id, label: o.label })), { v: 'both', label: ev.options.map(o => o.label).join(' + ') }];
+      body = `<div class="opts">${picks.map(c => `<label class="opt"><input type="radio" name="${ev.key}_pick" value="${c.v}" data-pick><span>${esc(c.label)}</span></label>`).join('')}</div>` +
         `<p class="note">${esc(CFG.COPY.preweddingNote)}</p>`;
     } else if (ev.kind === 'haldi') {
       body = `<div class="opts">${ev.options.map(o => `<label class="opt"><input type="checkbox" data-opt="${o.id}"><span>${esc(o.label)}</span></label>`).join('')}</div>` +
@@ -81,7 +83,10 @@
       if (ev.kind === 'choice') {
         const r = p.querySelector('input[type=radio]:checked');
         sel[ev.key] = ev.key === 'albums' ? { sheets: r ? +r.value : undefined } : { coverage: r ? +r.value : undefined };
-      } else if (ev.kind === 'multi' || ev.kind === 'haldi') {
+      } else if (ev.kind === 'multi') {                 // same shape as before: { photos, video }, so pricing, PDF and CRM are unchanged
+        const r = p.querySelector('input[data-pick]:checked'), v = r ? r.value : '';
+        sel[ev.key] = { photos: v === 'photos' || v === 'both', video: v === 'video' || v === 'both' };
+      } else if (ev.kind === 'haldi') {
         const o = {}; p.querySelectorAll('input[data-opt]').forEach(i => { o[i.dataset.opt] = i.checked; });
         sel[ev.key] = o;
       } else sel[ev.key] = {};
@@ -210,10 +215,8 @@
         const r = p.querySelector('input[type=radio]:checked'), m = p.querySelector('[data-msg]');
         m.hidden = !r; m.textContent = r ? ev.messages[r.value] : '';
       }
-      if (ev.kind === 'haldi') {                  // mutual exclusion + notes
-        const [bride, groom, couple] = ['bride', 'groom', 'couple'].map(id => p.querySelector(`[data-opt=${id}]`));
-        couple.disabled = bride.checked && groom.checked;     // only when BOTH sides are chosen
-        bride.disabled = groom.disabled = couple.checked;
+      if (ev.kind === 'haldi') {                  // notes only: options are never disabled, a tap switches instead (see 'change' below)
+        p.querySelectorAll('input[data-opt]').forEach(i => { i.disabled = false; });
         const notes = new Set();
         ev.options.forEach(o => { if (p.querySelector(`[data-opt=${o.id}]`).checked && o.note) notes.add(o.note); });
         p.querySelector('[data-haldi-notes]').innerHTML = [...notes].map(n => `<p class="note">${esc(n)}</p>`).join('');
@@ -268,9 +271,12 @@
 
   F.addEventListener('input', () => { sync(); clearErrors(); });
   F.addEventListener('change', e => {
-    // Couple Haldi replaces a single Bride/Groom pick (they cannot be combined)
+    // Haldi smart switching: Bride and Groom can be chosen together; Couple replaces them, and either of them replaces Couple.
     if (e.target.matches('[data-opt=couple]') && e.target.checked) {
       panel('haldi').querySelectorAll('[data-opt=bride],[data-opt=groom]').forEach(i => { i.checked = false; });
+    }
+    if (e.target.matches('[data-opt=bride],[data-opt=groom]') && e.target.checked) {
+      panel('haldi').querySelector('[data-opt=couple]').checked = false;
     }
     sync(); clearErrors();
   });

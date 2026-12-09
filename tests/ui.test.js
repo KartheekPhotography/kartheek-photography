@@ -67,21 +67,20 @@ let pass = 0, fail = 0; const t = (n, ok, x = '') => { ok ? pass++ : fail++; con
   // fixed + notes
   for (const k of ['pellikuthuru', 'sangeeth', 'wedding', 'mehandi']) await tick(k);
   t('5/9/11 fixed options preselected', (await panel('pellikuthuru').locator('input:checked').count()) === 1 && /hybrid style blends traditional and candid/.test(await panel('pellikuthuru').innerText()) && /Sangeeth comes with 4 Persons Coverage as standard/.test(await panel('sangeeth').innerText()) && /along with Drone coverage and a Wedding Highlights Video/.test(await panel('wedding').innerText()));
-  // haldi rules
+  // haldi rules: nothing is ever disabled; a tap switches
   await tick('haldi');
   const h = id => panel('haldi').locator(`input[data-opt=${id}]`);
-  await panel('haldi').locator('label:has(input[data-opt=bride])').click();
-  t('6 bride only: couple still available', !(await h('couple').isDisabled()));
-  await panel('haldi').locator('label:has(input[data-opt=groom])').click();
-  t('7 bride+groom: couple disabled', await h('couple').isDisabled());
-  await panel('haldi').locator('label:has(input[data-opt=bride])').click(); await panel('haldi').locator('label:has(input[data-opt=groom])').click();
-  t('un-select restores couple', !(await h('couple').isDisabled()));
-  await panel('haldi').locator('label:has(input[data-opt=couple])').click();
-  t('8 couple: bride+groom disabled', (await h('bride').isDisabled()) && (await h('groom').isDisabled()));
-  await panel('haldi').locator('label:has(input[data-opt=couple])').click();
-  await panel('haldi').locator('label:has(input[data-opt=bride])').click(); await panel('haldi').locator('label:has(input[data-opt=groom])').click();
+  const hc = id => panel('haldi').locator(`label:has(input[data-opt=${id}])`).click();
+  const none = async () => !(await h('bride').isDisabled()) && !(await h('groom').isDisabled()) && !(await h('couple').isDisabled());
+  await hc('bride'); await hc('groom');
+  t('6 bride + groom together, nothing disabled', (await h('bride').isChecked()) && (await h('groom').isChecked()) && await none());
+  await hc('couple');
+  t('7 couple replaces bride + groom', (await h('couple').isChecked()) && !(await h('bride').isChecked()) && !(await h('groom').isChecked()) && await none());
+  await hc('bride');
+  t('8 bride replaces couple', (await h('bride').isChecked()) && !(await h('couple').isChecked()) && await none());
+  await hc('groom');
   // prewedding both, reception 4, albums 100
-  await tick('prewedding'); await panel('prewedding').locator('label:has-text("Photos")').click(); await panel('prewedding').locator('label:has-text("Cinematic")').click();
+  await tick('prewedding'); await panel('prewedding').locator('label:has(input[value=both])').click();
   await tick('reception'); await panel('reception').locator('label:has-text("4 Persons")').click();
   await tick('albums'); await panel('albums').locator('label:has-text("100 sheets")').click();
   t('21 still no prices (all panels open)', !/₹|\d{2},\d{3}/.test(await page.locator('#enqForm').innerText()));

@@ -34,7 +34,16 @@ async function quoteEditor(id) {
     let cat = []; catalog().then((c) => { cat = c; draw(); }).catch(() => {});
     const sib = (l) => { const m = cat.find((it) => String(l.name || "").toLowerCase() === it.name.toLowerCase() || (l.key && l.key === it.key)) || cat.find((it) => String(l.name || "").toLowerCase().startsWith(it.base.toLowerCase())); return m ? cat.filter((it) => it.group === m.group) : []; };
     const swChips = (l, i) => { const opts = sib(l); if (opts.length < 2) return ""; const nm = (x) => String(x || "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, " ").trim(), sv = (x) => (x || []).join("|").toLowerCase(), ln = nm(l.name);
-      const cur = opts.find((it) => l.key && l.key === it.key) || opts.find((it) => String(it.name).toLowerCase() === String(l.name || "").toLowerCase()) || opts.find((it) => nm(it.name) === ln && sv(it.services) === sv(l.services)) || opts.find((it) => nm(it.name) === ln) || opts.find((it) => sv(it.services) === sv(l.services));
+      /* Options in one group share a key (Pre-Wedding Photos / Video / both, Engagement and Reception 2 / 4 persons, Album sizes),
+         so the key cannot tell them apart: use the option picked here, else the description, else the name, else the amount.
+         When nothing identifies one option for sure, none is highlighted rather than a wrong one. */
+      const one = (a) => (a.length === 1 ? a[0] : null), lnm = String(l.name || "").toLowerCase(), amt = +l.amount || 0;
+      const cur = (l.opt && opts.find((it) => it.label === l.opt))
+        || one(opts.filter((it) => String(it.name).toLowerCase() === lnm && sv(it.services) === sv(l.services)))
+        || one(opts.filter((it) => sv(it.services) === sv(l.services)))
+        || one(opts.filter((it) => String(it.name).toLowerCase() === lnm))
+        || one(opts.filter((it) => nm(it.name) === ln && +it.amount === amt))
+        || one(opts.filter((it) => +it.amount === amt)) || null;
       const same = (it) => it === cur;
       return `<div class="swrow" role="group" aria-label="Option">${opts.map((it) => `<button type="button" class="swb${same(it) ? " on" : ""}" data-sw="${i}:${cat.indexOf(it)}">${esc(it.label)}</button>`).join("")}</div>`; };
     let instManual = false;   /* once you type a number yourself it stays; until then it follows the events on the quotation */
@@ -42,7 +51,7 @@ async function quoteEditor(id) {
     $("#ni", page).oninput = () => { instManual = true; $("#ih", page).textContent = "· set by you"; };
     draw(); const body = $("#lines", page);
     body.oninput = (e) => { const t = e.target; if (t.dataset.a !== undefined) lines[t.dataset.a].amount = Math.max(0, +t.value || 0); if (t.dataset.n !== undefined) lines[t.dataset.n].name = t.value; if (t.dataset.d !== undefined) lines[t.dataset.d].services = t.value.split("\n").map((x) => x.trim()).filter(Boolean); calc(); };
-    body.onclick = (e) => { const sw = e.target.closest("[data-sw]"); if (sw) { const [li, ci] = sw.dataset.sw.split(":").map(Number), it = cat[ci]; lines[li] = { key: it.key, name: it.name, services: [...it.services], amount: it.amount }; draw(); autoInst(); return; } const r = e.target.closest("[data-rm]"); if (r && lines.length > 1) { lines.splice(+r.dataset.rm, 1); draw(); autoInst(); } };
+    body.onclick = (e) => { const sw = e.target.closest("[data-sw]"); if (sw) { const [li, ci] = sw.dataset.sw.split(":").map(Number), it = cat[ci]; lines[li] = { key: it.key, name: it.name, services: [...it.services], amount: it.amount, opt: it.label };   /* opt: which option is highlighted (kept while editing only) */ draw(); autoInst(); return; } const r = e.target.closest("[data-rm]"); if (r && lines.length > 1) { lines.splice(+r.dataset.rm, 1); draw(); autoInst(); } };
     const addLine = (l) => { lines.push({ key: l.key || "", name: l.name, services: l.services || [], amount: l.amount || 0 }); draw(); autoInst(); const last = body.lastElementChild; last && last.scrollIntoView({ behavior: "smooth", block: "center" }); };
     $("#addl", page).onclick = async () => {
       let items = []; try { items = await catalog(); } catch (er) { toast(errMsg(er) + " — you can still add a custom event.", true); }
