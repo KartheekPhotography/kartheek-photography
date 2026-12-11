@@ -87,35 +87,73 @@ export function bookCard(b) {
 }
 
 /* ================= LEADS ================= */
-let L = { filter: "All", q: "", sort: "recent", heat: "all", rows: [] };
+let L = { q: "", sort: "recent", rows: [], f: {} };
+/* Filters: one sheet with groups on the left and options on the right (several can be ticked). Remembered on this device. */
+const SORTS = [["recent", "Latest activity"], ["event", "Event date"], ["value", "Quote value"], ["follow", "Follow-up due"]];
+try { const sv = JSON.parse(localStorage.getItem("kp_leads_view") || "{}"); if (sv.f) L.f = sv.f; if (sv.sort) L.sort = sv.sort; } catch {}
+const saveView = () => { try { localStorage.setItem("kp_leads_view", JSON.stringify({ f: L.f, sort: L.sort })); } catch {} };
+const dayDiff = (d) => (d ? daysTo(String(d).slice(0, 10)) : null);
+const FGROUPS = [
+  { id: "status", label: "Status", opts: STATUSES.map((s) => [s, s]), test: (x, v) => (x.lead_status || "New") === v },
+  { id: "interest", label: "Interest", opts: [["Hot", "Hot"], ["Warm", "Warm"], ["Cold", "Cold"], ["none", "Not set"]], test: (x, v) => (v === "none" ? !x.interest : x.interest === v) },
+  { id: "chan", label: "Came from", get opts() { return Object.entries(CH); }, test: (x, v) => (x.channel || "website") === v },
+  { id: "follow", label: "Follow-up due", opts: [["overdue", "Overdue"], ["today", "Today"], ["week", "Next 7 days"], ["none", "No follow-up set"]],
+    test: (x, v) => { if (isClosed(x)) return false; const n = dayDiff(x.next_follow_up); return v === "none" ? n == null : n != null && (v === "overdue" ? n < 0 : v === "today" ? n === 0 : n >= 0 && n <= 7); } },
+  { id: "event", label: "Event date", opts: [["month", "This month"], ["3m", "Next 3 months"], ["later", "Later"], ["none", "No date"]],
+    test: (x, v) => { const n = dayDiff(x.event_date); if (v === "none") return n == null; if (n == null || n < 0) return false; const ev = String(x.event_date).slice(0, 7), now = ymd(new Date()).slice(0, 7); return v === "month" ? ev === now : v === "3m" ? n <= 92 : n > 92; } },
+  { id: "budget", label: "Budget", get opts() { return [...Object.entries(BUDGETS).map(([k, b]) => [k, b.label]), ["none", "Not given"]]; }, test: (x, v) => (v === "none" ? !x.budget_range : x.budget_range === v) },
+  { id: "value", label: "Quote value", opts: [["lt1", "Under ₹1L"], ["1to2", "₹1L – ₹2L"], ["gt2", "Above ₹2L"]], test: (x, v) => { const q = +x.latest_quotation_value || 0; return v === "lt1" ? q > 0 && q < 100000 : v === "1to2" ? q >= 100000 && q <= 200000 : q > 200000; } },
+  { id: "active", label: "Back on website", opts: [["yes", "Back on website in the last 2 days"]], test: (x) => isActive(x) },
+];
+const fCount = (f = L.f) => Object.values(f).reduce((n, a) => n + (a || []).length, 0);
+const passes = (x, f = L.f, skip) => FGROUPS.every((g) => g.id === skip || !(f[g.id] || []).length || f[g.id].some((v) => g.test(x, v)));
+const fbarHtml = () => `<button type="button" class="btn ghost s" data-sort>${ic("sort")} ${SORTS.find((x) => x[0] === L.sort)?.[1] || "Latest activity"}</button><button type="button" class="btn ghost s ${fCount() ? "on" : ""}" data-filters>${ic("filter")} Filters${fCount() ? `<span class="fcnt">${fCount()}</span>` : ""}</button>`;
+const achipsHtml = () => { const out = []; for (const g of FGROUPS) for (const v of L.f[g.id] || []) { const o = g.opts.find((x) => x[0] === v); if (o) out.push(`<button type="button" class="chip on" data-rmf="${g.id}|${esc(v)}">${esc(g.id === "active" ? "Back on website" : o[1])} <b aria-hidden="true">✕</b></button>`); }
+  return out.length ? out.join("") + `<button type="button" class="chip clr" data-clrf>Clear all</button>` : ""; };
+function openFilters(onApply) {
+  const draft = JSON.parse(JSON.stringify(L.f)); let cur = FGROUPS[0].id;
+  const shown = () => L.rows.filter((x) => passes(x, draft)).length;
+  const o = overlay({ kicker: "Leads", title: "Filters", wide: true, body: `<div class="fs-b"><div class="fs-l" id="fsl"></div><div class="fs-r" id="fsr"></div></div>`,
+    footer: `<button type="button" class="btn ghost" data-fclr>Clear all</button><span style="flex:1"></span><button type="button" class="btn ghost" data-fx>Close</button><button type="button" class="btn" data-fapply></button>` });
+  o.box.classList.add("fsheet");
+  const draw = () => { const g = FGROUPS.find((x) => x.id === cur);
+    $("#fsl", o.box).innerHTML = FGROUPS.map((x) => `<button type="button" class="${x.id === cur ? "on" : ""}" data-fg="${x.id}"><span>${x.label}</span>${(draft[x.id] || []).length ? `<i>${draft[x.id].length}</i>` : ""}</button>`).join("");
+    $("#fsr", o.box).innerHTML = g.opts.map(([v, lb]) => { const on = (draft[g.id] || []).includes(v); const n = L.rows.filter((x) => passes(x, draft, g.id) && g.test(x, v)).length;
+      return `<button type="button" class="fo" data-fo="${esc(v)}" aria-pressed="${on}"><span class="bx ${on ? "on" : ""}"></span><span class="lb">${esc(lb)}</span><span class="n">${n}</span></button>`; }).join("");
+    const n = shown(); $("[data-fapply]", o.box).textContent = `Show ${n} lead${n === 1 ? "" : "s"}`; };
+  draw();
+  o.box.addEventListener("click", (e) => {
+    const gb = e.target.closest("[data-fg]"); if (gb) { cur = gb.dataset.fg; return draw(); }
+    const ob = e.target.closest("[data-fo]"); if (ob) { const a = (draft[cur] = draft[cur] || []), v = ob.dataset.fo, i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); if (!a.length) delete draft[cur]; return draw(); }
+    if (e.target.closest("[data-fclr]")) { for (const k of Object.keys(draft)) delete draft[k]; return draw(); }
+    if (e.target.closest("[data-fx]")) return o.close();
+    if (e.target.closest("[data-fapply]")) { L.f = draft; saveView(); o.close(); onApply(); }
+  });
+}
 /* Filter chips with their counts (New 2, Contacted 4… / Hot, Warm…), built from the current rows so they can be redrawn after any change. */
-const statusChips = () => ["All", ...STATUSES].map((s) => chip(s, L.filter === s, `data-f="${s}"`, s === "All" ? L.rows.length : L.rows.filter((r) => (r.lead_status || "New") === s).length)).join("");
-const chanChips = () => `<span class="mo" style="align-self:center;margin-right:4px">Came from</span>${[["all", "All"], ...Object.entries(CH)].map(([k, lb]) => chip(lb, (L.chan || "all") === k, `data-c="${k}"`, k === "all" ? "" : L.rows.filter((r) => (r.channel || "website") === k).length)).join("")}`;
-const heatChips = () => `<span class="mo" style="align-self:center;margin-right:4px">Interest</span>${[["all", "Any"], ["Hot", "Hot"], ["Warm", "Warm"], ["Cold", "Cold"], ["active", "Back on website"]].map(([k, l]) => chip(l, L.heat === k, `data-h="${k}"`, k === "all" ? "" : L.rows.filter((r) => k === "active" ? isActive(r) : r.interest === k).length)).join("")}`;
 /* Redraw the table AND the counts, so a WhatsApp / Call / status change shows at once, without refreshing the page. */
-function redrawLeads() { const lt = $("#lt"); if (!lt) return; lt.innerHTML = leadTable(); const lf = $("#lf"), lh = $("#lh"); if (lf) lf.innerHTML = statusChips(); if (lh) lh.innerHTML = heatChips(); const lc = $("#lc"); if (lc) lc.innerHTML = chanChips(); }
+function redrawLeads() { const lt = $("#lt"); if (!lt) return; lt.innerHTML = leadTable(); const fb = $("#lfb"), ac = $("#lac"); if (fb) fb.innerHTML = fbarHtml(); if (ac) ac.innerHTML = achipsHtml(); }
 const loadLeads = async () => { const w = await api.get("/workspace"); L.rows = (w.leads || []).filter((x) => inRange("leads", x.last_activity_at || x.first_seen_at)); L.quotes = w.quotes || []; L.revisions = w.revisions || []; };
 register("leads", async ({ q }) => {
   setHead("Enquiries", "Leads", rangeSeg("leads") + `<button type="button" class="btn s lh-act" data-lnew>${ic("plus")} New enquiry</button><button type="button" class="btn ghost s lh-act" data-lexp title="Download every lead as a file that opens in Google Sheets or Excel">${ic("down")} Export</button>`);
   await loadLeads();
-  return { html: `<div class="lacts rv"><button type="button" class="btn" data-lnew>${ic("plus")} New enquiry</button><button type="button" class="btn ghost" data-lexp>${ic("down")} Export</button></div><div class="bar rv"><div class="sfield grow">${ic("search")}<input class="in" id="lq" placeholder="Search name, phone, email, location…" value="${esc(L.q)}"></div><select class="in" id="ls" style="width:auto"><option value="recent">Latest activity</option><option value="event">Event date</option><option value="value">Quote value</option><option value="follow">Follow-up due</option></select></div>
-  <div class="chips scroll rv" id="lf" style="margin-bottom:10px">${statusChips()}</div>
-  <div class="chips scroll rv" id="lh" style="margin-bottom:10px">${heatChips()}</div><div class="chips scroll rv" id="lc" style="margin-bottom:16px">${chanChips()}</div><div id="lt"></div>`,
+  return { html: `<div class="lacts rv"><button type="button" class="btn" data-lnew>${ic("plus")} New enquiry</button><button type="button" class="btn ghost" data-lexp>${ic("down")} Export</button></div><div class="bar rv"><div class="sfield grow">${ic("search")}<input class="in" id="lq" placeholder="Search name, phone, email, location…" value="${esc(L.q)}"></div><div class="fbar" id="lfb">${fbarHtml()}</div></div>
+  <div class="achips rv" id="lac">${achipsHtml()}</div><div id="lt"></div>`,
     after(page) { S.live = async () => { if ($("#lt tr.open")) return; const before = JSON.stringify([L.rows, L.quotes]); await loadLeads(); if (JSON.stringify([L.rows, L.quotes]) !== before) redrawLeads(); };   /* redraw only when something actually changed */   /* the auto-refresh updates the rows in place: search text, filters and scroll stay as they are */
-      $$("[data-lexp]").forEach((ex) => (ex.onclick = () => exportLeads(ex))); $("#ls", page).value = L.sort; const draw = () => { $("#lt", page).innerHTML = leadTable(); }; draw();
-      $("#lq", page).oninput = (e) => { L.q = e.target.value; draw(); }; $("#ls", page).onchange = (e) => { L.sort = e.target.value; draw(); };
-      $("#lh", page).onclick = (e) => { const c = e.target.closest("[data-h]"); if (!c) return; L.heat = c.dataset.h; $$("#lh .chip", page).forEach((x) => x.classList.toggle("on", x === c)); draw(); };
-      $("#lc", page).onclick = (e) => { const c = e.target.closest("[data-c]"); if (!c) return; L.chan = c.dataset.c; $$("#lc .chip", page).forEach((x) => x.classList.toggle("on", x === c)); draw(); };
+      $$("[data-lexp]").forEach((ex) => (ex.onclick = () => exportLeads(ex))); const draw = () => redrawLeads(); draw();
+      $("#lq", page).oninput = (e) => { L.q = e.target.value; draw(); }; 
+      $("#lfb", page).onclick = async (e) => {
+        if (e.target.closest("[data-filters]")) return openFilters(draw);
+        if (e.target.closest("[data-sort]")) { const pick = await pickOption({ title: "Sort leads", kicker: "Sort by", options: SORTS.map(([id, label]) => ({ id, label: (id === L.sort ? "✓ " : "") + label })) }); if (pick) { L.sort = pick; saveView(); draw(); } } };
+      $("#lac", page).onclick = (e) => { const rm = e.target.closest("[data-rmf]"); if (rm) { const [g, v] = rm.dataset.rmf.split("|"); L.f[g] = (L.f[g] || []).filter((x) => x !== v); if (!L.f[g].length) delete L.f[g]; saveView(); return draw(); }
+        if (e.target.closest("[data-clrf]")) { L.f = {}; saveView(); draw(); } };
       $$("[data-lnew]").forEach((b) => (b.onclick = () => newEnquiry()));
-      $("#lf", page).onclick = (e) => { const c = e.target.closest("[data-f]"); if (!c) return; L.filter = c.dataset.f; $$("#lf .chip", page).forEach((x) => x.classList.toggle("on", x === c)); draw(); };
       $("#lt", page).onclick = async (e) => { const wb = e.target.closest("[data-wa]"); if (wb) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === wb.dataset.wa); if (l) quickWhatsApp(l); return; } const cl = e.target.closest("[data-call]"); if (cl) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === cl.dataset.call); if (l) quickCall(l); return; } const mb = e.target.closest("[data-more]"); if (mb) { e.stopPropagation(); slideDetails(mb.closest("tr"), mb); return; } const cb = e.target.closest("[data-copy]"); if (cb) { e.stopPropagation(); copyText(cb.dataset.copy); return; } const d = e.target.closest("[data-del]"); if (d) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === d.dataset.del); if (l && await deleteLead(l)) draw(); return; } const r = e.target.closest("[data-sid]"); if (r) openLead(r.dataset.sid); };
       if (q.get("open")) { const sid = q.get("open"); history.replaceState(null, "", "#/leads"); openLead(sid); } } };   /* open it once, then drop ?open= so a refresh (or the auto-refresh) never re-opens it */
 });
 const isClosed = (x) => ["Booked", "Lost", "Not Interested"].includes(x.lead_status);
 function leadTable() {
-  let r = L.rows.filter((x) => L.filter === "All" || (x.lead_status || "New") === L.filter);
-  if (L.heat && L.heat !== "all") r = r.filter((x) => (L.heat === "active" ? isActive(x) : x.interest === L.heat));
-  if (L.chan && L.chan !== "all") r = r.filter((x) => (x.channel || "website") === L.chan);
+  let r = L.rows.filter((x) => passes(x));
   const t = L.q.trim().toLowerCase(); if (t) r = r.filter((x) => [x.customer_name, x.customer_phone, x.customer_email, x.main_phone, x.main_email, x.event_location].join(" ").toLowerCase().includes(t));
   const key = { recent: (x) => -(Date.parse((x.last_activity_at || "").replace(" ", "T")) || 0), event: (x) => x.event_date || "9999", value: (x) => -(x.latest_quotation_value || 0), follow: (x) => x.next_follow_up || x.next_contact_date || "9999" }[L.sort];
   r = [...r].sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0));

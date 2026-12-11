@@ -515,3 +515,24 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 /* phone cards: name + tags (Website / Returning / Back on website) sit on one centred line and wrap neatly */
 .srctag{display:inline-flex;align-items:center;line-height:1;padding:5px 9px}
 @media (max-width:760px){.tbl td:first-child{align-items:center;flex-wrap:wrap;gap:8px 10px}.tbl td:first-child .srctag,.tbl td:first-child .itag{margin-left:0;align-self:center}}
+/* Leads: Sort + Filters buttons, the filters you picked as chips, and the Filters sheet (groups left, options right) */
+.bar .fbar{display:flex;gap:8px;flex:none}
+.fbar .btn.on{border-color:var(--amber,#e0a96d);color:#fff}
+.fcnt{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:#e0a96d;color:#1a1208;font:600 11.5px var(--bd);margin-left:6px;padding:0 6px}
+.achips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}.achips:empty{display:none}.achips .chip{min-height:34px;padding:0 12px;font-size:13px}.achips .chip b{margin-left:4px;opacity:.75;font-weight:500}.achips .chip.clr{border-style:dashed}
+.fsheet .ov-b{padding:0!important;display:flex;flex-direction:column;min-height:0}
+.fs-b{display:grid;grid-template-columns:minmax(130px,36%) 1fr;height:min(60vh,520px);border-top:1px solid rgba(224,169,109,.15)}
+.fs-l{background:rgba(255,255,255,.03);border-right:1px solid rgba(224,169,109,.12);overflow:auto}
+.fs-l button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:15px 16px;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.04);font:500 14px var(--bd);color:rgba(239,234,226,.7);text-align:left;cursor:pointer}
+.fs-l button.on{background:rgba(0,0,0,.25);color:#fff;box-shadow:inset 3px 0 0 #e0a96d}
+.fs-l i{font-style:normal;min-width:18px;height:18px;border-radius:9px;background:#e0a96d;color:#1a1208;font:600 11px var(--bd);display:grid;place-items:center;padding:0 5px}
+.fs-r{overflow:auto;padding:4px 16px}
+.fs-r .fo{width:100%;display:flex;align-items:center;gap:12px;padding:14px 2px;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.05);font:400 15px var(--bd);color:var(--fg);text-align:left;cursor:pointer}
+.fs-r .bx{width:22px;height:22px;border-radius:7px;border:1.5px solid rgba(224,169,109,.45);display:grid;place-items:center;flex:none}.fs-r .bx.on{background:#e0a96d;border-color:#e0a96d}
+.fs-r .bx.on::after{content:"";width:10px;height:6px;border-left:2px solid #1a1208;border-bottom:2px solid #1a1208;transform:rotate(-45deg) translate(1px,-1px)}
+.fs-r .lb{flex:1;min-width:0}.fs-r .n{font:500 12px var(--mono,monospace);color:rgba(239,234,226,.45)}
+@media (min-width:761px){.fsheet{width:min(720px,calc(100% - 24px))}}
+@media (max-width:760px){.bar{flex-wrap:wrap}.bar .fbar{width:100%}.bar .fbar .btn{flex:1;justify-content:center;min-height:42px}
+  .fsheet .ov-f .btn[data-fclr]{padding:0 12px}.fs-b{height:58dvh}}
+/* phones: New enquiry + Export smaller */
+@media (max-width:760px){.lacts{grid-template-columns:auto auto;justify-content:start;gap:8px}.lacts .btn{width:auto;min-height:38px;padding:0 16px;font-size:13.5px}}
