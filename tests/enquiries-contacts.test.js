@@ -44,6 +44,12 @@ r = await call("DELETE", `contacts/${sid}/${fid}`);
 t("remove main -> moves to Previous, main goes back to the first", r.contacts.previous.length === 1 && r.contacts.main_phone === "9876543210", r.contacts);
 r = await call("POST", `contacts/${sid}/${fid}/restore`);
 t("restore brings it back", r.contacts.previous.length === 0 && r.contacts.phones.some((x) => x.value === "9123456789"), r.contacts);
+t("delete for good only from Previous", (await call("DELETE", `contacts/${sid}/${fid}/forever`)).code === "remove_first");
+await call("POST", "contacts/" + sid, { kind: "phone", value: "9888877777", who: "family", name: "Test" });
+let tmp = (await call("GET", "contacts/" + sid)).contacts.phones.find((x) => x.value === "9888877777").id;
+await call("DELETE", `contacts/${sid}/${tmp}`);
+r = await call("DELETE", `contacts/${sid}/${tmp}/forever`);
+t("deleted for good: gone from Previous and no longer matches", r.success && !r.contacts.previous.some((x) => x.value === "9888877777") && !(await findLeadToJoin(env, "9888877777", "", "x")), r.contacts);
 r = await call("PATCH", "contacts/" + sid + "/base", { kind: "phone", value: "9000011111" });
 t("changing the enquiry's own number keeps the old one under Previous", r.contacts.previous.some((x) => x.value === "9876543210") && r.contacts.phones.some((x) => x.value === "9000011111"), r.contacts);
 // 3. matching: website build with father's number or an OLD number joins this lead

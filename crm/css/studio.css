@@ -536,3 +536,5 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
   .fsheet .ov-f .btn[data-fclr]{padding:0 12px}.fs-b{height:58dvh}}
 /* phones: New enquiry + Export smaller */
 @media (max-width:760px){.lacts{grid-template-columns:auto auto;justify-content:start;gap:8px}.lacts .btn{width:auto;min-height:38px;padding:0 16px;font-size:13.5px}}
+.ct .lk{display:inline-flex;vertical-align:-2px;margin-right:5px;color:#8fd18a}.ct .lk .ic{width:13px;height:13px}
+.ct.old .bs{align-items:center}.ct .ib.dz{color:#e8857a;border-color:rgba(232,133,122,.4)}

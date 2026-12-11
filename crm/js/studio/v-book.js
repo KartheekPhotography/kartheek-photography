@@ -1,5 +1,5 @@
 import { api, register, setHead, go, act, pdf, S, errMsg } from "./core.js";
-import { $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, donutSvg, ringSvg, toast, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, inRange, dvShut } from "./ui.js";
+import { openOnce, $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, donutSvg, ringSvg, toast, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, inRange, dvShut } from "./ui.js";
 import { bookCard } from "./v-leads.js";
 import { pickerHtml, wirePicker, uploadProofs, openViewer, openAll, proofUrl } from "./proofs.js";
 
@@ -118,9 +118,10 @@ export function wireInvoiceRows(page, onChange) {
     const r = e.target.closest("[data-inv]"); if (r && !e.target.closest("button")) openInvoice(r.dataset.inv, onChange);
   });
 }
-export async function openInvoice(id, onChange) {
+export function openInvoice(id, onChange) { return openOnce("invoice", () => openInvoice0(id, onChange)); }
+async function openInvoice0(id, onChange) {
   const { invoice: i } = await api.get("/invoices/" + id);
-  const o = overlay({ kicker: "Invoice", title: "#" + esc(i.number), body: `<div class="inv-paper"><div class="g3"><div><div class="l">Billed to</div><b>${esc(i.billed_name)}</b><div class="l">${esc([i.billed_city, i.billed_phone].filter(Boolean).join(" · "))}</div><div class="l">${esc(i.billed_email || "No email on file")}</div></div><div><div class="l">Issued</div><b>${fdate(i.issued_on)}</b><div class="l" style="margin-top:8px">Due</div><b>${fdate(i.due_date)}</b></div><div><div class="l" style="text-align:right">Invoice of</div><div class="amt">${inr(i.invoice_amount)}</div></div></div><hr>
+  const o = overlay({ key: "invoice", kicker: "Invoice", title: "#" + esc(i.number), body: `<div class="inv-paper"><div class="g3"><div><div class="l">Billed to</div><b>${esc(i.billed_name)}</b><div class="l">${esc([i.billed_city, i.billed_phone].filter(Boolean).join(" · "))}</div><div class="l">${esc(i.billed_email || "No email on file")}</div></div><div><div class="l">Issued</div><b>${fdate(i.issued_on)}</b><div class="l" style="margin-top:8px">Due</div><b>${fdate(i.due_date)}</b></div><div><div class="l" style="text-align:right">Invoice of</div><div class="amt">${inr(i.invoice_amount)}</div></div></div><hr>
     <div class="rw"><span>Total amount</span><b>${inr(i.total_amount)}</b></div>${i.discount_amount ? `<div class="rw"><span>Discount</span><b>− ${inr(i.discount_amount)}</b></div>` : ""}<div class="rw"><span>Paid amount</span><b>${inr(i.paid_amount)}</b></div><hr><div class="rw"><b>Amount due</b><b style="color:#fba677">${inr(i.amount_due)}</b></div></div>
     <div class="fgrid" style="margin-top:16px"><div class="fld"><label>Due date</label><input class="in date" id="idue" value="${esc(i.due_date || "")}"></div><div class="fld"><label>Invoice amount ₹</label><input class="in" id="iamt" type="number" value="${i.invoice_amount}"></div></div>`,
     footer: `<button class="btn danger s" id="idel">${ic("trash")}</button><span style="flex:1"></span><button class="btn ghost" id="ipdf">${ic("down")} Download</button><button class="btn ghost" id="isave">Save</button><button class="btn ghost" id="iwa">${ic("wa")} WhatsApp</button><button class="btn" id="isend">${ic("send")} Email to client</button>` });

@@ -33,7 +33,7 @@ const P = {
   cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/>', out: '<path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M15 8l4 4-4 4M19 12H9"/>',
   pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>', chev: '<path d="M9 5l7 7-7 7"/>', left: '<path d="M15 5l-7 7 7 7"/>', phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/>',
-  filter: '<path d="M4 6h16M7 12h10M10 18h4"/>', sort: '<path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/>', more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>', book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', filter: '<path d="M4 6h16M7 12h10M10 18h4"/>', sort: '<path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/>', more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>', book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/>',
 };
 export const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
 
@@ -46,9 +46,12 @@ export function toast(msg, err) {
 
 /* ---------- overlays ---------- */
 let stack = [];
-export function overlay({ title, kicker, body, footer, kind = "modal", wide, onClose }) {
+/* Opens a popup only once: tapping the button again while it is loading or open does nothing. */
+const opening = new Set();
+export async function openOnce(key, fn) { if (opening.has(key) || document.querySelector(`[data-okey="${key}"]`)) return; opening.add(key); try { return await fn(); } finally { opening.delete(key); } }
+export function overlay({ title, kicker, body, footer, kind = "modal", wide, onClose, key }) {
   const scrim = document.createElement("div"); scrim.className = "scrim";
-  const box = document.createElement("div"); box.className = `${kind} gl ${wide ? "wide" : ""}`; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+  const box = document.createElement("div"); box.className = `${kind} gl ${wide ? "wide" : ""}`; box.setAttribute("role", "dialog"); if (key) box.dataset.okey = key; box.setAttribute("aria-modal", "true");
   box.innerHTML = `<div class="ov-h"><div class="t">${kicker ? `<span class="mo">${esc(kicker)}</span>` : ""}<h2>${title || ""}</h2></div><button class="ib" data-x aria-label="Close">${ic("x")}</button></div><div class="ov-b"></div>${footer ? `<div class="ov-f"></div>` : ""}`;
   const b = $(".ov-b", box); if (typeof body === "string") b.innerHTML = body; else if (body) b.append(body);
   const f = $(".ov-f", box); if (f && footer) { if (typeof footer === "string") f.innerHTML = footer; else f.append(footer); }
@@ -56,9 +59,9 @@ export function overlay({ title, kicker, body, footer, kind = "modal", wide, onC
   const depth = stack.length; if (depth) { scrim.style.zIndex = 70 + depth * 2; box.style.zIndex = 71 + depth * 2; stack.forEach((x) => { x.box.inert = true; }); }
   document.body.append(scrim, box);
   const prevFocus = document.activeElement; document.documentElement.style.overflow = "hidden";
-  const api = { box, body: b, footer: f, close() { if (!box.isConnected) return; box.style.transition = "opacity .25s, transform .3s"; box.style.opacity = 0; scrim.style.opacity = 0; scrim.style.transition = "opacity .25s"; stack = stack.filter((x) => x !== api); const top = stack.at(-1); if (top) top.box.inert = false;
+  const api = { box, body: b, footer: f, close() { if (!box.isConnected) return; delete box.dataset.okey; box.style.transition = "opacity .25s, transform .3s"; box.style.opacity = 0; scrim.style.opacity = 0; scrim.style.transition = "opacity .25s"; stack = stack.filter((x) => x !== api); const top = stack.at(-1); if (top) top.box.inert = false;
     setTimeout(() => { box.remove(); scrim.remove(); if (!stack.length) document.documentElement.style.overflow = ""; prevFocus?.focus?.(); onClose?.(); }, 250); } };
-  scrim.onclick = () => api.close(); $("[data-x]", box).onclick = () => api.close(); stack.push(api);
+  /* popups with an ✕ close only with the ✕ (or Esc on a keyboard), never by tapping outside */ $("[data-x]", box).onclick = () => api.close(); stack.push(api);
   setTimeout(() => ($("input,select,textarea", b) || $("[data-x]", box)).focus({ preventScroll: true }), 80);
   return api;
 }

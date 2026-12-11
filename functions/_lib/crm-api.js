@@ -1315,6 +1315,12 @@ async function contactsRoute(env, m, sid, cid, action, body) {
     await audit(env, "restore_contact", "lead", sid, { kind: row.kind, value: row.value });
     return ok({ contacts: await contactsOf(env, sid) });
   }
+  if (m === "DELETE" && action === "forever") {   // delete for good (only from Previous contacts)
+    if (!row.removed_at) return fail(400, "remove_first", "Remove it first; it then moves to Previous contacts.");
+    await run(env, `DELETE FROM lead_contacts WHERE id=?`, cid);
+    await audit(env, "delete_contact", "lead", sid, { kind: row.kind, value: row.value });
+    return ok({ contacts: await contactsOf(env, sid) });
+  }
   if (m === "DELETE") {   // remove = keep under Previous contacts (still recognises the couple), never deleted
     await env.DB.batch([env.DB.prepare(`UPDATE lead_contacts SET removed_at=?, updated_at=? WHERE id=?`).bind(now, now, cid),
       env.DB.prepare(`UPDATE lead_crm SET ${row.kind === "phone" ? "main_phone" : "main_email"}=NULL WHERE session_id=? AND ${row.kind === "phone" ? "main_phone" : "main_email"}=?`).bind(sid, row.value)]);

@@ -108,7 +108,6 @@
   const openQr=()=>{ qrModal.hidden=false; qrModal.classList.add('open'); document.documentElement.style.overflow='hidden'; qrModal.querySelector('.qbox').focus(); };
   const closeQr=()=>{ qrModal.classList.remove('open'); qrModal.hidden=true; document.documentElement.style.overflow=''; qrOpen.focus(); };
   qrOpen.addEventListener('click',openQr); qrClose.addEventListener('click',closeQr);
-  qrModal.addEventListener('click',e=>{if(e.target===qrModal)closeQr();});
   addEventListener('keydown',e=>{if(e.key==='Escape'&&qrModal.classList.contains('open'))closeQr();});
 
   let savedQuote = null, leadEmailSent = false;
@@ -288,7 +287,7 @@
   });
   sync();
 
-  /* ---------- Compare popup (may close by X, backdrop or Escape) ---------- */
+  /* ---------- Compare popup (closes by X or Escape; tapping outside does nothing) ---------- */
   const cb = $('#cb');
   $('#cbody').innerHTML = `<table class="ctab"><thead><tr>${CFG.COMPARE.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>` +
     CFG.COMPARE.rows.map(r => `<tr>${r.map((c, i) => i ? `<td class="${c.startsWith('✗') ? 'no' : 'yes'}">${esc(c)}</td>` : `<th scope="row">${esc(c)}</th>`).join('')}</tr>`).join('') + '</tbody></table>';
@@ -297,7 +296,6 @@
   const closeCompare = () => { cb.classList.remove('open'); if (cbOpener) cbOpener.focus(); };
   panelsBox.addEventListener('click', e => { const b = e.target.closest('[data-compare]'); if (b) openCompare(b); });
   $('#cbclose').onclick = closeCompare;
-  cb.addEventListener('click', e => { if (e.target === cb) closeCompare(); });
   addEventListener('keydown', e => { if (e.key === 'Escape' && cb.classList.contains('open')) closeCompare(); });
 
   /* ---------- Quotation popup (closes only via Edit or successful Submit) ---------- */

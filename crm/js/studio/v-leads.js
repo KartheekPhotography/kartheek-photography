@@ -1,6 +1,6 @@
 import { api, register, setHead, go, act, S } from "./core.js";
 import { formModal } from "./v-book.js";
-import { $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, donutSvg, areaChart, tripleRing, heatCal, toast, copyText, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, inRange, download } from "./ui.js";
+import { openOnce, $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, donutSvg, areaChart, tripleRing, heatCal, toast, copyText, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, inRange, download } from "./ui.js";
 
 const STATUSES = ["New", "Contacted", "Follow-up", "Negotiation", "Booked", "Lost", "Not Interested"];
 
@@ -110,10 +110,10 @@ const passes = (x, f = L.f, skip) => FGROUPS.every((g) => g.id === skip || !(f[g
 const fbarHtml = () => `<button type="button" class="btn ghost s" data-sort>${ic("sort")} ${SORTS.find((x) => x[0] === L.sort)?.[1] || "Latest activity"}</button><button type="button" class="btn ghost s ${fCount() ? "on" : ""}" data-filters>${ic("filter")} Filters${fCount() ? `<span class="fcnt">${fCount()}</span>` : ""}</button>`;
 const achipsHtml = () => { const out = []; for (const g of FGROUPS) for (const v of L.f[g.id] || []) { const o = g.opts.find((x) => x[0] === v); if (o) out.push(`<button type="button" class="chip on" data-rmf="${g.id}|${esc(v)}">${esc(g.id === "active" ? "Back on website" : o[1])} <b aria-hidden="true">✕</b></button>`); }
   return out.length ? out.join("") + `<button type="button" class="chip clr" data-clrf>Clear all</button>` : ""; };
-function openFilters(onApply) {
+function openFilters(onApply) { if (document.querySelector('[data-okey="filters"]')) return;
   const draft = JSON.parse(JSON.stringify(L.f)); let cur = FGROUPS[0].id;
   const shown = () => L.rows.filter((x) => passes(x, draft)).length;
-  const o = overlay({ kicker: "Leads", title: "Filters", wide: true, body: `<div class="fs-b"><div class="fs-l" id="fsl"></div><div class="fs-r" id="fsr"></div></div>`,
+  const o = overlay({ key: "filters", kicker: "Leads", title: "Filters", wide: true, body: `<div class="fs-b"><div class="fs-l" id="fsl"></div><div class="fs-r" id="fsr"></div></div>`,
     footer: `<button type="button" class="btn ghost" data-fclr>Clear all</button><span style="flex:1"></span><button type="button" class="btn ghost" data-fx>Close</button><button type="button" class="btn" data-fapply></button>` });
   o.box.classList.add("fsheet");
   const draw = () => { const g = FGROUPS.find((x) => x.id === cur);
@@ -298,26 +298,30 @@ function whatsAppOther(l, c) {
 }
 /* Contacts: every number and email of the couple. One main number and email; website ones are locked;
    nothing is ever lost (removed or replaced ones stay under Previous contacts, with Restore). */
-async function openContacts(l, onChange) {
+function openContacts(l, onChange) { return openOnce("contacts", () => openContacts0(l, onChange)); }
+async function openContacts0(l, onChange) {
   let C; try { C = (await api.get("/contacts/" + encodeURIComponent(l.session_id))).contacts; } catch (e) { return toast(e.message || "Couldn't load contacts", true); }
   let changed = false;
-  const o = overlay({ kicker: l.customer_name || "Lead", title: "Contacts", body: `<div id="ctb"></div>`, onClose: () => { if (changed) { changed = false; onChange?.(); } } });
+  const o = overlay({ key: "contacts", kicker: l.customer_name || "Lead", title: "Contacts", body: `<div id="ctb"></div>`, onClose: () => { if (changed) { changed = false; onChange?.(); } } });
   const row = (c) => `<div class="ct ${c.main ? "main" : ""}"><div class="ctx"><b><span class="nw">${c.kind === "phone" ? fmtPh(c.value) : esc(c.value)}</span>${c.main ? `<span class="tg m">Main</span>` : `<span class="tg l">${esc(who(c))}</span>`}</b>
-    <small>${c.locked ? `From website (locked) · ` : ""}${c.main ? (c.kind === "phone" ? "WhatsApp and calls use this" : "Quotes, invoices and term sheet go here") : c.origin === "added" ? "Added " + fdate(c.added_on) : CH[C.channel] || "Enquiry"}</small></div>
+    <small>${c.locked ? `<span class="lk" title="From the website, can't be changed">${ic("lock")}</span>` : ""}${c.main ? (c.kind === "phone" ? "WhatsApp and calls use this" : "Quotes, invoices and term sheet go here") : c.origin === "added" ? "Added " + fdate(c.added_on) : CH[C.channel] || "Enquiry"}</small></div>
     <div class="bs">${c.kind === "phone" ? `<button type="button" class="ib" data-cw="${esc(c.id)}" aria-label="WhatsApp">${ic("wa")}</button><a class="ib" href="tel:${esc(c.value)}" aria-label="Call">${ic("phone")}</a>` : `<a class="ib" href="mailto:${esc(c.value)}" aria-label="Email">${ic("mail")}</a>`}${!c.main || !c.locked ? `<button type="button" class="ib" data-cm="${esc(c.id)}" aria-label="More">${ic("more")}</button>` : ""}</div></div>`;
   const draw = () => { $("#ctb", o.box).innerHTML = `<div class="sh">Phone numbers</div>${C.phones.map(row).join("") || `<p class="mut sm">No number yet.</p>`}<button type="button" class="addc" data-add="phone">+ Add number</button>
     <div class="sh">Emails</div>${C.emails.map(row).join("") || `<p class="mut sm">No email yet.</p>`}<button type="button" class="addc" data-add="email">+ Add email</button>
-    ${C.previous.length ? `<div class="sh">Previous contacts</div>${C.previous.map((c) => `<div class="ct old"><div class="ctx"><b>${c.kind === "phone" ? fmtPh(c.value) : esc(c.value)}</b><small>${esc(c.name && c.name !== "Replaced" ? c.name + " · " : "")}Removed ${fdate(c.removed_on)} · still used to recognise them</small></div><button type="button" class="btn ghost xs" data-cr="${esc(c.id)}">Restore</button></div>`).join("")}` : ""}`; };
+    ${C.previous.length ? `<div class="sh">Previous contacts</div>${C.previous.map((c) => `<div class="ct old"><div class="ctx"><b>${c.kind === "phone" ? fmtPh(c.value) : esc(c.value)}</b><small>${esc(c.name && c.name !== "Replaced" ? c.name + " · " : "")}Removed ${fdate(c.removed_on)} · still used to recognise them</small></div><div class="bs"><button type="button" class="btn ghost xs" data-cr="${esc(c.id)}">Restore</button><button type="button" class="ib dz" data-cd="${esc(c.id)}" aria-label="Delete for good">${ic("trash")}</button></div></div>`).join("")}` : ""}`; };
   draw();
   const all = () => [...C.phones, ...C.emails];
   const apply = (r) => { C = r.contacts; changed = true; l.main_phone = C.main_phone; l.main_email = C.main_email; if (C.manual) { l.customer_phone = (C.phones.find((x) => x.origin === "enquiry") || {}).value || ""; l.customer_email = (C.emails.find((x) => x.origin === "enquiry") || {}).value || ""; } l.extra_contacts = all().filter((x) => x.origin === "added").length; draw(); };
   const base = (kind) => C.manual && !(kind === "phone" ? C.phones : C.emails).some((x) => x.origin === "enquiry");
   const addForm = (kind) => formModal({ title: kind === "phone" ? "Add a number" : "Add an email", kicker: "Contacts", submit: "Add",
-    fields: [{ name: "value", label: kind === "phone" ? "Phone number" : "Email", type: kind === "phone" ? "tel" : "email", required: true, full: true }, ...(base(kind) ? [] : [{ name: "who", label: "Whose", type: "select", options: [["family", "Family"], ["couple", "Couple (bride or groom)"]] }, { name: "name", label: "Name or relation", placeholder: "e.g. Father – Ramesh garu" }])],
+    fields: [{ name: "value", label: kind === "phone" ? "Phone number" : "Email", type: kind === "phone" ? "tel" : "email", required: true, full: true }, ...(base(kind) ? [] : [{ name: "who", label: "Whose", type: "select", options: [["family", "Family"], ["couple", "Couple (bride or groom)"]] }, { name: "name", label: "Name or relation", placeholder: "e.g. Father, Mother, Groom" }])],
     onSubmit: async (v) => { apply(base(kind) ? await api.patch(`/contacts/${encodeURIComponent(l.session_id)}/base`, { kind, value: v.value }) : await api.post("/contacts/" + encodeURIComponent(l.session_id), { kind, value: v.value, who: v.who, name: v.name })); toast("Saved"); } });
   o.box.addEventListener("click", async (e) => {
     const ad = e.target.closest("[data-add]"); if (ad) return addForm(ad.dataset.add);
     const wb = e.target.closest("[data-cw]"); if (wb) { const c = all().find((x) => x.id === wb.dataset.cw); if (!c) return; return c.main ? quickWhatsApp(l, () => {}) : whatsAppOther(l, c); }
+    const dl = e.target.closest("[data-cd]"); if (dl) { const c = C.previous.find((x) => x.id === dl.dataset.cd); if (!c) return;
+      if (!(await confirmBox({ title: "Delete for good?", message: `<b>${c.kind === "phone" ? fmtPh(c.value) : esc(c.value)}</b> will be removed completely. It won't be used to recognise this couple any more, and it can't be restored.`, confirm: "Delete", danger: true }))) return;
+      try { apply(await api.delete(`/contacts/${encodeURIComponent(l.session_id)}/${encodeURIComponent(c.id)}/forever`)); toast("Deleted"); } catch (er) { toast(er.message, true); } return; }
     const rs = e.target.closest("[data-cr]"); if (rs) { try { apply(await api.post(`/contacts/${encodeURIComponent(l.session_id)}/${encodeURIComponent(rs.dataset.cr)}/restore`, {})); toast("Restored"); } catch (er) { toast(er.message, true); } return; }
     const mb = e.target.closest("[data-cm]"); if (!mb) return;
     const c = all().find((x) => x.id === mb.dataset.cm); if (!c) return;
@@ -330,7 +334,7 @@ async function openContacts(l, onChange) {
       if (pick === "main") { const cur = c.kind === "phone" ? C.main_phone : C.main_email;
         if (!(await confirmBox({ title: c.kind === "phone" ? "Make this the main number?" : "Make this the main email?", message: c.kind === "phone" ? `WhatsApp and calls will use <b>${fmtPh(c.value)}</b> instead of <b>${fmtPh(cur)}</b>. The old number stays in the list.` : `Quotes, invoices and the term sheet will go to <b>${esc(c.value)}</b> instead of <b>${esc(cur)}</b>. The old email stays in the list.`, confirm: "Make main" }))) return;
         apply(await api.post(`/contacts/${encodeURIComponent(l.session_id)}/main`, { kind: c.kind, value: c.value })); toast("Main " + (c.kind === "phone" ? "number" : "email") + " changed"); }
-      if (pick === "label") formModal({ title: "Edit label", kicker: "Contacts", submit: "Save", values: { who: c.who, name: c.name }, fields: [{ name: "who", label: "Whose", type: "select", options: [["family", "Family"], ["couple", "Couple (bride or groom)"]] }, { name: "name", label: "Name or relation", placeholder: "e.g. Father – Ramesh garu" }],
+      if (pick === "label") formModal({ title: "Edit label", kicker: "Contacts", submit: "Save", values: { who: c.who, name: c.name }, fields: [{ name: "who", label: "Whose", type: "select", options: [["family", "Family"], ["couple", "Couple (bride or groom)"]] }, { name: "name", label: "Name or relation", placeholder: "e.g. Father, Mother, Groom" }],
         onSubmit: async (v) => apply(await api.patch(`/contacts/${encodeURIComponent(l.session_id)}/${encodeURIComponent(c.id)}`, v)) });
       if (pick === "remove") { if (!(await confirmBox({ title: "Remove this " + (c.kind === "phone" ? "number" : "email") + "?", message: "It moves to Previous contacts and still helps recognise the couple. You can restore it anytime.", confirm: "Remove" }))) return;
         apply(await api.delete(`/contacts/${encodeURIComponent(l.session_id)}/${encodeURIComponent(c.id)}`)); toast("Moved to Previous contacts"); }
@@ -420,12 +424,13 @@ const changeBox = (qs) => {
 };
 const crmDetail = (q) => `<div class="li"><div class="t"><b>Quotation v${q.version} · ${inr(q.total)}</b><span>${inr(q.subtotal)} subtotal${q.discount_amount ? ` − ${inr(q.discount_amount)} discount` : ""}${q.sent_at ? " · sent " + fshort(q.sent_at) : ""}</span></div>${pill(q.status)}<a class="btn ghost s" href="#/quotes/${q.id}">Open</a></div>`;
 
-async function openLead(sid) {
+function openLead(sid) { return openOnce("lead", () => openLead0(sid)); }
+async function openLead0(sid) {
   const l = L.rows.find((x) => x.session_id === sid); if (!l) return toast("Lead not found", true);
   const qs = (L.quotes || []).filter((q) => q.session_id === sid);
   const booked = !!l.booking_id;
   const nCt = (l.customer_phone ? 1 : 0) + (l.customer_email ? 1 : 0) + (+l.extra_contacts || 0);
-  const o = overlay({ kind: "drawer", kicker: l.lead_status || "New", title: esc(l.customer_name || "Unnamed lead") + " " + chTag(l), body: `
+  const o = overlay({ key: "lead", kind: "drawer", kicker: l.lead_status || "New", title: esc(l.customer_name || "Unnamed lead") + " " + chTag(l), body: `
   <div class="row" style="margin-bottom:14px">${ph(l) ? `<a class="chip" id="d-call" href="tel:${esc(ph(l))}">${ic("phone")} ${esc(ph(l))}</a><button type="button" class="chip" id="d-wa">${ic("wa")} WhatsApp</button><button type="button" class="chip" id="d-spoke" title="You spoke on the phone or they replied on WhatsApp">${ic("check")} Spoke / replied</button>` : ""}${em(l) ? `<a class="chip" href="mailto:${esc(em(l))}">${ic("mail")} ${esc(em(l))}</a>` : ""}<button type="button" class="chip on" id="d-ct">Contacts${l.extra_contacts ? " · " + nCt : ""}</button></div>
   <div class="mini" style="margin-bottom:16px;grid-template-columns:repeat(2,1fr)"><div><span class="mo">Quote</span><b>${l.latest_quotation_value ? inrK(l.latest_quotation_value) : "—"}</b></div><div><span class="mo">Budget</span><b style="font-size:15px">${budgetTag(l)}</b></div><div><span class="mo">Event</span><b style="font-size:15px">${fdate(l.event_date)}</b></div><div><span class="mo">Location</span><b style="font-size:15px">${esc(l.event_location || "—")}</b></div></div>
   ${isActive(l) ? `<div class="warnbox" style="border-color:rgba(224,169,109,.5)">${ic("pulse")} <b>${esc(l.customer_name || "This lead")}</b> was back on the website <b>${ago(l.last_activity_at)}</b>, after your last contact. A good time to call.</div>` : ""}${l.returning_of ? `<div class="infobox">${ic("users")}<div><b>Returning</b> · same ${l.returning_of.by} as <a href="#" data-openlead="${esc(l.returning_of.session_id)}">${esc(l.returning_of.name || "an earlier lead")}</a> (${esc(l.returning_of.status)}, ${monthYear(l.returning_of.first_seen_at)}).<div class="mut sm">A past couple, a friend of theirs, or the same couple coming back. If it is the same couple, merge them into one lead.</div></div><button type="button" class="btn ghost xs" data-merge="${esc(l.returning_of.session_id)}">Same couple – merge</button></div>` : ""}${l.bin_note ? `<div class="infobox">${ic("trash")}<div>This ${l.customer_phone ? "number" : "email"} is in the <a href="#/bin">Recycle bin</a> (lead “${esc(l.bin_note.name || "")}”, deleted ${fdate(l.bin_note.deleted_at)}).</div></div>` : ""}${(l.lead_status === "Booked" && !booked) ? `<div class="warnbox">This lead is marked <b>Booked</b> but has no booking yet, so it is missing from Bookings and Deliverables. Tap <b>Book couple</b> below to create it.</div>` : ""}<form id="lfm" class="stack"><div class="fgrid"><div class="fld"><label>Status</label><select class="in" name="lead_status">${STATUSES.map((s) => `<option ${s === (l.lead_status || "New") ? "selected" : ""}>${s}</option>`).join("")}</select></div>
@@ -479,9 +484,9 @@ async function openLead(sid) {
    Never sent to Meta: only a real build on the website counts as a Meta lead. */
 function newEnquiry() {
   formModal({ title: "New enquiry", kicker: "Instagram, WhatsApp, call…", submit: "Create lead and quote",
-    fields: [{ name: "name", label: "Couple name", required: true, full: true, placeholder: "e.g. Dhara" }, { name: "channel", label: "Came from", type: "select", options: [["instagram", "Instagram"], ["whatsapp", "WhatsApp"], ["call", "Call"], ["referral", "Referral"]] },
+    fields: [{ name: "name", label: "Couple name", required: true, full: true, placeholder: "Bride or groom name" }, { name: "channel", label: "Came from", type: "select", options: [["instagram", "Instagram"], ["whatsapp", "WhatsApp"], ["call", "Call"], ["referral", "Referral"]] },
       { name: "event_date", label: "Main event date (tentative is fine)", type: "date" }, { name: "phone", label: "Phone (optional)", type: "tel", placeholder: "Add later" }, { name: "email", label: "Email (optional)", type: "email", placeholder: "Add later" },
-      { name: "location", label: "Location", full: true, placeholder: "e.g. Chatti, Khammam & Hyderabad" }],
+      { name: "location", label: "Location", full: true, placeholder: "City or venue" }],
     onSubmit: async (v) => { const r = await api.post("/enquiries", v); toast("Lead created · now add the events"); go("/quotes/" + r.quote_id); } });
 }
 
