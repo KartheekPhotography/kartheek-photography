@@ -509,3 +509,9 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 .addc{display:flex;width:100%;align-items:center;justify-content:center;gap:6px;min-height:40px;border:1px dashed rgba(224,169,109,.35);border-radius:14px;background:none;color:rgba(239,234,226,.7);font:500 13px var(--bd);margin-bottom:4px;cursor:pointer}
 .addc:hover{border-color:var(--amber,#e0a96d);color:var(--fg)}
 .ct .nw{white-space:nowrap}.ct .ctx b .tg{display:inline-block}
+/* Leads: New enquiry + Export sit in the header on desktop, and in their own row under it on phones */
+.lacts{display:none}
+@media (max-width:760px){.lh-act{display:none!important}.lacts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}.lacts .btn{width:100%;justify-content:center;min-height:46px}}
+/* phone cards: name + tags (Website / Returning / Back on website) sit on one centred line and wrap neatly */
+.srctag{display:inline-flex;align-items:center;line-height:1;padding:5px 9px}
+@media (max-width:760px){.tbl td:first-child{align-items:center;flex-wrap:wrap;gap:8px 10px}.tbl td:first-child .srctag,.tbl td:first-child .itag{margin-left:0;align-self:center}}

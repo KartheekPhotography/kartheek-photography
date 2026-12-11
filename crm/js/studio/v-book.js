@@ -194,7 +194,7 @@ function wireBooking(page, d, redraw) {
       inp.click(); }
     else if (q("#pf-all")) openAll(d, () => reload());
     else if (q("[data-pinv]")) { const btn = q("[data-pinv]"); act(btn, async () => { const r = await api.post(`/bookings/${bid}/payments/${btn.dataset.pinv}/invoice`, {}); toast(`Invoice #${r.number} ${r.matched ? "marked paid" : "made"}`); reload(); }); }
-    else if (q("[data-ipdf]") && !q("[data-inv]")) { const b2 = q("[data-ipdf]"); pdf(`/invoices/${b2.dataset.ipdf}/pdf`, `Invoice_${b2.dataset.num}.pdf`); }
+    /* invoice download buttons ([data-ipdf]) are handled once by wireInvoiceRows on this page */
     else if (q("[data-dv-chk]")) { const x = d.deliverables.find((y) => y.id === q("[data-dv-chk]").dataset.dvChk);
       if (x.status === "delivered") { (async () => { if (await confirmBox({ title: "Reopen this deliverable?", message: "It goes back to pending.", confirm: "Reopen" })) ok(() => api.patch(`/bookings/${bid}/deliverables/${x.id}`, { status: "pending", delivered_on: null }), "Reopened"); })(); }
       else formModal({ title: "Mark as delivered", kicker: `${c.name} · ${x.title}`, submit: "Mark complete", fields: [{ name: "delivered_on", label: "Delivered on", type: "date", required: true, value: ymd() }, { name: "link_url", label: "Delivery link (Drive etc.)", full: true }, { name: "assignee", label: "Delivered by" }, { name: "notes", label: "Notes", full: true }], values: { link_url: x.link_url, assignee: x.assignee, notes: x.notes }, onSubmit: (v) => ok(() => api.patch(`/bookings/${bid}/deliverables/${x.id}`, { ...v, status: "delivered" }), "Marked as delivered") }); }
