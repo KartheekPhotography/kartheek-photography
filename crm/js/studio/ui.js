@@ -52,9 +52,11 @@ export function overlay({ title, kicker, body, footer, kind = "modal", wide, onC
   box.innerHTML = `<div class="ov-h"><div class="t">${kicker ? `<span class="mo">${esc(kicker)}</span>` : ""}<h2>${title || ""}</h2></div><button class="ib" data-x aria-label="Close">${ic("x")}</button></div><div class="ov-b"></div>${footer ? `<div class="ov-f"></div>` : ""}`;
   const b = $(".ov-b", box); if (typeof body === "string") b.innerHTML = body; else if (body) b.append(body);
   const f = $(".ov-f", box); if (f && footer) { if (typeof footer === "string") f.innerHTML = footer; else f.append(footer); }
+  /* A popup opened from another one sits fully on top: its shade covers the one below, and the one below can't be clicked until this one closes. */
+  const depth = stack.length; if (depth) { scrim.style.zIndex = 70 + depth * 2; box.style.zIndex = 71 + depth * 2; stack.forEach((x) => { x.box.inert = true; }); }
   document.body.append(scrim, box);
   const prevFocus = document.activeElement; document.documentElement.style.overflow = "hidden";
-  const api = { box, body: b, footer: f, close() { if (!box.isConnected) return; box.style.transition = "opacity .25s, transform .3s"; box.style.opacity = 0; scrim.style.opacity = 0; scrim.style.transition = "opacity .25s"; stack = stack.filter((x) => x !== api);
+  const api = { box, body: b, footer: f, close() { if (!box.isConnected) return; box.style.transition = "opacity .25s, transform .3s"; box.style.opacity = 0; scrim.style.opacity = 0; scrim.style.transition = "opacity .25s"; stack = stack.filter((x) => x !== api); const top = stack.at(-1); if (top) top.box.inert = false;
     setTimeout(() => { box.remove(); scrim.remove(); if (!stack.length) document.documentElement.style.overflow = ""; prevFocus?.focus?.(); onClose?.(); }, 250); } };
   scrim.onclick = () => api.close(); $("[data-x]", box).onclick = () => api.close(); stack.push(api);
   setTimeout(() => ($("input,select,textarea", b) || $("[data-x]", box)).focus({ preventScroll: true }), 80);

@@ -370,6 +370,15 @@ async function updateBookingFromQuote(env, bookingId, quoteId) {
   st.push(env.DB.prepare(`UPDATE invoices SET total_amount=?, discount_amount=?, amount_due=MAX(0, ? - paid_amount), updated_at=? WHERE booking_id=? AND status!='void'`).bind(total + disc, disc, total, nowText(), bookingId));
   await env.DB.batch(st);
   await scheduleToBooking(env, bookingId, sched, total);
+  /* Costs start again from zero for the new quotation (you fill them in again). Only money you already paid a vendor is kept. */
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM booking_costs WHERE booking_id=? AND component='other' AND COALESCE(paid_amount,0)=0`).bind(bookingId),
+    env.DB.prepare(`UPDATE booking_costs SET planned_amount=0, actual_amount=NULL, notes=NULL WHERE booking_id=? AND COALESCE(paid_amount,0)=0`).bind(bookingId)]);
+  /* Deliverables of events that were dropped (and albums, if the quotation has none now) go too, but only ones not started:
+     anything you already worked on (status changed, link, notes, delivered) stays. */
+  const fresh = `status='pending' AND link_url IS NULL AND delivered_on IS NULL AND (notes IS NULL OR notes='')`;
+  await run(env, `DELETE FROM deliverables WHERE booking_id=? AND ${fresh} AND event_id IN (SELECT id FROM booking_events WHERE booking_id=? AND status='cancelled')`, bookingId, bookingId);
+  if (!lines.some((l) => l.key === "albums")) await run(env, `DELETE FROM deliverables WHERE booking_id=? AND ${fresh} AND event_id IS NULL AND (kind='album' OR lower(title) LIKE '%album%')`, bookingId);
   await ensureDeliverables(env, bookingId);
   await audit(env, "update_booking_from_quote", "booking", bookingId, { quote_id: q.id, total, removed_duplicate: dup || undefined });
   return { booking_id: bookingId, total, removed_duplicate: dup };

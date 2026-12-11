@@ -17,6 +17,8 @@ let d = await call("GET", "bookings/" + bk);
 t("first booking ₹1,45,000", d.money.total === 145000, d.money);
 const p = await call("POST", `bookings/${bk}/payments`, { received_on: "2026-12-09", amount: 14500, mode: "UPI", milestone_id: d.milestones[0].id });
 await db.prepare(`INSERT INTO booking_costs (id, booking_id, component, label, planned_amount) VALUES ('c9', ?, 'other', 'Drone', 4000)`).bind(bk).run();
+await db.prepare(`INSERT INTO booking_costs (id, booking_id, component, label, planned_amount, paid_amount, payee) VALUES ('c10', ?, 'other', 'Printing advance', 3000, 2000, 'Lab')`).bind(bk).run();
+await db.prepare(`UPDATE booking_costs SET planned_amount=15000 WHERE booking_id=? AND component='primary_team'`).bind(bk).run();
 // revised quotation: only the wedding
 const q2 = (await call("POST", "quotes", { client_id: d.client.id })).id;
 await call("PATCH", "quotes/" + q2, { lines: [L("wedding", "Wedding", 50000)], discount_type: "flat", discount_value: 0, event_date: "2027-02-10" });
@@ -29,9 +31,11 @@ t("update mode returns the same booking", r.success && r.booking_id === bk && r.
 d = await call("GET", "bookings/" + bk);
 t("total ₹50,000, paid ₹14,500, due ₹35,500", d.money.total === 50000 && d.money.paid === 14500 && d.money.due === 35500, d.money);
 t("payment kept with its invoice", d.payments.length === 1 && d.payments[0].id === p.id && d.payments[0].invoice_id === p.invoice_id && d.invoices.length === 1);
-t("costs kept", d.costs.some((c) => c.id === "c9"));
+t("costs reset to zero for the new quotation", !d.costs.some((c) => c.id === "c9") && d.costs.filter((c) => c.id !== "c10").every((c) => !c.planned_amount && c.actual_amount == null), d.costs);
+t("a cost already paid to a vendor is kept", d.costs.some((c) => c.id === "c10" && c.paid_amount === 2000 && c.planned_amount === 3000), d.costs);
 const live = d.events.filter((e) => e.status !== "cancelled").map((e) => e.event_key);
 t("only Wedding active; dropped events cancelled, not deleted", live.join() === "wedding" && d.events.filter((e) => e.status === "cancelled").length === 2, d.events);
+t("deliverables follow: dropped events and albums gone, Wedding ones kept", !d.deliverables.some((x) => /Engagement|Haldi|Album/i.test(x.title)) && d.deliverables.some((x) => /Wedding highlights/.test(x.title)), d.deliverables.map((x) => x.title));
 t("stages add up to ₹50,000", d.milestones.reduce((s, m) => s + m.amount, 0) === 50000, d.milestones);
 t("advance covers first stage and spills into next", d.milestones[0].paid >= d.milestones[0].amount || d.milestones[0].status === "paid", d.milestones);
 const qs = await db.prepare(`SELECT id, status, booking_id FROM crm_quotes ORDER BY version`).all();
