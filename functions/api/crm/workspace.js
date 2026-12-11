@@ -26,7 +26,7 @@ const LEADS_SQL_NO_INTEREST = LEADS_SQL_NO_SOURCE.replace(", lc.interest, lc.int
 
 export async function onRequestGet({ env }) {
   try {
-    const [sessions, quotes, events, revisions, crmQuotes, binned] = await Promise.all([
+    const [sessions, quotes, events, revisions, crmQuotes, contactInfo, binned] = await Promise.all([
       env.DB.prepare(LEADS_SQL).all().catch(async (e) => {
         /* Migration 0014 (lead_source) or 0012 (interest columns) not applied yet: still return the leads, just without those fields. */
         if (/lead_source/i.test(String(e && e.message))) {
@@ -52,6 +52,8 @@ export async function onRequestGet({ env }) {
       /* Quotations you edited or sent from the CRM (they continue the website's revision numbers). */
       env.DB.prepare(`SELECT id, session_id, status, event_date, lines_json, discount_amount, total, sent_at, created_at, updated_at
         FROM crm_quotes WHERE session_id IS NOT NULL AND status <> 'superseded' ORDER BY created_at ASC LIMIT 5000`).all().catch(() => ({ results: [] })),
+      /* Where each enquiry came from and the number / email to use (migration 0015; empty until it is applied). */
+      env.DB.prepare(`SELECT lc.session_id, lc.channel, lc.main_phone, lc.main_email, (SELECT COUNT(*) FROM lead_contacts x WHERE x.session_id=lc.session_id AND x.removed_at IS NULL) AS extra_contacts FROM lead_crm lc`).all().catch(() => ({ results: [] })),
       /* Deleted leads still in the Bin: a new lead with the same phone / email gets a note about it. */
       env.DB.prepare(`SELECT id, kind, label, data, deleted_at FROM recycle_bin WHERE kind IN ('lead','couple') ORDER BY deleted_at DESC LIMIT 500`).all().catch(() => ({ results: [] }))
     ]);
@@ -83,7 +85,7 @@ export async function onRequestGet({ env }) {
     for (const r of revs) { const q = qById[r.quote_id]; if (q) { r.event_location = q.event_location; r.event_date = r.event_date || q.event_date; r.customer_name = q.customer_name; } }
     const bySession = {};
     for (const c of (crmQuotes.results || [])) {
-      if (!c.sent_at && String(c.updated_at || "") <= String(c.created_at || "")) continue;
+      if (!c.sent_at && String(c.updated_at || "") <= String(c.created_at || "") && !String(c.session_id).startsWith("m-")) continue;
       let j = {}; try { j = JSON.parse(c.lines_json || "{}"); } catch {}
       const n = (bySession[c.session_id] = (bySession[c.session_id] || 0) + 1);
       revs.unshift({ quote_id: c.id, session_id: c.session_id, revision: (webMax[c.session_id] || 0) + n, rev_no: (webMax[c.session_id] || 0) + n, source: "crm", crm_status: c.status === "accepted" ? "Booked" : c.sent_at ? "Sent to client" : "Edited in CRM",
@@ -99,6 +101,11 @@ export async function onRequestGet({ env }) {
       if (t) { l.latest_quotation_value = t.quote_total; if (t.source === "crm" && t.event_date) l.event_date = t.event_date; }
       if (l.booked_total != null) { l.latest_quotation_value = l.booked_total; if (l.booked_date) l.event_date = l.booked_date; }
     }
+    /* Channel (Website unless logged by hand) and the main number / email WhatsApp and calls use. */
+    const ci = Object.fromEntries((contactInfo.results || []).map((r) => [r.session_id, r]));
+    for (const l of (sessions.results || [])) { const c = ci[l.session_id] || {};
+      l.channel = c.channel || (String(l.session_id).startsWith("m-") ? "instagram" : "website");
+      l.main_phone = c.main_phone || l.customer_phone || ""; l.main_email = c.main_email || l.customer_email || ""; l.extra_contacts = +c.extra_contacts || 0; }
     /* Returning: an older lead (not joined to this one) has the same phone or email. In the Bin: a deleted lead has it. */
     const leadsAll = sessions.results || [];
     const keyOf = (l) => [normPhone(l.customer_phone) && "p" + normPhone(l.customer_phone), normEmail(l.customer_email) && "e" + normEmail(l.customer_email)].filter(Boolean);

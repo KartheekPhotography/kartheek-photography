@@ -127,7 +127,7 @@ function layoutQuotation(client, quote, date) {
 
   // Phone, email, date
   const emailLine = client.email ? `  |  ${client.email.trim()}` : '';
-  p.text(`${client.phone.trim()}  |  ${fmtDate(date, '.')}${emailLine}`, M, top + 11, 'regular', 11.5, C.grey);
+  p.text(`${String(client.phone || '').trim() ? String(client.phone).trim() + '  |  ' : ''}${fmtDate(date, '.')}${emailLine}`, M, top + 11, 'regular', 11.5, C.grey);
   top += 19;
   wrap('regular', client.city.trim(), 11.5, contentW).forEach(l => { p.text(l, M, top + 11, 'regular', 11.5, C.grey); top += 16; });
   top += 14;
@@ -403,4 +403,4 @@ function buildInvoicePdf({ invoice, booking, client }) {
   return writePdf(pages, 'Invoice ' + invoice.number);
 }
 
-module.exports = { buildQuotationPdf, buildInvoicePdf, buildTermSheetPdf, fmtDate, inr, width, wrap };
+module.exports = { buildQuotationPdf, buildInvoicePdf, buildTermSheetPdf, fmtDate, inr, width, wrap };

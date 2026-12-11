@@ -32,6 +32,8 @@ export async function sameContactLeads(env, phone, email, excludeSession) {
   const add = (sid, ph, em) => { const u = (used[sid] = used[sid] || { p: new Set(), e: new Set() }); if (normPhone(ph)) u.p.add(normPhone(ph)); if (normEmail(em)) u.e.add(normEmail(em)); };
   for (const r of rows) add(r.session_id, r.customer_phone, r.customer_email);
   for (const q of ((await env.DB.prepare(`SELECT session_id, customer_phone, customer_email FROM quotes WHERE session_id IS NOT NULL ORDER BY updated_at DESC LIMIT 20000`).all()).results || [])) add(q.session_id, q.customer_phone, q.customer_email);
+  /* numbers and emails you added in the CRM (father, groom, a new WhatsApp), including ones moved to "Previous contacts" */
+  try { for (const c of ((await env.DB.prepare(`SELECT session_id, kind, value FROM lead_contacts LIMIT 20000`).all()).results || [])) add(c.session_id, c.kind === "phone" ? c.value : "", c.kind === "email" ? c.value : ""); } catch { /* migration 0015 not applied yet */ }
   return rows.filter((r) => r.session_id !== excludeSession && ((p && used[r.session_id]?.p.has(p)) || (e && used[r.session_id]?.e.has(e))))
     .map((r) => ({ ...r, by: p && used[r.session_id]?.p.has(p) ? "phone" : "email" }));
 }

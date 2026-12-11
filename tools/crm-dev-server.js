@@ -26,7 +26,7 @@ await call("POST", "invoices", { booking_id: b1 }); await call("POST", `bookings
 r = await call("POST", "quotes", { session_id: "s4" }); await call("PATCH", "quotes/" + r.id, { discount_type: "flat", discount_value: 8000 }); const b2 = (await call("POST", `quotes/${r.id}/accept`, {})).booking_id;
 await call("POST", `bookings/${b2}/payments`, { received_on: "2026-11-02", amount: 30000, mode: "Bank transfer" });
 await call("PUT", "settings", { upi_id: "kartheek@upi", bank_details: "Kartheek Photography\nA/C 000123456\nIFSC SBIN0000001" });
-const MIME = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml" };
+const MIME = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml" };
 const send = (res, resp) => resp.arrayBuffer().then((b) => { res.writeHead(resp.status, Object.fromEntries(resp.headers)); res.end(Buffer.from(b)); });
 http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://x"); let body = ""; for await (const c of req) body += c;

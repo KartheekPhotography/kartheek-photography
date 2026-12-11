@@ -1,0 +1,73 @@
+/* A revised quotation for a booked couple updates the same booking (no second booking).  Run: node tests/rebook-update.test.js */
+import assert from "node:assert/strict";
+import { makeDb } from "../tools/d1-shim.js";
+import { handle } from "../functions/_lib/crm-api.js";
+const db = makeDb(new URL("../migrations", import.meta.url).pathname);
+const env = { DB: db, RESEND_API_KEY: "test" };
+const raw = async (method, path, body) => handle({ request: new Request("https://crm.test/api/crm/" + path, { method, body: body ? JSON.stringify(body) : undefined }), env, params: { path: path.split("/") } });
+const call = async (m, p, b) => { const r = await raw(m, p, b); return { status: r.status, ...(await r.json()) }; };
+const L = (key, name, amount) => ({ key, name, services: ["x"], amount });
+let n = 0; const t = (name, c, x) => { if (!c) console.log("   got:", JSON.stringify(x)); assert.ok(c, name); n++; console.log("PASS", name); };
+await db.prepare(`INSERT INTO quote_sessions (session_id, customer_name, customer_phone, customer_email, event_location) VALUES ('R', 'Ruchitha', '6281645159', 'r@example.com', 'Hyderabad')`).run();
+await db.prepare(`INSERT INTO quotes (id, access_token_hash, session_id, customer_name, customer_phone, customer_email, event_location, event_date, selection_json, quote_json, expires_at, updated_at) VALUES ('w', 'h', 'R', 'Ruchitha', '6281645159', 'r@example.com', 'Hyderabad', '2027-02-10', '{}', ?, '9999-12-31 00:00:00', '2026-12-08 15:00:00')`).bind(JSON.stringify({ total: 160000, lines: [L("prewedding", "Pre-Wedding", 50000), L("reception", "Reception - 2 persons", 40000), L("wedding", "Wedding", 70000)] })).run();
+const q1 = (await call("POST", "quotes", { session_id: "R" })).id;
+await call("PATCH", "quotes/" + q1, { lines: [L("engagement", "Engagement - 4 persons", 35000), L("haldi", "Bride Haldi", 20000), L("wedding", "Wedding", 70000), L("albums", "Albums", 20000)], discount_type: "flat", discount_value: 0, event_date: "2027-02-10" });
+const bk = (await call("POST", `quotes/${q1}/accept`, {})).booking_id;
+let d = await call("GET", "bookings/" + bk);
+t("first booking ₹1,45,000", d.money.total === 145000, d.money);
+const p = await call("POST", `bookings/${bk}/payments`, { received_on: "2026-12-09", amount: 14500, mode: "UPI", milestone_id: d.milestones[0].id });
+await db.prepare(`INSERT INTO booking_costs (id, booking_id, component, label, planned_amount) VALUES ('c9', ?, 'other', 'Drone', 4000)`).bind(bk).run();
+// revised quotation: only the wedding
+const q2 = (await call("POST", "quotes", { client_id: d.client.id })).id;
+await call("PATCH", "quotes/" + q2, { lines: [L("wedding", "Wedding", 50000)], discount_type: "flat", discount_value: 0, event_date: "2027-02-10" });
+let r = await call("POST", `quotes/${q2}/accept`, {});
+t("accept on a booked couple asks first (409 already_booked)", r.status === 409 && r.code === "already_booked", r);
+let all = await db.prepare(`SELECT COUNT(*) AS n FROM bookings`).first();
+t("no second booking was made", all.n === 1, all);
+r = await call("POST", `quotes/${q2}/accept`, { mode: "update" });
+t("update mode returns the same booking", r.success && r.booking_id === bk && r.updated, r);
+d = await call("GET", "bookings/" + bk);
+t("total ₹50,000, paid ₹14,500, due ₹35,500", d.money.total === 50000 && d.money.paid === 14500 && d.money.due === 35500, d.money);
+t("payment kept with its invoice", d.payments.length === 1 && d.payments[0].id === p.id && d.payments[0].invoice_id === p.invoice_id && d.invoices.length === 1);
+t("costs kept", d.costs.some((c) => c.id === "c9"));
+const live = d.events.filter((e) => e.status !== "cancelled").map((e) => e.event_key);
+t("only Wedding active; dropped events cancelled, not deleted", live.join() === "wedding" && d.events.filter((e) => e.status === "cancelled").length === 2, d.events);
+t("stages add up to ₹50,000", d.milestones.reduce((s, m) => s + m.amount, 0) === 50000, d.milestones);
+t("advance covers first stage and spills into next", d.milestones[0].paid >= d.milestones[0].amount || d.milestones[0].status === "paid", d.milestones);
+const qs = await db.prepare(`SELECT id, status, booking_id FROM crm_quotes ORDER BY version`).all();
+t("old quote superseded, new quote accepted on the same booking", qs.results.find((x) => x.id === q1).status === "superseded" && qs.results.find((x) => x.id === q2).status === "accepted" && qs.results.find((x) => x.id === q2).booking_id === bk, qs.results);
+const lead = await db.prepare(`SELECT lead_status, booking_value FROM lead_crm WHERE session_id='R'`).first();
+t("lead stays Booked with value ₹50,000", lead.lead_status === "Booked" && lead.booking_value === 50000, lead);
+let inv = (await call("GET", "invoices/" + p.invoice_id)).invoice;
+t("invoice shows total ₹50,000 and due ₹35,500", inv.total_amount === 50000 && inv.amount_due === 35500, inv);
+// discount comes only from the quotation
+const q3 = (await call("POST", "quotes", { client_id: d.client.id })).id;
+await call("PATCH", "quotes/" + q3, { lines: [L("wedding", "Wedding", 50000)], discount_type: "flat", discount_value: 0 });
+await db.prepare(`UPDATE bookings SET discount_total=5000 WHERE id=?`).bind(bk).run();
+await call("POST", `quotes/${q3}/accept`, { mode: "update" });
+d = await call("GET", "bookings/" + bk);
+t("discount follows the quotation (none), never invented", d.booking.discount_total === 0 && d.money.total === 50000, d.booking);
+// duplicate booking made by the old bug -> merged back with use-quote
+const q4 = (await call("POST", "quotes", { client_id: d.client.id })).id;
+await call("PATCH", "quotes/" + q4, { lines: [L("wedding", "Wedding", 50000), L("albums", "Albums", 20000)], discount_type: "flat", discount_value: 0 });
+const dup = (await call("POST", `quotes/${q4}/accept`, { mode: "new" })).booking_id;
+t("(simulated old bug) a second booking exists", dup && dup !== bk);
+r = await call("POST", `bookings/${bk}/use-quote`, { quote_id: q4 });
+all = await db.prepare(`SELECT COUNT(*) AS n FROM bookings`).first();
+d = await call("GET", "bookings/" + bk);
+t("use-quote moves the quotation to the real booking and removes the empty duplicate", r.success && r.removed_duplicate === dup && all.n === 1 && d.money.total === 70000 && d.money.paid === 14500, { r, all, m: d.money });
+const left = await db.prepare(`SELECT (SELECT COUNT(*) FROM booking_events WHERE booking_id=?) + (SELECT COUNT(*) FROM payment_milestones WHERE booking_id=?) + (SELECT COUNT(*) FROM deliverables WHERE booking_id=?) AS n`).bind(dup, dup, dup).first();
+t("nothing of the duplicate left behind", left.n === 0, left);
+// a duplicate with money on it is refused
+const q5 = (await call("POST", "quotes", { client_id: d.client.id })).id;
+await call("PATCH", "quotes/" + q5, { lines: [L("wedding", "Wedding", 50000)] });
+const dup2 = (await call("POST", `quotes/${q5}/accept`, { mode: "new" })).booking_id;
+await call("POST", `bookings/${dup2}/payments`, { received_on: "2026-12-10", amount: 1000, mode: "UPI" });
+r = await call("POST", `bookings/${bk}/use-quote`, { quote_id: q5 });
+t("duplicate that has payments is not removed (409)", r.status === 409 && r.code === "duplicate_has_money", r);
+// a different couple's quotation is refused
+await db.prepare(`INSERT INTO clients (id, name, phone) VALUES ('other', 'Someone', '9000000000')`).run();
+const q6 = (await call("POST", "quotes", { client_id: "other", lines: [L("wedding", "Wedding", 40000)] })).id;
+r = await call("POST", `bookings/${bk}/use-quote`, { quote_id: q6 });
+t("another couple's quotation is refused", r.status === 400 && r.code === "other_client", r);
+console.log(`\n${n} passed`);

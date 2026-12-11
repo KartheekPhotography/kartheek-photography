@@ -9,6 +9,7 @@ import { standardStages, splitByPct, termStages, detectCase, STAGES } from "./te
 import pdf from "./pdf.js";
 import { buildCatalog, termsFor } from "./catalog.js";
 import { notify, getPrefs, setPrefs, runReminders } from "./notify.js";
+import { normPhone, normEmail } from "./lead-match.js";
 
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store, private" } });
 const fail = (status, code, message) => json(status, { success: false, code, message: message || code });
@@ -278,7 +279,7 @@ function deliverablesForLine(l) {
 }
 
 /* Create booking + client + events + costs + milestones + deliverables from an accepted CRM quotation. */
-async function bookFromQuote(env, quoteId, { title } = {}) {
+async function bookFromQuote(env, quoteId, { title, mode = "" } = {}) {
   const q = await one(env, `SELECT * FROM crm_quotes WHERE id=?`, quoteId);
   if (!q) throw Object.assign(new Error("quote_not_found"), { code: "quote_not_found", status: 404 });
   if (q.booking_id) return { booking_id: q.booking_id, existing: true };
@@ -287,6 +288,15 @@ async function bookFromQuote(env, quoteId, { title } = {}) {
   let client = q.client_id ? await one(env, `SELECT * FROM clients WHERE id=?`, q.client_id) : null;
   if (!client && q.session_id) client = await one(env, `SELECT * FROM clients WHERE source_session_id=?`, q.session_id);
   if (!client) throw Object.assign(new Error("client_missing"), { code: "client_missing", status: 400 });
+  /* The couple is already booked: a revised quotation updates that booking (payments, invoices and screenshots stay). Never a second booking unless asked. */
+  if (mode !== "new") {
+    const live = await one(env, `SELECT id, title, agreed_total FROM bookings WHERE client_id=? AND status!='cancelled' ORDER BY created_at LIMIT 1`, client.id);
+    if (live) {
+      if (mode !== "update") throw Object.assign(new Error(`${client.name || "This couple"} is already booked. Update that booking with this quotation?`), { code: "already_booked", status: 409 });
+      const r = await updateBookingFromQuote(env, live.id, q.id);
+      return { booking_id: live.id, updated: true, total: r.total };
+    }
+  }
   const today = istParts().ymd, bookingId = uid();
   const eventDate = isoDate(q.event_date);
   const evLines = lines.filter((l) => l.key !== "albums");
@@ -313,6 +323,56 @@ async function bookFromQuote(env, quoteId, { title } = {}) {
   await env.DB.batch(st);
   await audit(env, "create_booking", "booking", bookingId, { total });
   return { booking_id: bookingId };
+}
+
+/* Update a booking from a revised quotation: total, discount and events follow the quotation; payments, invoices,
+   screenshots, costs and notes stay. Events no longer in the quotation are marked cancelled (kept, not deleted).
+   If the quotation had been booked by mistake as a separate booking with no money on it, that duplicate is removed. */
+async function updateBookingFromQuote(env, bookingId, quoteId) {
+  const b = await one(env, `SELECT * FROM bookings WHERE id=?`, bookingId);
+  if (!b) throw Object.assign(new Error("booking_not_found"), { code: "booking_not_found", status: 404 });
+  const q = await getQuote(env, quoteId);
+  if (!q) throw Object.assign(new Error("quote_not_found"), { code: "quote_not_found", status: 404 });
+  if (q.client_id && q.client_id !== b.client_id) throw Object.assign(new Error("This quotation belongs to a different couple."), { code: "other_client", status: 400 });
+  const dup = q.booking_id && q.booking_id !== bookingId ? q.booking_id : null;
+  if (dup) {
+    const [p, i] = await Promise.all([one(env, `SELECT COUNT(*) AS n FROM payments WHERE booking_id=?`, dup), one(env, `SELECT COUNT(*) AS n FROM invoices WHERE booking_id=?`, dup)]);
+    if ((p?.n || 0) + (i?.n || 0) > 0) throw Object.assign(new Error("The other booking already has payments or invoices. Move them first."), { code: "duplicate_has_money", status: 409 });
+  }
+  const client = await one(env, `SELECT * FROM clients WHERE id=?`, b.client_id);
+  const lines = q.lines || [], total = int(q.total), eventDate = isoDate(q.event_date);
+  const stages = (q.schedule || []).map((x) => ({ label: x.label, terms: x.terms || null, pct: +x.pct || 0 }));
+  const sched = stages.length && pctTotalOk(stages) ? stages : standardForLines(lines);
+  const evs = await all(env, `SELECT id, event_key, title, status FROM booking_events WHERE booking_id=?`, bookingId);
+  const evLines = lines.filter((l) => l.key !== "albums");
+  const wedIdx = Math.max(0, evLines.findIndex((l) => l.key === "wedding"));
+  const same = (e, l) => (l.key && e.event_key === l.key) || String(e.title || "").toLowerCase() === String(l.name || "").toLowerCase();
+  const st = [], used = new Set(); let order = evs.length;
+  evLines.forEach((l, i) => {
+    const e = evs.find((x) => !used.has(x.id) && same(x, l));
+    if (e) { used.add(e.id); st.push(env.DB.prepare(`UPDATE booking_events SET title=?, status=CASE WHEN status='cancelled' THEN 'planned' ELSE status END WHERE id=?`).bind(text(l.name, 160), e.id));
+      if (i === wedIdx && eventDate) st.push(env.DB.prepare(`UPDATE booking_events SET event_date=COALESCE(event_date, ?) WHERE id=?`).bind(eventDate, e.id)); }
+    else st.push(env.DB.prepare(`INSERT INTO booking_events (id, booking_id, event_key, title, event_date, city, status, sort_order) VALUES (?, ?, ?, ?, ?, ?, 'planned', ?)`).bind(uid(), bookingId, l.key || "", text(l.name, 160), i === wedIdx ? eventDate : null, client?.city || "", order++));
+  });
+  evs.filter((e) => !used.has(e.id) && e.status !== "cancelled").forEach((e) => st.push(env.DB.prepare(`UPDATE booking_events SET status='cancelled' WHERE id=?`).bind(e.id)));
+  if (dup) {
+    ["booking_events", "booking_costs", "payment_milestones", "deliverables"].forEach((t) => st.push(env.DB.prepare(`DELETE FROM ${t} WHERE booking_id=?`).bind(dup)));
+    st.push(env.DB.prepare(`UPDATE crm_quotes SET booking_id=?, status=CASE WHEN status='accepted' THEN 'superseded' ELSE status END, updated_at=? WHERE booking_id=? AND id!=?`).bind(bookingId, nowText(), dup, q.id));
+    st.push(env.DB.prepare(`DELETE FROM crm_notes WHERE entity_type='booking' AND entity_id=?`).bind(dup), env.DB.prepare(`DELETE FROM bookings WHERE id=?`).bind(dup));
+  }
+  st.push(env.DB.prepare(`UPDATE crm_quotes SET status='superseded', updated_at=? WHERE booking_id=? AND status='accepted' AND id!=?`).bind(nowText(), bookingId, q.id));
+  st.push(env.DB.prepare(`UPDATE crm_quotes SET booking_id=?, client_id=?, status='accepted', updated_at=? WHERE id=?`).bind(bookingId, b.client_id, nowText(), q.id));
+  st.push(env.DB.prepare(`UPDATE crm_quotes SET status='superseded', updated_at=? WHERE client_id=? AND id!=? AND booking_id IS NULL AND status IN ('draft','sent')`).bind(nowText(), b.client_id, q.id));
+  st.push(env.DB.prepare(`UPDATE bookings SET final_quote_id=?, agreed_total=?, discount_total=?, updated_at=? WHERE id=?`).bind(q.id, total, int(q.discount_amount), nowText(), bookingId));
+  if (client?.source_session_id) st.push(env.DB.prepare(`UPDATE lead_crm SET lead_status='Booked', booking_value=?, client_id=?, next_follow_up=NULL, next_contact_date=NULL, updated_at=? WHERE session_id=?`).bind(total, b.client_id, nowText(), client.source_session_id));
+  /* Invoices already made show the new total and balance (what was received on each stays). */
+  const disc = int(q.discount_amount);
+  st.push(env.DB.prepare(`UPDATE invoices SET total_amount=?, discount_amount=?, amount_due=MAX(0, ? - paid_amount), updated_at=? WHERE booking_id=? AND status!='void'`).bind(total + disc, disc, total, nowText(), bookingId));
+  await env.DB.batch(st);
+  await scheduleToBooking(env, bookingId, sched, total);
+  await ensureDeliverables(env, bookingId);
+  await audit(env, "update_booking_from_quote", "booking", bookingId, { quote_id: q.id, total, removed_duplicate: dup || undefined });
+  return { booking_id: bookingId, total, removed_duplicate: dup };
 }
 
 /* When the agreed amount changes (negotiation), the final milestone absorbs the difference. */
@@ -1055,7 +1115,7 @@ async function applyWebsiteQuote(env, bookingId, { wqId = "", sessionId = "", mo
   const qid = r.id, eventDate = isoDate(wq.event_date), total = lines.reduce((n, l) => n + l.amount, 0);
   await run(env, `UPDATE crm_quotes SET source_quote_id=?, event_date=? WHERE id=?`, wq.id, eventDate, qid);
   if (mode === "new") {
-    const nb = await bookFromQuote(env, qid, {});
+    const nb = await bookFromQuote(env, qid, { mode: "new" });
     return ok({ booking_id: nb.booking_id, mode });
   }
   const evs = await all(env, `SELECT id, event_key, title, status FROM booking_events WHERE booking_id=?`, bookingId);
@@ -1123,6 +1183,139 @@ export async function bookFromSession(env, sessionId, { quoteId = "", title = ""
   return bookFromQuote(env, qid, { title });
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Enquiries logged by hand, and each couple's contact numbers/emails  */
+/* ------------------------------------------------------------------ */
+const CHANNELS = { instagram: "Instagram", whatsapp: "WhatsApp", call: "Call", referral: "Referral" };
+const phoneOk = (v) => normPhone(v).length === 10;
+const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || "").trim());
+const isManual = (sid) => String(sid || "").startsWith("m-");
+const addDays2 = (n) => new Date(Date.now() + 5.5 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+
+/* New enquiry from Instagram / WhatsApp / a call / a referral: a lead like a website one, with a quotation to fill in.
+   Nothing here goes to Meta: only a real build on the website sends a Meta Lead. */
+async function createEnquiry(env, body) {
+  const name = text(body.name, 120), channel = CHANNELS[body.channel] ? body.channel : null;
+  if (!name) return fail(400, "name_required", "Enter the couple's name.");
+  if (!channel) return fail(400, "channel_required", "Choose where they contacted you.");
+  const phone = text(body.phone, 30), email = text(body.email, 160).toLowerCase(), city = text(body.location, 160), eventDate = isoDate(body.event_date);
+  if (phone && !phoneOk(phone)) return fail(400, "bad_phone", "Phone number needs 10 digits.");
+  if (email && !emailOk(email)) return fail(400, "bad_email", "Enter a valid email.");
+  const sid = "m-" + uid(), now = nowText();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO quote_sessions (session_id, customer_name, customer_phone, customer_email, event_location, first_seen_at, last_activity_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(sid, name, phone ? normPhone(phone) : "", email || null, city, now, now, now, now),
+    env.DB.prepare(`INSERT INTO lead_crm (session_id, lead_status, channel, next_follow_up, follow_up_notes, updated_at) VALUES (?, 'New', ?, ?, ?, ?)`)
+      .bind(sid, channel, addDays2(0), `${shortIst()}: Enquiry – ${CHANNELS[channel]}`, now),
+  ]);
+  const client = await ensureClientForSession(env, sid);
+  const qid = uid(), lines = [];
+  { const auto = termsFor(lines, null); const price = priceQuote(lines, "none", 0);
+    await run(env, `INSERT INTO crm_quotes (id, client_id, session_id, version, status, event_date, lines_json, subtotal, discount_type, discount_value, discount_amount, total, created_at, updated_at)
+      VALUES (?, ?, ?, 1, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?)`, qid, client.id, sid, eventDate, JSON.stringify({ lines, terms: auto.terms, installments: auto.installments }),
+      price.subtotal, price.discount_type, price.discount_value, price.discount_amount, price.total, now, now); }
+  await audit(env, "create_enquiry", "lead", sid, { channel });
+  return ok({ session_id: sid, quote_id: qid, client_id: client.id });
+}
+function shortIst() { const d = new Date(Date.now() + 5.5 * 3600e3); return `${String(d.getUTCDate()).padStart(2, "0")} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getUTCMonth()]}`; }
+
+/* Every number and email of a couple: what they typed on the website (locked), what you added, and what was replaced. */
+async function contactsOf(env, sid) {
+  const s = await one(env, `SELECT session_id, customer_name, customer_phone, customer_email FROM quote_sessions WHERE session_id=?`, sid);
+  if (!s) return null;
+  const lc = await one(env, `SELECT channel, main_phone, main_email FROM lead_crm WHERE session_id=?`, sid).catch(() => null);
+  const manual = isManual(sid);
+  const web = { phone: new Set(), email: new Set() };
+  if (normPhone(s.customer_phone)) web.phone.add(normPhone(s.customer_phone));
+  if (normEmail(s.customer_email)) web.email.add(normEmail(s.customer_email));
+  for (const q of await all(env, `SELECT customer_phone, customer_email FROM quotes WHERE session_id=? ORDER BY updated_at DESC`, sid)) {
+    if (normPhone(q.customer_phone)) web.phone.add(normPhone(q.customer_phone)); if (normEmail(q.customer_email)) web.email.add(normEmail(q.customer_email)); }
+  const extra = await all(env, `SELECT * FROM lead_contacts WHERE session_id=? ORDER BY created_at`, sid).catch(() => []);
+  const out = { session_id: sid, name: s.customer_name, channel: lc?.channel || null, manual, phones: [], emails: [], previous: [] };
+  const mainP = normPhone(lc?.main_phone) || normPhone(s.customer_phone), mainE = normEmail(lc?.main_email) || normEmail(s.customer_email);
+  const base = (kind, v, first) => ({ id: `base-${kind}-${v}`, kind, value: v, who: "couple", name: s.customer_name, locked: !manual, origin: manual ? "enquiry" : "website", first });
+  [...web.phone].forEach((v, i) => out.phones.push(base("phone", v, i === 0 && normPhone(s.customer_phone) === v)));
+  [...web.email].forEach((v, i) => out.emails.push(base("email", v, i === 0 && normEmail(s.customer_email) === v)));
+  for (const c of extra) {
+    const row = { id: c.id, kind: c.kind, value: c.value, who: c.who || "family", name: c.name || "", locked: false, origin: "added", added_on: String(c.created_at || "").slice(0, 10), removed_on: c.removed_at ? String(c.removed_at).slice(0, 10) : null };
+    if (c.removed_at) out.previous.push(row); else (c.kind === "phone" ? out.phones : out.emails).push(row);
+  }
+  for (const r of out.phones) r.main = r.value === mainP; for (const r of out.emails) r.main = r.value === mainE;
+  if (out.phones.length && !out.phones.some((r) => r.main)) out.phones[0].main = true;
+  if (out.emails.length && !out.emails.some((r) => r.main)) out.emails[0].main = true;
+  out.main_phone = out.phones.find((r) => r.main)?.value || ""; out.main_email = out.emails.find((r) => r.main)?.value || "";
+  return out;
+}
+/* The main number/email also go to the client record, so quotes, invoices and the term sheet use them. */
+async function syncClientContacts(env, sid) {
+  const c = await contactsOf(env, sid); if (!c) return;
+  await run(env, `UPDATE clients SET phone=?, email=?, updated_at=? WHERE source_session_id=?`, c.main_phone || "", c.main_email || null, nowText(), sid);
+}
+async function contactsRoute(env, m, sid, cid, action, body) {
+  const s = await one(env, `SELECT session_id, customer_phone, customer_email FROM quote_sessions WHERE session_id=?`, sid);
+  if (!s) return fail(404, "lead_not_found");
+  await run(env, `INSERT OR IGNORE INTO lead_crm (session_id, lead_status) VALUES (?, 'New')`, sid);
+  if (m === "GET" && !cid) return ok({ contacts: await contactsOf(env, sid) });
+  const now = nowText();
+  if (m === "POST" && !cid) {   // add a number or email
+    const kind = body.kind === "email" ? "email" : "phone";
+    const v = kind === "phone" ? normPhone(body.value) : normEmail(body.value);
+    if (kind === "phone" ? !phoneOk(v) : !emailOk(v)) return fail(400, kind === "phone" ? "bad_phone" : "bad_email", kind === "phone" ? "Phone number needs 10 digits." : "Enter a valid email.");
+    const cur = await contactsOf(env, sid);
+    if ([...cur.phones, ...cur.emails].some((r) => r.value === v)) return fail(409, "already_there", "That one is already saved for this couple.");
+    const old = cur.previous.find((r) => r.value === v);
+    if (old) await run(env, `UPDATE lead_contacts SET removed_at=NULL, who=?, name=?, updated_at=? WHERE id=?`, body.who === "couple" ? "couple" : "family", text(body.name, 80) || null, now, old.id);
+    else await run(env, `INSERT INTO lead_contacts (id, session_id, kind, value, who, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, uid(), sid, kind, v, body.who === "couple" ? "couple" : "family", text(body.name, 80) || null, now, now);
+    if (body.make_main) await run(env, `UPDATE lead_crm SET ${kind === "phone" ? "main_phone" : "main_email"}=? WHERE session_id=?`, v, sid);
+    await syncClientContacts(env, sid);
+    await audit(env, "add_contact", "lead", sid, { kind, value: v });
+    return ok({ contacts: await contactsOf(env, sid) });
+  }
+  if (m === "POST" && cid === "main") {   // make this the main number / email
+    const kind = body.kind === "email" ? "email" : "phone", v = kind === "phone" ? normPhone(body.value) : normEmail(body.value);
+    const cur = await contactsOf(env, sid);
+    if (!(kind === "phone" ? cur.phones : cur.emails).some((r) => r.value === v)) return fail(404, "contact_not_found");
+    await run(env, `UPDATE lead_crm SET ${kind === "phone" ? "main_phone" : "main_email"}=?, updated_at=? WHERE session_id=?`, v, now, sid);
+    await syncClientContacts(env, sid);
+    await audit(env, "main_contact", "lead", sid, { kind, from: kind === "phone" ? cur.main_phone : cur.main_email, to: v });
+    return ok({ contacts: await contactsOf(env, sid) });
+  }
+  if (m === "PATCH" && cid === "base") {   // an enquiry you logged: change its own number / email (the old one is kept under Previous)
+    if (!isManual(sid)) return fail(403, "locked", "The number and email the couple typed on the website can't be changed. Add another one instead.");
+    const kind = body.kind === "email" ? "email" : "phone", v = kind === "phone" ? normPhone(body.value) : normEmail(body.value);
+    if (v && (kind === "phone" ? !phoneOk(v) : !emailOk(v))) return fail(400, kind === "phone" ? "bad_phone" : "bad_email", kind === "phone" ? "Phone number needs 10 digits." : "Enter a valid email.");
+    const oldV = kind === "phone" ? normPhone(s.customer_phone) : normEmail(s.customer_email);
+    if (oldV === v) return ok({ contacts: await contactsOf(env, sid) });
+    const st = [env.DB.prepare(`UPDATE quote_sessions SET ${kind === "phone" ? "customer_phone" : "customer_email"}=?, updated_at=? WHERE session_id=?`).bind(kind === "phone" ? v : (v || null), now, sid)];
+    if (oldV) st.push(env.DB.prepare(`INSERT INTO lead_contacts (id, session_id, kind, value, who, name, removed_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'couple', 'Replaced', ?, ?, ?)`).bind(uid(), sid, kind, oldV, now, now, now));
+    st.push(env.DB.prepare(`UPDATE lead_crm SET ${kind === "phone" ? "main_phone" : "main_email"}=NULL WHERE session_id=? AND ${kind === "phone" ? "main_phone" : "main_email"}=?`).bind(sid, oldV || "-"));
+    await env.DB.batch(st);
+    await syncClientContacts(env, sid);
+    await audit(env, "edit_contact", "lead", sid, { kind, from: oldV, to: v });
+    return ok({ contacts: await contactsOf(env, sid) });
+  }
+  const row = cid ? await one(env, `SELECT * FROM lead_contacts WHERE id=? AND session_id=?`, cid, sid) : null;
+  if (!row) return fail(404, "contact_not_found");
+  if (m === "PATCH") {   // label
+    await run(env, `UPDATE lead_contacts SET who=?, name=?, updated_at=? WHERE id=?`, body.who === "couple" ? "couple" : "family", text(body.name, 80) || null, now, cid);
+    return ok({ contacts: await contactsOf(env, sid) });
+  }
+  if (m === "POST" && action === "restore") {
+    await run(env, `UPDATE lead_contacts SET removed_at=NULL, updated_at=? WHERE id=?`, now, cid);
+    await audit(env, "restore_contact", "lead", sid, { kind: row.kind, value: row.value });
+    return ok({ contacts: await contactsOf(env, sid) });
+  }
+  if (m === "DELETE") {   // remove = keep under Previous contacts (still recognises the couple), never deleted
+    await env.DB.batch([env.DB.prepare(`UPDATE lead_contacts SET removed_at=?, updated_at=? WHERE id=?`).bind(now, now, cid),
+      env.DB.prepare(`UPDATE lead_crm SET ${row.kind === "phone" ? "main_phone" : "main_email"}=NULL WHERE session_id=? AND ${row.kind === "phone" ? "main_phone" : "main_email"}=?`).bind(sid, row.value)]);
+    await syncClientContacts(env, sid);
+    await audit(env, "remove_contact", "lead", sid, { kind: row.kind, value: row.value });
+    return ok({ contacts: await contactsOf(env, sid) });
+  }
+  return fail(405, "method_not_allowed");
+}
+
 export async function handle({ request, env, params }) {
   if (!env.DB) return fail(503, "d1_not_configured");
   const seg = (Array.isArray(params.path) ? params.path : [params.path]).filter(Boolean);
@@ -1148,6 +1341,8 @@ export async function handle({ request, env, params }) {
         return new Response(o.body, { status: 200, headers: { "Content-Type": o.httpMetadata?.contentType || "image/jpeg", "Cache-Control": "private, max-age=86400", "Content-Disposition": `inline; filename="${key.split("/").pop()}"` } }); }
       if (m === "DELETE") { if (key.startsWith("trash/")) return fail(400, "bad_key"); const binId = await trashProofs(env, key.split("/")[1], [key]); await audit(env, "delete_payment_proof", "booking", key.split("/")[1], { key, binId }); return binId ? ok({ bin_id: binId }) : fail(404, "not_found"); }
     }
+    if (a === "enquiries" && m === "POST" && !id) return createEnquiry(env, body);
+    if (a === "contacts" && id) return contactsRoute(env, m, id, b, cid, body);
     if (a === "leads-merge" && m === "POST") return mergeLeads(env, text(body.from, 80), text(body.into, 80));
     if (a === "leads-separate" && m === "POST") return separateQuote(env, text(body.session_id, 80), text(body.quote_id, 80));
     if (a === "bin") {
@@ -1204,6 +1399,7 @@ export async function handle({ request, env, params }) {
           return ok();
         }
       } else if (b === "remind" && m === "POST") return sendReminder(env, id, body);
+      else if (b === "use-quote" && m === "POST") return ok(await updateBookingFromQuote(env, id, text(body.quote_id, 60)));
       else if (b === "apply-quote" && m === "POST") return applyWebsiteQuote(env, id, { wqId: text(body.quote_id, 80), mode: ["replace", "add", "new"].includes(body.mode) ? body.mode : "replace" });
       else if (b === "standard-deliverables" && m === "POST") { const r = await ensureDeliverables(env, id); await audit(env, "standard_deliverables", "booking", id, r); return ok(r); }
       else if (b === "term-sheet" && m === "GET") { const t = await termSheetBytes(env, id); return t ? pdfResponse(t.bytes, t.filename) : fail(404, "booking_not_found"); }
@@ -1261,7 +1457,7 @@ export async function handle({ request, env, params }) {
       } else if (b === "send" && m === "POST") return sendQuote(env, id, body);
       else if (b === "term-sheet" && m === "GET") { const t = await quoteTermSheetBytes(env, id); return t ? pdfResponse(t.bytes, t.filename) : fail(404, "quote_not_found"); }
       else if (b === "term-sheet" && m === "POST") return sendQuoteTermSheet(env, id, body);
-      else if (b === "accept" && m === "POST") return ok(await bookFromQuote(env, id, { title: text(body.title, 160) }));
+      else if (b === "accept" && m === "POST") return ok(await bookFromQuote(env, id, { title: text(body.title, 160), mode: ["update", "new"].includes(body.mode) ? body.mode : "" }));
       else if (b === "pdf" && m === "GET") {
         const q = await getQuote(env, id); if (!q) return fail(404, "quote_not_found");
         return pdfResponse(await quotePdfBytes(env, q), `Quotation_${safeName(q.client?.name)}_${dmy(istParts().ymd)}.pdf`);

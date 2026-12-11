@@ -25,7 +25,7 @@ async function quoteEditor(id) {
     <div class="divider"></div><div class="fgrid" style="grid-template-columns:1fr 1fr"><div class="fld"><label>Discount</label><select class="in" id="dt"><option value="none">None</option><option value="flat">Flat ₹</option><option value="percent">Percent %</option></select></div><div class="fld"><label>Value</label><input class="in" id="dv" type="number" min="0" value="${q.discount_value || 0}"></div></div>
     <div class="fld" style="margin-top:12px"><label>Reason (shown to nobody)</label><input class="in" id="dr" value="${esc(q.discount_reason || "")}" placeholder="e.g. Festival offer, referral"></div><div class="fld" style="margin-top:12px"><label>Installments <span class="mut" id="ih"></span></label><input class="in" id="ni" type="number" min="1" max="24" inputmode="numeric" value="${q.installments || ""}" placeholder="None"></div><div class="fld" style="margin-top:12px"><label>Event date</label><input class="in date" id="ed" value="${esc(q.event_date || "")}"></div>
     <div class="fld" style="margin-top:12px"><label>Internal notes</label><textarea class="in" id="qn">${esc(q.notes || "")}</textarea></div></section>
-  <section class="gl pad rv"><div class="stack gap-s"><button class="btn" id="qs">${ic("check")} Save changes</button><button class="btn ghost" id="qp">${ic("down")} Download PDF</button><button class="btn ghost" id="tso">${ic("file")} Term sheet</button><button class="btn ghost" id="qw">${ic("wa")} WhatsApp</button><button class="btn ghost" id="qm">${ic("send")} Email to ${esc(c.email || "client")}</button>${q.booking_id ? `<a class="btn ghost" href="#/bookings/${q.booking_id}">${ic("cam")} Open booking</a>` : `<button class="btn" id="qa">${ic("cam")} Accept &amp; book</button><button class="btn danger s" id="qd">${ic("trash")} Delete draft</button>`}</div>${c.email ? "" : `<p class="sm" style="color:var(--bad);margin-top:10px">No email on file — download the PDF instead, or add an email to the client.</p>`}</section></aside></div>`;
+  <section class="gl pad rv"><div class="stack gap-s"><button class="btn" id="qs">${ic("check")} Save changes</button><button class="btn ghost" id="qp">${ic("down")} Download PDF</button><button class="btn ghost" id="qimg">${ic("down")} Quote image</button><button class="btn ghost" id="tso">${ic("file")} Term sheet</button><button class="btn ghost" id="qw">${ic("wa")} WhatsApp</button><button class="btn ghost" id="qm">${ic("send")} Email to ${esc(c.email || "client")}</button>${q.booking_id ? `<a class="btn ghost" href="#/bookings/${q.booking_id}">${ic("cam")} Open booking</a>` : `<button class="btn" id="qa">${ic("cam")} Accept &amp; book</button><button class="btn danger s" id="qd">${ic("trash")} Delete draft</button>`}</div>${c.email ? "" : `<p class="sm" style="color:var(--bad);margin-top:10px">No email on file — download the PDF instead, or add an email to the client.</p>`}</section></aside></div>`;
   return { html, after(page) {
     let lines = q.lines.map((l) => ({ ...l })); const dt = $("#dt", page), dv = $("#dv", page); dt.value = q.discount_type || "none";
     const calc = () => { const sub = lines.reduce((s, l) => s + (+l.amount || 0), 0); let dis = dt.value === "flat" ? +dv.value || 0 : dt.value === "percent" ? Math.round(sub * Math.min(100, +dv.value || 0) / 100) : 0; dis = Math.min(sub, dis); $("#sub", page).textContent = inr(sub); $("#dis", page).textContent = "− " + inr(dis); $("#tot", page).textContent = inr(sub - dis); dv.disabled = dt.value === "none"; typeof drawSched === "function" && drawSched(); };
@@ -109,8 +109,12 @@ async function quoteEditor(id) {
     const payload = () => ({ installments: +$("#ni", page).value || null, lines: lines.filter((l) => l.name.trim()), discount_type: dt.value, discount_value: +dv.value || 0, discount_reason: $("#dr", page).value, event_date: $("#ed", page).value || null, notes: $("#qn", page).value, ...(schedEdited ? { schedule: sched } : schedReset ? { schedule: null } : {}) });
     const save = () => api.patch("/quotes/" + id, payload());
     const stageForm = (x, i) => formModal({ title: i == null ? "Add a stage" : "Edit stage", kicker: "Term sheet", submit: i == null ? "Add stage" : "Save stage",
-      fields: [{ name: "label", label: "Stage", required: true, full: true, placeholder: "e.g. Advance Payment" }, { name: "pct", label: "% of total", type: "number", step: "0.01", max: "100", required: true }, { name: "terms", label: "Wording on the term sheet (use {amount} and {pct})", type: "textarea", full: true, placeholder: "Leave empty for the standard wording" }],
-      values: x || { pct: Math.max(0, Math.round((100 - pctSum()) * 100) / 100) },
+      fields: [{ name: "label", label: "Stage", required: true, full: true, placeholder: "e.g. Advance Payment" }, { name: "pct", label: "% of total", type: "number", step: "0.01", max: "100", required: true }, { name: "amount", label: "Amount ₹", type: "number", step: "1", min: "0" }, { name: "terms", label: "Wording on the term sheet (use {amount} and {pct})", type: "textarea", full: true, placeholder: "Leave empty for the standard wording" }],
+      values: (() => { const v = x ? { ...x } : { pct: Math.max(0, Math.round((100 - pctSum()) * 100) / 100) }; v.amount = Math.round(curTotal() * (+v.pct || 0) / 100); return v; })(),
+      /* % and amount stay in step: typing either one fills the other, from the quotation's total. */
+      onOpen: (form) => { const pf = form.elements.pct, af = form.elements.amount; if (!pf || !af) return; const t = () => curTotal();
+        pf.addEventListener("input", () => { af.value = Math.round(t() * (+pf.value || 0) / 100); });
+        af.addEventListener("input", () => { const tt = t(); if (tt > 0) pf.value = Math.round((+af.value || 0) / tt * 10000) / 100; }); },
       onSubmit: async (v) => { const st = { label: v.label.trim(), pct: Math.round((+v.pct || 0) * 100) / 100, terms: (v.terms || "").trim() }; if (i == null) sched.push(st); else sched[i] = st; schedChanged(); } });
     const schedOk = () => { if (Math.abs(pctSum() - 100) >= 0.05) { toast(`The term sheet stages add up to ${pctSum()}%. Make them 100% first.`, true); return false; } return true; };
     /* Term sheet popup: everything the booking page offers (preview, PDF, email, WhatsApp, standard schedule, add / edit / delete stages). */
@@ -133,10 +137,33 @@ async function quoteEditor(id) {
       $("#tsm", o.box).onclick = async (e) => { if (!schedOk()) return; if (!c.email) return toast("No email on file — download the PDF instead.", true); if (!(await confirmBox({ title: "Email the term sheet?", message: `Sends the Payment Schedule & Terms PDF to ${esc(c.email)}.`, confirm: "Send" }))) return; act(e.currentTarget, async () => { await save(); saved = true; await api.post(`/quotes/${id}/term-sheet`, {}); }, "Term sheet sent"); };
     };
     $("#qs", page).onclick = (e) => schedEdited && !schedOk() ? null : act(e.currentTarget, async () => { await save(); reload(); }, "Quotation saved");
+    /* Quote image: the same quotation as pictures (one per page), to send in Instagram or WhatsApp chat. */
+    $("#qimg", page).onclick = (e) => act(e.currentTarget, async () => {
+      await save(); if (!lines.filter((l) => l.name.trim()).length) throw new Error("Add the events first.");
+      const res = await fetch(`/api/crm/quotes/${id}/pdf`, { credentials: "include", headers: { "X-CRM": "1" } });
+      if (!res.ok) throw new Error("Could not make the quotation.");
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const pdfjs = await import("/js/vendor/pdf.min.mjs"); pdfjs.GlobalWorkerOptions.workerSrc = "/js/vendor/pdf.worker.min.mjs";
+      const doc = await pdfjs.getDocument({ data: bytes }).promise, base = `Quotation_${(c.name || "client").replace(/\W+/g, "_")}`, files = [];
+      for (let i = 1; i <= doc.numPages; i++) {
+        const pg = await doc.getPage(i), vp = pg.getViewport({ scale: 2.2 }), cv = document.createElement("canvas"); cv.width = vp.width; cv.height = vp.height;
+        const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); await pg.render({ canvasContext: cx, viewport: vp }).promise;
+        const blob = await new Promise((r) => cv.toBlob(r, "image/png")); files.push(new File([blob], `${base}${doc.numPages > 1 ? "-" + i : ""}.png`, { type: "image/png" }));
+      }
+      /* phone: share straight to Instagram / WhatsApp; otherwise download */
+      if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files, title: base }); return; } catch (er) { if (er && er.name === "AbortError") return; } }
+      for (const f of files) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+    }, "Quote image ready");
     $("#qp", page).onclick = async (e) => { try { await save(); } catch (er) { return toast(errMsg(er), true); } pdf(`/quotes/${id}/pdf`, `Quotation_${(c.name || "client").replace(/\W+/g, "_")}.pdf`); };
     $("#qw", page).onclick = () => waCompose({ phone: c.phone, name: c.name, title: "Quotation on WhatsApp", text: `Hi ${c.name}, thank you for considering Kartheek Photography. Please find your quotation${q.event_date ? " for " + fdate(q.event_date) : ""}. (PDF attached)` });
     $("#qm", page).onclick = async (e) => { if (!c.email) return toast("No email on file — download the PDF instead.", true); if (!(await confirmBox({ title: "Email this quotation?", message: `Sends the quotation PDF to ${esc(c.email)} with the current amounts${dt.value !== "none" ? " and discount" : ""}.`, confirm: "Send email" }))) return; act(e.currentTarget, async () => { await save(); await api.post(`/quotes/${id}/send`, {}); reload(); }, "Quotation emailed"); };
-    $("#qa", page)?.addEventListener("click", async (e) => { if (!(await confirmBox({ title: "Accept and book?", message: "Locks in these amounts and creates the booking with event timeline, costs and payment schedule.", confirm: "Accept & book" }))) return; act(e.currentTarget, async () => { await save(); const r = await api.post(`/quotes/${id}/accept`, {}); go("/bookings/" + r.booking_id); }, "Booked"); });
+    $("#qa", page)?.addEventListener("click", async (e) => { if (!(await confirmBox({ title: "Accept and book?", message: "Locks in these amounts and creates the booking with event timeline, costs and payment schedule.", confirm: "Accept & book" }))) return; act(e.currentTarget, async () => { await save(); let r;
+      try { r = await api.post(`/quotes/${id}/accept`, {}); }
+      catch (err) { if (err.code !== "already_booked") throw err;
+        /* Already booked: update that booking with this quotation instead of making a second one. */
+        if (!(await confirmBox({ title: "Update the existing booking?", message: `<b>${esc(c.name || "This couple")}</b> is already booked. This quotation will update that booking: total, events and payment stages. Payments, invoices and screenshots already recorded stay as they are.`, confirm: "Update booking" }))) return;
+        r = await api.post(`/quotes/${id}/accept`, { mode: "update" }); }
+      go("/bookings/" + r.booking_id); }, "Booked"); });
     $("#qd", page)?.addEventListener("click", async () => { if (await confirmBox({ title: "Delete this draft?", message: "The draft moves to the Recycle bin. You can restore or permanently delete it there.", confirm: "Move to recycle bin", danger: true })) { await api.delete("/quotes/" + id); toast("Moved to recycle bin"); go("/quotes"); } });
   } };
 }
