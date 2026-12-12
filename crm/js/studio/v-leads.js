@@ -392,10 +392,11 @@ function slideDetails(tr, btn) {
 }
 async function deleteLead(l) {
   if (!(await confirmBox({ title: `Delete ${l.customer_name || "this lead"}?`, message: "The enquiry, its website quotations and any linked couple records move to the Recycle bin. You can restore them there, or delete them permanently from the database.", confirm: "Move to recycle bin", danger: true }))) return false;
-  try { await api.delete("/leads/" + encodeURIComponent(l.session_id)); const sid = l.session_id; L.rows = L.rows.filter((x) => x !== l && x.session_id !== sid); toast("Moved to recycle bin");
-    /* then fetch the list again from the server, so the screen matches what is saved without a page refresh */
-    setTimeout(async () => { try { await loadLeads(); L.rows = L.rows.filter((x) => x.session_id !== sid); if ($("#lt") && !document.querySelector(".drawer, .modal")) redrawLeads(); } catch {} }, 400);
-    return true; } catch (e) { toast(e.message, true); return false; }
+  /* The card goes away at once; the server moves it to the Recycle bin in the background. If that fails, the card comes back. */
+  const sid = l.session_id, kept = L.rows; L.rows = L.rows.filter((x) => x !== l && x.session_id !== sid);
+  api.delete("/leads/" + encodeURIComponent(sid)).then(async () => { toast("Moved to recycle bin"); try { await loadLeads(); L.rows = L.rows.filter((x) => x.session_id !== sid); if ($("#lt") && !document.querySelector(".drawer, .modal")) redrawLeads(); } catch {} })
+    .catch((e) => { L.rows = kept; toast((e.message || "Could not delete") + " · the lead is back in the list", true); if ($("#lt")) redrawLeads(); });
+  return true;
 }
 const qDetail = (q) => { let j = {}; try { j = JSON.parse(q.quote_json || "{}"); } catch {} const lines = Array.isArray(j.lines) ? j.lines : [];
   return `<details class="qd"><summary><div class="t"><b>Rev ${q.rev_no || q.revision} · ${inr(q.quote_total)}</b><span class="mut">${q.event_location ? esc(q.event_location) + " · " : ""}${q.event_date ? fdate(q.event_date) : "No date"} · ${ftime(q.updated_at || q.created_at)}</span></div><span class="qd-r">${pill(q.status)}${q.sep ? `<button type="button" class="btn ghost xs" data-sep="${esc(q.sep)}" title="This version is from a different couple: move it to its own lead">Not the same couple – separate</button>` : ""}</span></summary>

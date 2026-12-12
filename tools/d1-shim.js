@@ -11,7 +11,7 @@ export function makeDb(migrationsDir) {
     bind: (...a) => stmt(sql, a),
     first: async () => { const r = db.prepare(sql).get(...args); return r === undefined ? null : { ...r }; },
     all: async () => ({ results: db.prepare(sql).all(...args).map((r) => ({ ...r })) }),
-    run: async () => { const r = db.prepare(sql).run(...args); return { success: true, meta: { changes: r.changes } }; },
+    run: async () => { const st = db.prepare(sql); if (st.columns().length) return { success: true, results: st.all(...args).map((r) => ({ ...r })), meta: { changes: 0 } }; const r = st.run(...args); return { success: true, meta: { changes: r.changes } }; },  /* like D1: a SELECT (also inside batch) returns its rows */
   });
   return {
     prepare: (sql) => stmt(sql),

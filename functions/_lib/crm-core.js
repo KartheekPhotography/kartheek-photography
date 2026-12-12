@@ -132,8 +132,10 @@ const leadParts = (sid) => [
 ];
 async function collect(env, parts) {
   const data = {}; let n = 0;
-  for (const p of parts) {
-    const rows = (await env.DB.prepare(`SELECT * FROM ${p.t} WHERE ${p.w}`).bind(...p.b).all()).results || [];
+  /* all the reads in one trip to the database instead of one trip per table (much faster on the live site) */
+  const res = await env.DB.batch(parts.map((p) => env.DB.prepare(`SELECT * FROM ${p.t} WHERE ${p.w}`).bind(...p.b)));
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i], rows = res[i]?.results || [];
     if (rows.length) { data[p.t] = [...(data[p.t] || []), ...rows.filter((r) => !(data[p.t] || []).some((x) => JSON.stringify(x) === JSON.stringify(r)))]; n += rows.length; }
   }
   return { data, n };
