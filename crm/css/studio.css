@@ -543,3 +543,13 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 .mv .mvb{width:28px;height:28px}
 .mv .mvb .ic{width:14px;height:14px}
 .mv .mvb:disabled{opacity:.28;pointer-events:none}
+/* payment stage tick that records a payment */
+.ms .ckb{padding:0;background:none;cursor:pointer;font:inherit;transition:border-color .25s,box-shadow .25s}
+.ms .ckb:hover,.ms .ckb:focus-visible{border-color:var(--amber);box-shadow:0 0 0 4px rgba(224,169,109,.15)}
+.ms .ckb:active{transform:scale(.92)}
+/* stage arrows sit at the end of the row on wide screens, and in the empty top-right corner on phones */
+.ms>.mv{order:9}
+@media (max-width:760px){
+  .ms>.mv{order:0;flex-direction:row;align-self:flex-start}
+  .ms:has(>.mv) .t{flex-basis:calc(100% - 126px)}
+}
