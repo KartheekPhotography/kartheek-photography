@@ -153,7 +153,7 @@ async function childCrud(env, bookingId, name, method, childId, body) {
     if (name === "payments" && f.amount <= 0) return fail(400, "invalid_amount", "Enter an amount above zero.");
     if (name === "costs" && f.component === "other" && !f.label) return fail(400, "missing_label", "Give this cost a name.");
     const over = await cap(f.amount); if (over) return over;
-    if (name === "milestones" && f.sort_order === undefined) f.sort_order = ((await one(env, `SELECT COALESCE(MAX(sort_order),-1)+1 AS n FROM payment_milestones WHERE booking_id=?`, bookingId))?.n) || 0;
+    if (name === "milestones" && f.sort_order === undefined) f.sort_order = await stageSlot(env, bookingId);
     const id = uid(), cols = ["id", "booking_id", ...Object.keys(f)];
     if (name === "deliverables") { cols.push("updated_at"); f.updated_at = nowText(); }
     await run(env, `INSERT INTO ${cfg.table} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`, id, bookingId, ...Object.keys(f).map((k) => f[k]));
@@ -1331,6 +1331,25 @@ async function contactsRoute(env, m, sid, cid, action, body) {
   return fail(405, "method_not_allowed");
 }
 
+/* Payment stage order. A new stage goes just before the Final payment stage (or last when there is none);
+   the stages are renumbered 0, 1, 2… first so every stage has its own place. */
+const isFinalStage = (label) => /\bfinal\b/i.test(String(label || ""));
+async function stageSlot(env, bookingId) {
+  const ms = await all(env, `SELECT id, label FROM payment_milestones WHERE booking_id=? ORDER BY sort_order, due_date, rowid`, bookingId);
+  let at = ms.length; for (let i = ms.length - 1; i >= 0; i--) if (isFinalStage(ms[i].label)) at = i; else break;
+  if (ms.length) await env.DB.batch(ms.map((x, i) => env.DB.prepare(`UPDATE payment_milestones SET sort_order=? WHERE id=?`).bind(i < at ? i : i + 1, x.id)));
+  return at;
+}
+/* Save the order you set with the arrows: ids in their new order (all of this booking's stages). */
+async function orderStages(env, bookingId, ids) {
+  const ms = await all(env, `SELECT id FROM payment_milestones WHERE booking_id=?`, bookingId);
+  const list = Array.isArray(ids) ? ids.map((x) => String(x)) : [];
+  if (!ms.length || list.length !== ms.length || new Set(list).size !== list.length || !ms.every((x) => list.includes(x.id))) return fail(400, "bad_order", "The stages changed. Refresh and try again.");
+  await env.DB.batch(list.map((id, i) => env.DB.prepare(`UPDATE payment_milestones SET sort_order=? WHERE id=? AND booking_id=?`).bind(i, id, bookingId)));
+  await audit(env, "order_stages", "booking", bookingId, {});
+  return ok();
+}
+
 export async function handle({ request, env, params }) {
   if (!env.DB) return fail(503, "d1_not_configured");
   const seg = (Array.isArray(params.path) ? params.path : [params.path]).filter(Boolean);
@@ -1414,6 +1433,7 @@ export async function handle({ request, env, params }) {
           return ok();
         }
       } else if (b === "remind" && m === "POST") return sendReminder(env, id, body);
+      else if (b === "stage-order" && m === "POST") return orderStages(env, id, body.ids);
       else if (b === "use-quote" && m === "POST") return ok(await updateBookingFromQuote(env, id, text(body.quote_id, 60)));
       else if (b === "apply-quote" && m === "POST") return applyWebsiteQuote(env, id, { wqId: text(body.quote_id, 80), mode: ["replace", "add", "new"].includes(body.mode) ? body.mode : "replace" });
       else if (b === "standard-deliverables" && m === "POST") { const r = await ensureDeliverables(env, id); await audit(env, "standard_deliverables", "booking", id, r); return ok(r); }

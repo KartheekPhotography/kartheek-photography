@@ -2105,3 +2105,6 @@ input[aria-invalid="true"], button[aria-invalid="true"] {
   .enq .side { grid-template-rows:none }
   .tbox.faq { grid-column:1 / -1; order:3 }
 }
+
+/* The 10-minute timer redraws only itself each second, not the buttons beside it */
+.qcount-time, .form-countdown time { contain: layout paint; }

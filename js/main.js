@@ -1,4 +1,6 @@
 
+/* True while a popup (quotation, compare, QR…) covers the page: the slideshow and the headline light pause behind it, so nothing hidden keeps redrawing the screen. */
+const popupOpen = () => !!document.querySelector('.qmodal.open, #lb.open');
 const $ = s => document.querySelector(s);
 
 /* =========================================================
@@ -237,7 +239,7 @@ function carousel(root, urls, options = {}) {
       !matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
       timer = setInterval(() => {
-        if (!document.hidden && !hovering && visible) {
+        if (!document.hidden && !hovering && visible && !popupOpen()) {
           go(current + 1);
         }
       }, options.interval || 5000);
@@ -436,7 +438,7 @@ if ('IntersectionObserver' in window) {
 }
 
 (function loop(t) {
-  if (!moved && hlVisible && !document.hidden) {
+  if (!moved && hlVisible && !document.hidden && !popupOpen()) {
     hl.style.setProperty('--x', (hlW * 0.5 + Math.sin(t / 1100) * hlW * 0.4) + 'px');
     hl.style.setProperty('--y', (hlH * 0.5 + Math.cos(t / 800) * hlH * 0.15) + 'px');
   }
