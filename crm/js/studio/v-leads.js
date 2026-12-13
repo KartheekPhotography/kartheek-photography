@@ -204,6 +204,9 @@ const QT = [
         : f === "far" ? `I noticed you're planning around ${b.label}. Covering all the events within that would be difficult, but I can suggest which ones to focus on so the most important moments are covered beautifully. Would you be free for a quick call today or tomorrow so I can walk you through it?`
         : `Would you be free for a quick call today or tomorrow? I can walk you through the coverage and help customise the package to suit what you have in mind.${(+l.latest_quotation_value || 0) >= 150000 ? " Whether you'd like to go ahead with everything as it is or keep a few functions simpler, I'm happy to help either way." : ""}`;
       return `Hi ${fname(l)},\n\nThis is Kartheek from Kartheek Photography. I went through the quotation you created for ${occasion(l).full}. Thank you for considering us!\n\n${mid}\n\nWarm regards,\nKartheek`; } },
+  /* The couple came back and built the quote again: a warm thank-you, and the follow-ups start again from 1. */
+  { id: "again", label: "Quote built again", hint: "They came back and built the quote again · follow-ups start again from 1", days: 2, stage: "Contacted", reset: true,
+    text: (l) => `Hi ${fname(l)} 😊\n\nThank you for taking another look at your quotation. It truly means a lot that you're still considering us for your ${occasion(l).ev}!\n\nI know choosing your photographer is a big decision, and I'm happy to help in any way I can. On a quick call, I can walk you through the coverage, share a few of our recent weddings, and shape the package around what you have in mind.\n\nWhenever it suits you, today or tomorrow, just let me know a good time to call.\n\nWarm regards,\nKartheek\nKartheek Photography` },
   { id: "f1", label: "Follow-up 1", hint: "No reply yet · status Follow-up", days: 2, stage: "Follow-up",
     text: (l) => `Hi ${fname(l)} 😊\n\nJust checking if you got a chance to go through the quotation. ${["close", "far"].includes(budgetFit(l)) ? "If the overall amount is more than you planned, just let me know and I'll suggest options within your budget. Happy to help with any questions too." : "If you have any questions or would like to change anything, I'm happy to help."}\n\nLooking forward to hearing from you!` },
   { id: "f2", label: "Follow-up 2", hint: "Still deciding · status Follow-up", days: 2, stage: "Follow-up",
@@ -230,7 +233,7 @@ async function flushPending() {
   if (sent && $("#lt") && !document.querySelector(".drawer, .modal")) { try { await loadLeads(); redrawLeads(); } catch {} }
 }
 flushPending(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") flushPending(); });
-async function logContact(l, via, label, days, stage) {
+async function logContact(l, via, label, days, stage, reset) {
   const today = ymd(new Date()), next = days == null ? null : ymd(new Date(Date.now() + days * 864e5));
   const st = l.lead_status || "New";
   const ORDER = ["New", "Contacted", "Follow-up", "Negotiation"]; const want = stage === undefined ? (st === "New" ? "Contacted" : st) : stage;
@@ -239,7 +242,7 @@ async function logContact(l, via, label, days, stage) {
   const lead_status = !want || !ORDER.includes(st) ? st : want === "Follow-up" && /^Follow-up/.test(label) ? want : ORDER.indexOf(want) > ORDER.indexOf(st) ? want : st;
   const line = `${fshort(today)}: ${via} – ${label}`;
   const closed = ["Booked", "Lost", "Not Interested"].includes(st);
-  const patch = { last_contacted_date: today, follow_up_count: (+l.follow_up_count || 0) + (/^Follow-up/.test(label) ? 1 : 0),   /* only the follow-up messages count as follow-ups */ next_follow_up: closed ? null : next, follow_up_notes: (line + (l.follow_up_notes ? "\n" + l.follow_up_notes : "")).slice(0, 4000), ...(lead_status !== st ? { lead_status } : {}) };
+  const patch = { last_contacted_date: today, follow_up_count: reset ? 0 : (+l.follow_up_count || 0) + (/^Follow-up/.test(label) ? 1 : 0),   /* only the follow-up messages count as follow-ups; "Quote built again" starts them again from 1 */ next_follow_up: closed ? null : next, follow_up_notes: (line + (l.follow_up_notes ? "\n" + l.follow_up_notes : "")).slice(0, 4000), ...(lead_status !== st ? { lead_status } : {}) };
   const pk = "kp_pending_" + l.session_id; try { localStorage.setItem(pk, JSON.stringify(patch)); } catch {}   /* if the phone switches to WhatsApp before the save lands, it is retried next time the app is open */
   try { await api.patch("/leads/" + encodeURIComponent(l.session_id), patch); try { localStorage.removeItem(pk); } catch {} Object.assign(l, patch); redrawLeads(); toast(`Logged ${via === "Note" ? label.toLowerCase() : via.toLowerCase()} · ${next ? "next follow-up " + fshort(next) : "no more follow-ups planned"}`); return true; }
   catch (e) { toast("Opened, but could not log it: " + e.message, true); return false; }
@@ -259,11 +262,13 @@ function nextMsg(l) {
     if (st === "Negotiation") return "call";
     return null;
   }
+  let spoke = false;
   for (const line of lines) {
-    if (/Spoke \/ replied/.test(line)) continue;   // a chat or call only delays the sequence, it never resets it
+    if (/Spoke \/ replied/.test(line)) { spoke = true; continue; }   // a chat or call only delays the sequence, it never resets it
     if (/Call – Called/.test(line)) return "call";
-    const m = line.match(/WhatsApp – (Quote received|Follow-up 1|Follow-up 2|Follow-up 3 \(final\)|After a call)/);
-    if (m) return { "Quote received": "f1", "Follow-up 1": "f2", "Follow-up 2": "f3", "After a call": "f1" }[m[1]] || null;
+    if (/Built again from another browser/.test(line)) return spoke ? "call" : "again";   // came back and built the quote again, not contacted since
+    const m = line.match(/WhatsApp – (Quote received|Quote built again|Follow-up 1|Follow-up 2|Follow-up 3 \(final\)|After a call)/);
+    if (m) return { "Quote received": "f1", "Quote built again": "f1", "Follow-up 1": "f2", "Follow-up 2": "f3", "After a call": "f1" }[m[1]] || null;
   }
   return "first";
 }
@@ -275,7 +280,7 @@ function quickWhatsApp(l, after) {
   if (!ph(l)) return toast("No phone number for this lead yet. Add one under Contacts.", true);
   const o = overlay({ kicker: "WhatsApp " + fmtPh(ph(l)), title: esc(l.customer_name || "Lead"),
     body: `<p class="mut sm">Pick a message. WhatsApp opens with it filled in, you check it and press Send. Choose <b>WhatsApp Business</b> if your phone asks which app.</p><div class="stack gap-s" style="margin-top:14px">${(() => { const nx = nextMsg(l); return [...QT].sort((a, b) => (b.id === nx) - (a.id === nx)); })().map((t, i) => `<a class="opt ${t.id === nextMsg(l) ? "pri" : ""}" data-t="${t.id}" target="_blank" rel="noopener" href="${esc(waLink(l, t.text(l)))}" style="text-decoration:none"><b>${t.label}</b><span>${t.hint}${t.noLog ? "" : (t.days == null ? " · no further follow-up" : ` · next follow-up in ${t.days} days`)}</span></a>`).join("")}</div>` });
-  o.box.addEventListener("click", (e) => { const a = e.target.closest("[data-t]"); if (!a) return; const t = QT.find((x) => x.id === a.dataset.t); setTimeout(() => o.close(), 50); if (t.noLog) return; logContact(l, "WhatsApp", t.label, t.days, t.stage).then((ok) => ok && after && after()); });
+  o.box.addEventListener("click", (e) => { const a = e.target.closest("[data-t]"); if (!a) return; const t = QT.find((x) => x.id === a.dataset.t); setTimeout(() => o.close(), 50); if (t.noLog) return; logContact(l, "WhatsApp", t.label, t.days, t.stage, t.reset).then((ok) => ok && after && after()); });
 }
 function quickCall(l, after) { logContact(l, "Call", "Called", 2, "Contacted").then((ok) => ok && after && after()); }
 /* A note in the couple's history only: no status, no follow-up date. */
