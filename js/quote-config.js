@@ -10,10 +10,10 @@
 
   /* Points shown under Engagement / Reception once Essential or Signature is picked */
   const COVERAGE_MESSAGES = {
-    2: { points: ['2-member team, in our hybrid style', 'Traditional and candid photography and videography', 'Coverage of all the key moments of your event'],
+    2: { points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional and candid photography and videography', 'Every key moment of your event, beautifully covered'],
          hint: 'Expecting 200+ guests? Signature is the better fit.' },
     4: { tag: 'Best for 200+ guests',
-         points: ['4-member team, with a dedicated candid photographer', 'Traditional and candid photography and videography', 'Complimentary drone coverage', 'Highlights video', 'Wider coverage of your guests'] }
+         points: ['Covered by 4 professionals', 'Traditional and candid photography and videography', 'Complimentary aerial drone coverage', 'A cinematic highlights film', 'Wider coverage of your guests and every moment'] }
   };
 
   const CFG = {
@@ -31,7 +31,7 @@
       mehandi:      { 2: 15000 },
       wedding:      { 4: 70000 },
       prewedding:   { photos: 30000, video: 30000, both: 50000 },
-      albums:       { 50: 20000, 100: 35000, 150: 50000 }
+      albums:       { 50: 20000, 100: 35000, 150: 50000, 200: 60000 }
     },
 
     /* ---------- EVENTS (form order = PDF order) ----------
@@ -44,26 +44,29 @@
         options: [{ value: 2, label: 'Essential' }, { value: 4, label: 'Signature' }],
         messages: COVERAGE_MESSAGES },
       { key: 'prewedding', label: 'Pre-Wedding', kind: 'multi',
+        points: { photos: ['Unlimited, professionally edited photographs', 'A curated photo slideshow film', 'A personalised Pre-Wedding magazine', 'A personalised wedding invitation design'],
+                  video: ['A cinematic video song, with aerial drone shots', 'A save-the-date film'] },
         options: [{ id: 'photos', label: 'Photos' }, { id: 'video', label: 'Cinematic Video' }] },
-      { key: 'pellikuthuru', label: 'Pellikuthuru', kind: 'fixed', fixed: 'Essential Coverage', note: HYBRID_NOTE },
-      { key: 'pellikoduku',  label: 'Pellikoduku',  kind: 'fixed', fixed: 'Essential Coverage', note: HYBRID_NOTE },
+      { key: 'pellikuthuru', label: 'Pellikuthuru', kind: 'fixed', fixed: 'Essential Coverage', points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional photography and videography', 'Every key moment of the ritual, beautifully covered'] },
+      { key: 'pellikoduku',  label: 'Pellikoduku',  kind: 'fixed', fixed: 'Essential Coverage', points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional photography and videography', 'Every key moment of the ritual, beautifully covered'] },
       { key: 'haldi', label: 'Haldi', kind: 'haldi',
         options: [
-          { id: 'bride',  label: 'Bride Haldi',  note: HYBRID_NOTE },
-          { id: 'groom',  label: 'Groom Haldi',  note: HYBRID_NOTE },
-          { id: 'couple', label: 'Couple Haldi', note: 'Couple Haldi comes with a 4-member team as standard, so every moment of the ritual is beautifully covered.' }
+          { id: 'bride',  label: 'Bride Haldi',  points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional and candid photography and videography', 'Cinematic video coverage'] },
+          { id: 'groom',  label: 'Groom Haldi',  points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional and candid photography and videography', 'Cinematic video coverage'] },
+          { id: 'couple', label: 'Couple Haldi', points: ['A team of 4 professionals', 'Traditional and candid photography and videography', 'Cinematic video coverage'] }
         ] },
-      { key: 'mehandi',  label: 'Mehandi',  kind: 'fixed', fixed: 'Essential Coverage' },
+      { key: 'mehandi',  label: 'Mehandi',  kind: 'fixed', fixed: 'Essential Coverage',
+        points: ['A team of 2 professionals', 'Candid photography and videography', 'Cinematic video coverage'] },
       { key: 'sangeeth', label: 'Sangeeth', kind: 'fixed', fixed: 'Full Coverage · 4-member team',
-        note: 'Sangeeth comes with a 4-member team as standard, to capture the music, dance and celebration from every angle.' },
+        points: ['Covered by 4 professionals', 'Traditional and candid photography and videography', 'Cinematic video coverage', 'Every performance and celebration, captured from every angle'] },
       { key: 'wedding', label: 'Wedding', kind: 'fixed', fixed: 'Signature Coverage',
-        note: 'The Wedding comes with Signature Coverage as standard: a 4-member team, Drone coverage and a Wedding Highlights Video.' },
+        points: ['Covered by 4 professionals', 'Complete coverage of every wedding ritual', 'Traditional and candid photography and videography', 'Complimentary aerial drone coverage', 'A cinematic wedding highlights film'] },
       { key: 'reception', label: 'Reception', kind: 'choice',
         options: [{ value: 2, label: 'Essential' }, { value: 4, label: 'Signature' }],
         messages: COVERAGE_MESSAGES },
-      { key: 'vratham',      label: 'Vratham',      kind: 'fixed', fixed: 'Essential Coverage', note: HYBRID_NOTE },
-      { key: 'albums', label: 'Albums', kind: 'choice',
-        options: [{ value: 50, label: '50 sheets' }, { value: 100, label: '100 sheets' }, { value: 150, label: '150 sheets' }] }
+      { key: 'vratham',      label: 'Vratham',      kind: 'fixed', fixed: 'Essential Coverage', points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional photography and videography', 'Every key moment of the ritual, beautifully covered'] },
+      { key: 'albums', label: 'Albums', kind: 'choice', stepper: true,
+        options: [{ value: 50, label: '1 album' }, { value: 100, label: '2 albums' }, { value: 150, label: '3 albums' }, { value: 200, label: '4 albums' }] }
     ],
 
     /* ---------- COMPARE POPUP (Engagement and Reception) ---------- */
@@ -116,7 +119,8 @@
       albums: {
         50:  ['One Premium Album (50 Sheets)'],
         100: ['Two Premium Albums (50 Sheets each)'],
-        150: ['Three Premium Albums (50 Sheets each)']
+        150: ['Three Premium Albums (50 Sheets each)'],
+        200: ['Four Premium Albums (50 Sheets each)']
       }
     },
 
@@ -152,7 +156,7 @@
     COPY: {
       eventsNote: "Select every event you'd like us to cover. Options for each event will appear below.",
       preweddingNote: 'Choose Photos + Cinematic Video for the complete story. Covering both needs a minimum of 2 days.',
-      albumsNote: 'Each album has 50 sheets. Choose the size that suits your story.',
+      albumsNote: 'Every album is a handcrafted premium album of 50 sheets.',
       building: 'Building…',
       sendFailed: "We couldn't send your quotation just now, so it hasn't been created. Please check your connection and try again, or message us on WhatsApp and we'll help right away.",
       buildFailed: "Something went wrong while building your quotation. Please try again, or message us on WhatsApp and we'll help right away.",

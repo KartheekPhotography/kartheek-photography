@@ -18,7 +18,7 @@ const suggestInstallments = async (ls) => { const has = (k) => ls.some((l) => l.
 const ramya = [{ key: "pellikuthuru", name: "Pellikuthuru", amount: 15000 }, { key: "haldi_bride", name: "Bride Haldi", amount: 20000 }, { key: "wedding", name: "Wedding", amount: 70000 }, { key: "reception", name: "Reception - 4 persons", amount: 35000 }];
 const left = items.filter((i) => !taken(i, ramya)).map((i) => i.name + "|" + i.label);
 assert.ok(!left.some((x) => /^Wedding|^Pellikuthuru|^Bride Haldi|^Reception/.test(x)), "chosen events are not offered again");
-for (const n of ["Engagement - Essential|Essential", "Sangeeth|Full Coverage · 4-member team", "Mehandi|Essential Coverage", "Albums|100 sheets", "Pre-Wedding|Photos"]) assert.ok(left.includes(n), n + " offered");
+for (const n of ["Engagement - Essential|Essential", "Sangeeth|Full Coverage · 4-member team", "Mehandi|Essential Coverage", "Albums|2 albums", "Pre-Wedding|Photos"]) assert.ok(left.includes(n), n + " offered");
 const eng = items.find((i) => i.key === "engagement" && i.label === "Essential"); assert.equal(eng.amount, 20000); assert.ok(eng.services[0].includes("Cinematic Video"));
 
 /* a website lead, then the CRM quotation */

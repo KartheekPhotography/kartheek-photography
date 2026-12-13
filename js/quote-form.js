@@ -22,23 +22,29 @@
   const radio = (name, value, label, extra = '') =>
     `<label class="opt${extra}"><input type="radio" name="${name}" value="${value}"${extra ? ' checked tabindex="-1"' : ''}><span>${esc(label)}</span></label>`;
 
+  /* bullet points under an event or option: { tag?, points: [...], hint? } or a plain list */
+  const ptsHtml = (mv) => { if (!mv) return ''; if (typeof mv === 'string') return esc(mv); if (Array.isArray(mv)) mv = { points: mv };
+    return `${mv.tag ? `<span class="cov-tag">${esc(mv.tag)}</span>` : ''}<ul class="cov-pts">${mv.points.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${mv.hint ? `<p class="cov-hint">${esc(mv.hint)}</p>` : ''}`; };
+
   panelsBox.innerHTML = CFG.EVENTS.map(ev => {
     let body = '', title = ev.label;
     if (ev.kind === 'choice') {
-      title = ev.key === 'albums' ? 'Album size' : `${ev.label} coverage`;
-      body = `<div class="opts">${ev.options.map(o => radio(ev.key + '_opt', o.value, o.label)).join('')}</div>`;
+      title = ev.key === 'albums' ? 'Albums' : `${ev.label} coverage`;
+      body = `<div class="opts"${ev.stepper ? ' hidden' : ''}>${ev.options.map(o => radio(ev.key + '_opt', o.value, o.label)).join('')}</div>`;
+      /* Albums: a − / + counter (1 to 4) that sets the hidden choice above */
+      if (ev.stepper) body += `<div class="alb-step"><button type="button" class="alb-btn" data-alb="-1" aria-label="One album less">−</button><span class="alb-n" data-alb-n aria-live="polite"></span><button type="button" class="alb-btn" data-alb="1" aria-label="One album more">+</button></div>`;
       if (ev.messages) body += `<div class="note msg" data-msg hidden></div>`;
       if (ev.compare) body += `<button type="button" class="linkbtn" data-compare>${esc(CFG.COMPARE.link)}</button>`;
       if (ev.key === 'albums') body += `<p class="note">${esc(CFG.COPY.albumsNote)}</p>`;
     } else if (ev.kind === 'fixed') {
       title = `${ev.label} coverage`;
-      body = `<div class="opts">${radio(ev.key + '_opt', 'fixed', ev.fixed, ' locked')}</div>` + (ev.note ? `<p class="note">${esc(ev.note)}</p>` : '');
+      body = `<div class="opts">${radio(ev.key + '_opt', 'fixed', ev.fixed, ' locked')}</div>` + (ev.points ? `<div class="note msg">${ptsHtml(ev.points)}</div>` : ev.note ? `<p class="note">${esc(ev.note)}</p>` : '');
     } else if (ev.kind === 'multi') {
       title = 'Pre-Wedding shoot';
       // One choice, like the CRM: Photos, Cinematic Video, or both. Tapping another simply switches; nothing is ever disabled.
       const picks = [...ev.options.map(o => ({ v: o.id, label: o.label })), { v: 'both', label: ev.options.map(o => o.label).join(' + ') }];
       body = `<div class="opts">${picks.map(c => `<label class="opt"><input type="radio" name="${ev.key}_pick" value="${c.v}" data-pick><span>${esc(c.label)}</span></label>`).join('')}</div>` +
-        `<p class="note">${esc(CFG.COPY.preweddingNote)}</p>`;
+        (ev.points ? `<div class="note msg" data-msg hidden></div>` : '') + `<p class="note">${esc(CFG.COPY.preweddingNote)}</p>`;
     } else if (ev.kind === 'haldi') {
       body = `<div class="opts">${ev.options.map(o => `<label class="opt"><input type="checkbox" data-opt="${o.id}"><span>${esc(o.label)}</span></label>`).join('')}</div>` +
         `<div data-haldi-notes></div>`;
@@ -64,6 +70,9 @@
   // Each expanded event panel can be removed directly; the source chip at the
   // top is the single source of truth, so unchecking it also hides this panel.
   panelsBox.addEventListener('click', e => {
+    const step = e.target.closest('[data-alb]');   // Albums − / +
+    if (step) { const rs = [...step.closest('.panel').querySelectorAll('input[type=radio]')], k = Math.max(0, rs.findIndex((r) => r.checked)), n = Math.min(rs.length - 1, Math.max(0, k + +step.dataset.alb));
+      if (n !== k) { rs[n].checked = true; rs[n].dispatchEvent(new Event('change', { bubbles: true })); } return; }
     const remove = e.target.closest('[data-remove-event]');
     if (!remove) return;
     const key = remove.dataset.removeEvent;
@@ -218,14 +227,23 @@
       if (!on) continue;
       if (ev.messages) {                          // message under the chosen coverage (form only)
         const r = p.querySelector('input[type=radio]:checked'), m = p.querySelector('[data-msg]');
-        m.hidden = !r; const mv = r ? ev.messages[r.value] : null;   // the points for Essential / Signature
-        m.innerHTML = !mv ? '' : typeof mv === 'string' ? esc(mv) : `${mv.tag ? `<span class="cov-tag">${esc(mv.tag)}</span>` : ''}<ul class="cov-pts">${mv.points.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${mv.hint ? `<p class="cov-hint">${esc(mv.hint)}</p>` : ''}`;
+        m.hidden = !r; const mv = r ? ev.messages[r.value] : null;   // the points for the chosen option (Essential / Signature, album size)
+        m.innerHTML = ptsHtml(mv);
+      }
+      if (ev.stepper) {                           // Albums: start at 1, show the count, stop at 1 and 4
+        const rs = [...p.querySelectorAll('input[type=radio]')]; let k = rs.findIndex((r) => r.checked);
+        if (k < 0) { k = 0; rs[0].checked = true; }
+        p.querySelector('[data-alb-n]').textContent = ev.options[k].label;
+        p.querySelector('[data-alb="-1"]').disabled = k === 0; p.querySelector('[data-alb="1"]').disabled = k === rs.length - 1;
+      }
+      if (ev.kind === 'multi' && ev.points) {     // Pre-Wedding: points for Photos, Video, or both
+        const r = p.querySelector('input[data-pick]:checked'), m = p.querySelector('[data-msg]');
+        m.hidden = !r; m.innerHTML = !r ? '' : ptsHtml(r.value === 'both' ? Object.values(ev.points).flat() : ev.points[r.value]);
       }
       if (ev.kind === 'haldi') {                  // notes only: options are never disabled, a tap switches instead (see 'change' below)
         p.querySelectorAll('input[data-opt]').forEach(i => { i.disabled = false; });
-        const notes = new Set();
-        ev.options.forEach(o => { if (p.querySelector(`[data-opt=${o.id}]`).checked && o.note) notes.add(o.note); });
-        p.querySelector('[data-haldi-notes]').innerHTML = [...notes].map(n => `<p class="note">${esc(n)}</p>`).join('');
+        const on = ev.options.filter(o => p.querySelector(`[data-opt=${o.id}]`).checked), pts = [...new Set(on.flatMap(o => o.points || []))];
+        p.querySelector('[data-haldi-notes]').innerHTML = pts.length ? `<div class="note msg">${ptsHtml(pts)}</div>` : on.filter(o => o.note).map(o => `<p class="note">${esc(o.note)}</p>`).join('');
       }
     }
     if (budgetBox) budgetBox.hidden = runningTotal(getSelection()) < BUDGET_FROM;   // the choice is kept if it hides and shows again

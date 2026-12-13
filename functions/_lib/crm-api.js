@@ -274,7 +274,7 @@ function deliverablesForLine(l) {
   if (key === "haldi" || key.startsWith("haldi")) return [P("Edited pictures"), V("Haldi video")];
   if (key === "wedding") return [V("Wedding highlights video"), P("Edited pictures"), V("Full wedding video")];
   if (key === "mehandi" || key === "sangeeth") return [V("Cinematic video"), P("Edited pictures")];
-  if (key === "albums") { const n = /three|\b3\b/i.test(txt) ? 3 : /two|\b2\b/i.test(txt) ? 2 : 1; return [["album", `${n} ${n > 1 ? "Albums" : "Album"}`]]; }
+  if (key === "albums") { const n = /four|\b4\b/i.test(txt) ? 4 : /three|\b3\b/i.test(txt) ? 3 : /two|\b2\b/i.test(txt) ? 2 : 1; return [["album", `${n} ${n > 1 ? "Albums" : "Album"}`]]; }
   return [];
 }
 

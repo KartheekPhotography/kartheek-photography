@@ -2115,3 +2115,10 @@ input[aria-invalid="true"], button[aria-invalid="true"] {
 .panel .msg .cov-pts li{position:relative;padding-left:20px}
 .panel .msg .cov-pts li:before{content:"✓";position:absolute;left:0;color:var(--amber)}
 .panel .msg .cov-hint{margin:6px 0 0;opacity:.8;font-size:.92em}
+/* Albums: − 2 albums + */
+.panel .alb-step{display:inline-flex;align-items:center;gap:6px;padding:5px;border:1px solid var(--line);border-radius:999px;margin-top:4px}
+.panel .alb-btn{width:44px;height:44px;border-radius:50%;border:1px solid rgba(224,169,109,.45);background:rgba(224,169,109,.08);color:var(--amber);font-size:22px;line-height:1;cursor:pointer;transition:background .2s,opacity .2s}
+.panel .alb-btn:active{transform:scale(.94)}
+.panel .alb-btn:disabled{opacity:.3;cursor:default}
+.panel .alb-n{min-width:96px;text-align:center;font-size:16px;color:var(--fg)}
+.panel .opts[hidden]{display:none}
