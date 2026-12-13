@@ -30,6 +30,9 @@ export const refreshLines = (lines) => { let changed = false; const out = (Array
 let ran = false;
 export async function runWordingUpdate(env) {
   if (ran) return; ran = true;
+  try { await doUpdate(env); } catch (e) { ran = false; throw e; }   /* if it failed, try again on the next request */
+}
+async function doUpdate(env) {
   const done = await env.DB.prepare(`SELECT value FROM crm_settings WHERE key=?`).bind(DONE).first().catch(() => null);
   if (done) return;
   const now = new Date().toISOString(), stmts = [], bak = (t, id, v) => env.DB.prepare(`INSERT OR IGNORE INTO crm_settings (key, value, updated_at) VALUES (?, ?, ?)`).bind(`wording_v2_bak:${t}:${id}`, v, now);
