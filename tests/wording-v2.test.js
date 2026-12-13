@@ -15,7 +15,7 @@ const CUSTOM = { key: "", name: "Post-Wedding Shoot", services: ["Beach shoot"],
 const ALB = { key: "albums", name: "Albums", services: ["Two Premium Albums (50 Sheets each)"], amount: 35000 };
 await db.prepare(`INSERT INTO quote_sessions (session_id, customer_name, customer_phone, customer_email, event_location) VALUES ('S', 'Old Couple', '9000000000', 'o@example.com', 'Hyd')`).run();
 await db.prepare(`INSERT INTO quotes (id, access_token_hash, session_id, customer_name, customer_phone, customer_email, event_location, event_date, selection_json, quote_json, expires_at, updated_at) VALUES ('w1','h','S','Old Couple','9000000000','o@example.com','Hyd','2027-01-10','{}',?,'9999-12-31 00:00:00','2026-12-01 10:00:00')`).bind(JSON.stringify({ total: 138000, lines: [OLD_ENG2, OLD_WED, OLD_PRE] })).run();
-await db.prepare(`INSERT INTO crm_quotes (id, session_id, version, status, lines_json, subtotal, total, created_at, updated_at) VALUES ('c1','S',1,'sent',?,0,0,'2026-12-01','2026-12-01')`).bind(JSON.stringify([OLD_REC4_NOKEY, MINE, CUSTOM, ALB, OLD_ENG2])).run().catch(async (e) => { console.log("crm_quotes insert:", e.message); throw e; });
+await db.prepare(`INSERT INTO crm_quotes (id, session_id, version, status, lines_json, subtotal, total, created_at, updated_at) VALUES ('c1','S',1,'sent',?,0,0,'2026-12-01','2026-12-01')`).bind(JSON.stringify({ lines: [OLD_REC4_NOKEY, MINE, CUSTOM, ALB, OLD_ENG2], terms: ['t1'], installments: 3, schedule: null })).run().catch(async (e) => { console.log("crm_quotes insert:", e.message); throw e; });
 const r = await raw("GET", "overview");
 t("CRM still answers", r.status === 200, r.status);
 const w = JSON.parse((await db.prepare(`SELECT quote_json FROM quotes WHERE id='w1'`).first()).quote_json);
@@ -23,7 +23,8 @@ t("website quote: Engagement renamed to Essential, new points, amount kept", w.l
 t("website quote: Wedding new points", w.lines[1].services.includes("A full-length video of your entire wedding"), w.lines[1]);
 t("website quote: Pre-Wedding (both) new points", w.lines[2].services.length === 6 && w.lines[2].services[0] === "Unlimited, professionally edited photographs", w.lines[2]);
 t("website quote: total untouched", w.total === 138000);
-const c = JSON.parse((await db.prepare(`SELECT lines_json FROM crm_quotes WHERE id='c1'`).first()).lines_json);
+const cj = JSON.parse((await db.prepare(`SELECT lines_json FROM crm_quotes WHERE id='c1'`).first()).lines_json), c = cj.lines;
+t("CRM quote: terms and installments kept", cj.terms[0] === 't1' && cj.installments === 3, cj);
 t("CRM quote: Reception 4 persons without key -> Signature", c[0].name === "Reception - Signature" && c[0].services[0] === "Covered by 4 professionals", c[0]);
 t("CRM quote: my own Mehandi wording is kept", JSON.stringify(c[1]) === JSON.stringify(MINE), c[1]);
 t("CRM quote: custom event untouched", JSON.stringify(c[2]) === JSON.stringify(CUSTOM), c[2]);
@@ -31,10 +32,10 @@ t("CRM quote: albums untouched", JSON.stringify(c[3]) === JSON.stringify(ALB), c
 t("CRM quote: Engagement updated", c[4].name === "Engagement - Essential", c[4]);
 const bak = await db.prepare(`SELECT COUNT(*) AS n FROM crm_settings WHERE key LIKE 'wording_v2_bak:%'`).first();
 t("a backup copy of each changed quotation is kept", bak.n === 2, bak);
-const done = await db.prepare(`SELECT value FROM crm_settings WHERE key='wording_v2_done'`).first();
+const done = await db.prepare(`SELECT value FROM crm_settings WHERE key='wording_v2b_done'`).first();
 t("marked done (2 quotations)", done && done.value === "2", done);
 // runs once only: put an old line back, it is not changed again
-await db.prepare(`UPDATE crm_quotes SET lines_json=? WHERE id='c1'`).bind(JSON.stringify([OLD_ENG2])).run();
+await db.prepare(`UPDATE crm_quotes SET lines_json=? WHERE id='c1'`).bind(JSON.stringify({ lines: [OLD_ENG2] })).run();
 await raw("GET", "overview");
-t("runs only once", JSON.parse((await db.prepare(`SELECT lines_json FROM crm_quotes WHERE id='c1'`).first()).lines_json)[0].name === "Engagement - 2 persons");
+t("runs only once", JSON.parse((await db.prepare(`SELECT lines_json FROM crm_quotes WHERE id='c1'`).first()).lines_json).lines[0].name === "Engagement - 2 persons");
 console.log(n + " passed");
