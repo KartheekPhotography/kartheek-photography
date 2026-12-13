@@ -10,7 +10,7 @@
 
   /* Points shown under Engagement / Reception once Essential or Signature is picked */
   const COVERAGE_MESSAGES = {
-    2: { points: ['2-member team, in our hybrid style', 'Traditional and candid photography', 'Cinematic video'],
+    2: { points: ['2-member team, in our hybrid style', 'Traditional and candid photography and videography', 'Coverage of all the key moments of your event'],
          hint: 'Expecting 200+ guests? Signature is the better fit.' },
     4: { tag: 'Best for 200+ guests',
          points: ['4-member team, with a dedicated candid photographer', 'Traditional and candid photography and videography', 'Complimentary drone coverage', 'Highlights video', 'Wider coverage of your guests'] }
