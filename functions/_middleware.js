@@ -89,7 +89,7 @@ export async function onRequest(context) {
   // CRM host routing
   if (isCrmHost) {
     // Allow CRM routes
-    const allowedPrefixes = ["/crm/", "/.well-known/", "/src/effects/", "/api/auth/", "/api/crm/", "/_static/", "/favicon", "/logo", "/assets/"];
+    const allowedPrefixes = ["/crm/", "/.well-known/", "/src/effects/", "/js/vendor/",   /* js/vendor: the PDF reader used for "Quote image" */ "/api/auth/", "/api/crm/", "/_static/", "/favicon", "/logo", "/assets/"];
     const isAllowed = allowedPrefixes.some(p => path.startsWith(p)) || path === "/";
 
     if (!isAllowed) {
