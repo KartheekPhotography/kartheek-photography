@@ -10,6 +10,7 @@ import pdf from "./pdf.js";
 import { buildCatalog, termsFor } from "./catalog.js";
 import { notify, getPrefs, setPrefs, runReminders } from "./notify.js";
 import { normPhone, normEmail } from "./lead-match.js";
+import { runWordingUpdate } from "./wording-v2.js";
 
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store, private" } });
 const fail = (status, code, message) => json(status, { success: false, code, message: message || code });
@@ -1352,6 +1353,7 @@ async function orderStages(env, bookingId, ids) {
 
 export async function handle({ request, env, params }) {
   if (!env.DB) return fail(503, "d1_not_configured");
+  await runWordingUpdate(env).catch((e) => console.error("wording update", e));   /* one-time: old quotations get the new wording */
   const seg = (Array.isArray(params.path) ? params.path : [params.path]).filter(Boolean);
   const m = request.method;
   let body = {};

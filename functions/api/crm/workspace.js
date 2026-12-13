@@ -1,6 +1,7 @@
 /* Google-Sheets-style CRM workspace data. Read-only aggregation over the existing D1 records. */
 import { json } from "../../_lib/db.js";
 import { normPhone, normEmail } from "../../_lib/lead-match.js";
+import { runWordingUpdate } from "../../_lib/wording-v2.js";
 
 const LEADS_SQL = `SELECT
         qs.session_id, qs.customer_name, qs.customer_phone, qs.customer_email,
@@ -26,6 +27,7 @@ const LEADS_SQL_NO_INTEREST = LEADS_SQL_NO_SOURCE.replace(", lc.interest, lc.int
 
 export async function onRequestGet({ env }) {
   try {
+    await runWordingUpdate(env).catch((e) => console.error("wording update", e));   /* one-time: old quotations get the new wording */
     const [sessions, quotes, events, revisions, crmQuotes, contactInfo, binned] = await Promise.all([
       env.DB.prepare(LEADS_SQL).all().catch(async (e) => {
         /* Migration 0014 (lead_source) or 0012 (interest columns) not applied yet: still return the leads, just without those fields. */
