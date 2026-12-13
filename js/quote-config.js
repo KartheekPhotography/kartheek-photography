@@ -13,7 +13,7 @@
     2: { points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional and candid photography and videography', 'Every key moment of your event, beautifully covered'],
          hint: 'Expecting 200+ guests? Signature is the better fit.' },
     4: { tag: 'Best for 200+ guests',
-         points: ['Covered by 4 professionals', 'Traditional and candid photography and videography', 'Complimentary aerial drone coverage', 'A cinematic highlights film', 'Wider coverage of your guests and every moment'] }
+         points: ['Covered by 4 professionals', 'Traditional and candid photography and videography', 'Complimentary aerial drone coverage', 'A cinematic highlights video', 'Wider coverage of your guests and every moment'] }
   };
 
   const CFG = {
@@ -60,7 +60,7 @@
       { key: 'sangeeth', label: 'Sangeeth', kind: 'fixed', fixed: 'Full Coverage · 4-member team',
         points: ['Covered by 4 professionals', 'Traditional and candid photography and videography', 'Cinematic video coverage', 'Every performance and celebration, captured from every angle'] },
       { key: 'wedding', label: 'Wedding', kind: 'fixed', fixed: 'Signature Coverage',
-        points: ['Covered by 4 professionals', 'Complete coverage of every wedding ritual', 'Traditional and candid photography and videography', 'Complimentary aerial drone coverage', 'A cinematic wedding highlights film'] },
+        points: ['Covered by 4 professionals', 'Complete coverage of every wedding ritual', 'Traditional and candid photography and videography', 'Complimentary aerial drone coverage', 'A cinematic wedding highlights video'] },
       { key: 'reception', label: 'Reception', kind: 'choice',
         options: [{ value: 2, label: 'Essential' }, { value: 4, label: 'Signature' }],
         messages: COVERAGE_MESSAGES },
