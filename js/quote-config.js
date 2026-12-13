@@ -44,27 +44,27 @@
         options: [{ value: 2, label: 'Essential' }, { value: 4, label: 'Signature' }],
         messages: COVERAGE_MESSAGES },
       { key: 'prewedding', label: 'Pre-Wedding', kind: 'multi',
-        points: { photos: ['Unlimited, professionally edited photographs', 'A curated photo slideshow film', 'A personalised Pre-Wedding magazine', 'A personalised wedding invitation design'],
-                  video: ['A cinematic video song, with aerial drone shots', 'A save-the-date film'] },
+        points: { photos: ['Unlimited, professionally edited photographs', 'A curated photo slideshow video', 'A personalised Pre-Wedding magazine', 'A personalised wedding invitation design'],
+                  video: ['A cinematic video song, with aerial drone shots', 'A save-the-date video'] },
         options: [{ id: 'photos', label: 'Photos' }, { id: 'video', label: 'Cinematic Video' }] },
-      { key: 'pellikuthuru', label: 'Pellikuthuru', kind: 'fixed', fixed: 'Essential Coverage', points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional photography and videography', 'Every key moment of the ritual, beautifully covered'] },
-      { key: 'pellikoduku',  label: 'Pellikoduku',  kind: 'fixed', fixed: 'Essential Coverage', points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional photography and videography', 'Every key moment of the ritual, beautifully covered'] },
+      { key: 'pellikuthuru', label: 'Pellikuthuru', kind: 'fixed', fixed: 'Essential Coverage', points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional photography and videography, with candid moments in our hybrid style', 'Every key moment of your event, beautifully covered'] },
+      { key: 'pellikoduku',  label: 'Pellikoduku',  kind: 'fixed', fixed: 'Essential Coverage', points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional photography and videography, with candid moments in our hybrid style', 'Every key moment of your event, beautifully covered'] },
       { key: 'haldi', label: 'Haldi', kind: 'haldi',
         options: [
           { id: 'bride',  label: 'Bride Haldi',  points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional and candid photography and videography', 'Cinematic video coverage'] },
           { id: 'groom',  label: 'Groom Haldi',  points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional and candid photography and videography', 'Cinematic video coverage'] },
-          { id: 'couple', label: 'Couple Haldi', points: ['A team of 4 professionals', 'Traditional and candid photography and videography', 'Cinematic video coverage'] }
+          { id: 'couple', label: 'Couple Haldi', points: ['Covered by 4 professionals', 'Complete candid and traditional photography and videography, with a dedicated team for each', 'Cinematic video coverage'] }
         ] },
       { key: 'mehandi',  label: 'Mehandi',  kind: 'fixed', fixed: 'Essential Coverage',
         points: ['A team of 2 professionals', 'Candid photography and videography', 'Cinematic video coverage'] },
       { key: 'sangeeth', label: 'Sangeeth', kind: 'fixed', fixed: 'Full Coverage · 4-member team',
-        points: ['Covered by 4 professionals', 'Traditional and candid photography and videography', 'Cinematic video coverage', 'Every performance and celebration, captured from every angle'] },
+        points: ['Covered by 4 professionals', 'Complete candid and traditional photography and videography, with a dedicated team for each', 'Cinematic video coverage', 'Every performance and celebration, captured from every angle'] },
       { key: 'wedding', label: 'Wedding', kind: 'fixed', fixed: 'Signature Coverage',
-        points: ['Covered by 4 professionals', 'Complete coverage of every wedding ritual', 'Traditional and candid photography and videography', 'Complimentary aerial drone coverage', 'A cinematic wedding highlights video'] },
+        points: ['Covered by 4 professionals', 'Complete coverage of every wedding ritual', 'Complete candid and traditional photography and videography, with a dedicated team for each', 'Complimentary aerial drone coverage', 'A cinematic wedding highlights video', 'A full-length video of your entire wedding'] },
       { key: 'reception', label: 'Reception', kind: 'choice',
         options: [{ value: 2, label: 'Essential' }, { value: 4, label: 'Signature' }],
         messages: COVERAGE_MESSAGES },
-      { key: 'vratham',      label: 'Vratham',      kind: 'fixed', fixed: 'Essential Coverage', points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional photography and videography', 'Every key moment of the ritual, beautifully covered'] },
+      { key: 'vratham',      label: 'Vratham',      kind: 'fixed', fixed: 'Essential Coverage', points: ['A team of 2 professionals, in our signature hybrid style', 'Traditional photography and videography, with candid moments in our hybrid style', 'Every key moment of your event, beautifully covered'] },
       { key: 'albums', label: 'Albums', kind: 'choice', stepper: true,
         options: [{ value: 50, label: '1 album' }, { value: 100, label: '2 albums' }, { value: 150, label: '3 albums' }, { value: 200, label: '4 albums' }] }
     ],
@@ -135,7 +135,7 @@
       { when: 'wedding',  text: 'For your convenience, the total amount is divided into {n} comfortable installments, as outlined in this quotation.' },
       { when: 'always',   text: 'Travel is included for all events except the pre-wedding shoot. For the pre-wedding shoot, travel and stay arrangements are taken care of by the client.' },
       { when: 'prewedding_both', text: 'When both photography and videography are selected, a minimum of 2 days is required to cover the pre-wedding shoot.' },
-      { when: 'always',   text: 'Every photograph is professionally colour-graded and retouched, and every film is delivered in 4K, with all edited photos and videos on a pen drive at the time of album delivery.' }
+      { when: 'always',   text: 'Every photograph is professionally colour-graded and retouched, and every video is delivered in 4K, with all edited photos and videos on a pen drive at the time of album delivery.' }
     ],
 
     /* ---------- PDF DESIGN ---------- */
