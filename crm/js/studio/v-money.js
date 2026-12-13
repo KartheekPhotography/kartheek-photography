@@ -167,10 +167,10 @@ async function quoteEditor(id) {
         const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); await pg.render({ canvasContext: cx, viewport: vp }).promise;
         const blob = await new Promise((r) => cv.toBlob(r, "image/png")); files.push(new File([blob], `${base}${doc.numPages > 1 ? "-" + i : ""}.png`, { type: "image/png" }));
       }
-      /* phone: share straight to Instagram / WhatsApp; otherwise download */
-      if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files, title: base }); return; } catch (er) { if (er && er.name === "AbortError") return; } }
-      for (const f of files) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
-    }, "Quote image ready");
+      /* every page is saved to the phone (Downloads / gallery) first, then the share sheet opens for WhatsApp / Instagram */
+      for (const f of files) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
+      if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files, title: base }); } catch {} }
+    }, "Quote images saved to your phone");
     $("#qp", page).onclick = async (e) => { try { await save(); } catch (er) { return toast(errMsg(er), true); } pdf(`/quotes/${id}/pdf`, `Quotation_${(c.name || "client").replace(/\W+/g, "_")}.pdf`); };
     $("#qw", page).onclick = () => waCompose({ phone: c.phone, name: c.name, title: "Quotation on WhatsApp", text: `Hi ${c.name}, thank you for considering Kartheek Photography. Please find your quotation${q.event_date ? " for " + fdate(q.event_date) : ""}. (PDF attached)` });
     $("#qm", page).onclick = async (e) => { if (!c.email) return toast("No email on file — download the PDF instead.", true); if (!(await confirmBox({ title: "Email this quotation?", message: `Sends the quotation PDF to ${esc(c.email)} with the current amounts${dt.value !== "none" ? " and discount" : ""}.`, confirm: "Send email" }))) return; act(e.currentTarget, async () => { await save(); await api.post(`/quotes/${id}/send`, {}); reload(); }, "Quotation emailed"); };
