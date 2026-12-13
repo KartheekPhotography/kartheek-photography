@@ -135,7 +135,11 @@ function autoRefresh() {
     route(true);
   };
   setInterval(tick, 30000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+  /* Coming back to the app (from recent apps, a notification, unlocking the phone): refresh at once, and again a moment later
+     in case the phone's network was still waking up. A finger that was down when the app went to the background is forgotten. */
+  const back = () => { if (document.hidden) return; tick(); setTimeout(tick, 2500); };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pressed = false; else back(); });
+  addEventListener("pageshow", back); addEventListener("focus", back); addEventListener("online", back); document.addEventListener("resume", back);
 }
 export function boot() {
   const root = $("#app"); ambient();
