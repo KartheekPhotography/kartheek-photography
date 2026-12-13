@@ -110,7 +110,7 @@
   function layout(client, quote, date) {
     const pages = [new Page()]; let p = pages[0];
     const contentW = W - 2 * M;
-    const colW = [128, 268, contentW - 128 - 268];
+    const colW = [120, contentW - 120 - 96, 96];   // events | services (wide, for the bullet points) | amount
     const PAD = 14, LEAD = 13.5, TBL_SIZE = 9.6;
     const headerH = 34;
 
