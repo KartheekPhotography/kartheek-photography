@@ -153,7 +153,9 @@
     drawHeader();
     quote.lines.forEach(line => {
       const evLines = wrap('medium', line.name, 11, colW[0] - 2 * PAD);
-      const svcLines = line.services.flatMap(s => wrap('regular', s, TBL_SIZE, colW[1] - 2 * PAD));
+      /* two or more services are shown as bullet points (one per point); a single line stays plain */
+    const bul = line.services.length > 1, IND = bul ? 11 : 0;
+    const svcLines = line.services.flatMap(s => wrap('regular', s, TBL_SIZE, colW[1] - 2 * PAD - IND).map((t, k) => ({ t, first: k === 0 })));
       const rows = Math.max(evLines.length, svcLines.length, 1);
       const rowH = rows * LEAD + 2 * 13;
       if (top + rowH > BOTTOM && !firstRowOnPage) {          // continue on a new page, header repeated
@@ -162,7 +164,9 @@
       if (!firstRowOnPage) p.line(M, top, W - M, top, C.line, 0.6);
       const base = top + 13 + 9.5;
       evLines.forEach((l, i) => p.text(l, M + PAD, base + i * LEAD, 'medium', 11, C.ink));
-      svcLines.forEach((l, i) => p.text(l, M + colW[0] + PAD, base + i * LEAD, 'regular', TBL_SIZE, [0.35, 0.33, 0.31]));
+      svcLines.forEach((l, i) => { const y = base + i * LEAD;
+      if (bul && l.first) p.rrect(M + colW[0] + PAD, y - 4.6, 3.4, 3.4, 1.7, { fill: [0.69, 0.52, 0.33] });
+      p.text(l.t, M + colW[0] + PAD + IND, y, 'regular', TBL_SIZE, [0.35, 0.33, 0.31]); });
       p.text('₹ ' + Pricing.formatINR(line.amount), M + contentW - PAD, base, 'medium', 11, C.ink, { align: 'right' });
       top += rowH; firstRowOnPage = false;
     });
