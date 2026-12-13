@@ -286,14 +286,16 @@
   prev = new Set(); refresh();
 
   /* =========================================================
-     4 · Little people for "2 Persons" / "4 Persons" options
+     4 · Little people for team size (Essential 2, Signature 4, haldi)
      ========================================================= */
   panels.querySelectorAll('.opt span').forEach(span => {
-    const m = span.textContent.match(/(\d)\s*Persons/i);
-    if (!m) return;
+    /* team size from the option: Essential = 2, Signature = 4, or "4-member team" in the label */
+    const t = span.textContent, inp = span.previousElementSibling;
+    const n = /\bsignature\b/i.test(t) ? 4 : /\bessential\b/i.test(t) ? 2 : +((t.match(/(\d)-member/i) || [])[1] || (inp && inp.dataset.opt === "couple" ? 4 : inp && /^(bride|groom)$/.test(inp.dataset.opt || "") ? 2 : 0));
+    if (!n) return;
     const ppl = document.createElement('i');
     ppl.className = 'qs-ppl'; ppl.setAttribute('aria-hidden', 'true');
-    ppl.innerHTML = '<i></i>'.repeat(+m[1]);
+    ppl.innerHTML = '<i></i>'.repeat(n);
     span.prepend(ppl);
   });
   panels.addEventListener('change', e => {

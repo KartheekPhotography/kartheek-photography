@@ -2108,3 +2108,10 @@ input[aria-invalid="true"], button[aria-invalid="true"] {
 
 /* The 10-minute timer redraws only itself each second, not the buttons beside it */
 .qcount-time, .form-countdown time { contain: layout paint; }
+
+/* Essential / Signature: points shown under the chosen option */
+.panel .msg .cov-tag{display:inline-block;font-size:10.5px;letter-spacing:1.3px;text-transform:uppercase;color:var(--amber);border:1px solid rgba(224,169,109,.45);border-radius:999px;padding:3px 9px;margin-bottom:8px}
+.panel .msg .cov-pts{list-style:none;margin:0;padding:0;line-height:1.85}
+.panel .msg .cov-pts li{position:relative;padding-left:20px}
+.panel .msg .cov-pts li:before{content:"✓";position:absolute;left:0;color:var(--amber)}
+.panel .msg .cov-hint{margin:6px 0 0;opacity:.8;font-size:.92em}

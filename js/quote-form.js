@@ -27,7 +27,7 @@
     if (ev.kind === 'choice') {
       title = ev.key === 'albums' ? 'Album size' : `${ev.label} coverage`;
       body = `<div class="opts">${ev.options.map(o => radio(ev.key + '_opt', o.value, o.label)).join('')}</div>`;
-      if (ev.messages) body += `<p class="note msg" data-msg hidden></p>`;
+      if (ev.messages) body += `<div class="note msg" data-msg hidden></div>`;
       if (ev.compare) body += `<button type="button" class="linkbtn" data-compare>${esc(CFG.COMPARE.link)}</button>`;
       if (ev.key === 'albums') body += `<p class="note">${esc(CFG.COPY.albumsNote)}</p>`;
     } else if (ev.kind === 'fixed') {
@@ -218,7 +218,8 @@
       if (!on) continue;
       if (ev.messages) {                          // message under the chosen coverage (form only)
         const r = p.querySelector('input[type=radio]:checked'), m = p.querySelector('[data-msg]');
-        m.hidden = !r; m.textContent = r ? ev.messages[r.value] : '';
+        m.hidden = !r; const mv = r ? ev.messages[r.value] : null;   // the points for Essential / Signature
+        m.innerHTML = !mv ? '' : typeof mv === 'string' ? esc(mv) : `${mv.tag ? `<span class="cov-tag">${esc(mv.tag)}</span>` : ''}<ul class="cov-pts">${mv.points.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${mv.hint ? `<p class="cov-hint">${esc(mv.hint)}</p>` : ''}`;
       }
       if (ev.kind === 'haldi') {                  // notes only: options are never disabled, a tap switches instead (see 'change' below)
         p.querySelectorAll('input[data-opt]').forEach(i => { i.disabled = false; });
