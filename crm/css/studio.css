@@ -553,3 +553,9 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
   .ms>.mv{order:0;flex-direction:row;align-self:flex-start}
   .ms:has(>.mv) .t{flex-basis:calc(100% - 126px)}
 }
+/* Add events: ticked events (several at once) */
+#pkl .pk{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:10px;border-radius:50%;border:1.5px solid rgba(239,234,226,.28);flex:none;transition:background .15s,border-color .15s}
+#pkl .pk .ic{width:13px;height:13px;opacity:0;transition:opacity .15s}
+#pkl .nrow.sel{background:rgba(224,169,109,.14);box-shadow:inset 0 0 0 1px rgba(224,169,109,.5)}
+#pkl .nrow.sel .pk{background:#e0a96d;border-color:#e0a96d;color:#141210}#pkl .nrow.sel .pk .ic{opacity:1}
+#pkl .nrow.has .t span{color:#e0a96d}

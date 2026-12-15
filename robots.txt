@@ -2,5 +2,6 @@ User-agent: *
 Allow: /
 Disallow: /crm/
 Disallow: /api/
+Disallow: /doc/
 
 Sitemap: https://kartheekphotography.com/sitemap.xml

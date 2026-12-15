@@ -34,9 +34,9 @@ register("overview", async () => {
   const conv = tot ? Math.round((pl.find((p) => p.s === "Booked").n / tot) * 100) : 0;
   const hotCalls = (o.hot_leads || []).filter((l) => !l.booking_id && (l.interest === "Hot" || isActive(l))).sort((a, b) => (isActive(b) - isActive(a)) || ((b.interest === "Hot") - (a.interest === "Hot"))).slice(0, 6);
   const att = [
-    ...hotCalls.map((l) => ({ ic: "phone", t: `${isActive(l) ? "Back on website" : "Hot lead"} · ${l.customer_name || "Lead"}`, s: `${l.interest ? l.interest + " · " : ""}${l.lead_status}${isActive(l) ? " · " + ago(l.last_activity_at) : ""}${l.interest_note ? " · " + l.interest_note : ""}`, bad: isActive(l), h: "/leads?open=" + encodeURIComponent(l.session_id) })),
+    ...hotCalls.map((l) => ({ ic: "phone", t: `${isActive(l) ? "Back on website" : "Hot lead"} · ${l.customer_name || "Lead"}`, s: `${l.interest ? l.interest + " · " : ""}${l.lead_status}${isActive(l) ? " · " + ago(l.last_activity_at) : ""}${l.interest_note ? " · " + l.interest_note : ""}`, bad: isActive(l), h: "/leads?from=overview&open=" + encodeURIComponent(l.session_id) })),
     ...o.due_milestones.map((m) => ({ ic: "rupee", t: `${m.client_name} · ${m.label}`, s: `${inr(m.due)} ${m.overdue ? "overdue since " : "due "}${fshort(m.due_date)}`, bad: m.overdue, h: "/bookings/" + m.booking_id })),
-    ...o.followups.map((f) => ({ ic: "phone", t: `Follow up · ${f.customer_name || "Lead"}`, s: `${f.lead_status || "New"} · due ${fshort(f.due_on)}`, bad: daysTo(f.due_on) < 0, h: "/leads?open=" + encodeURIComponent(f.session_id) })),
+    ...o.followups.map((f) => ({ ic: "phone", t: `Follow up · ${f.customer_name || "Lead"}`, s: `${f.lead_status || "New"} · due ${fshort(f.due_on)}`, bad: daysTo(f.due_on) < 0, h: "/leads?from=overview&open=" + encodeURIComponent(f.session_id) })),
     ...o.deliverables_due.map((d) => ({ ic: "cam", t: d.title, s: `${d.booking_title} · due ${fshort(d.due_date)}`, bad: daysTo(d.due_date) < 0, h: "/bookings/" + d.booking_id }))];
   const kp = (l, v, s, fmt = "") => `<div class="gl kpi hv rv"><span class="mo">${l}</span><div class="v" data-count="${v}" ${fmt}>0</div><div class="s">${s}</div></div>`;
   const cm = o.cost_mix.map((c, i) => ({ v: c.total, n: CN[c.component] || c.component })), cmT = cm.reduce((a, c) => a + c.v, 0);
@@ -132,13 +132,13 @@ function openFilters(onApply) { if (document.querySelector('[data-okey="filters"
 }
 /* Filter chips with their counts (New 2, Contacted 4… / Hot, Warm…), built from the current rows so they can be redrawn after any change. */
 /* Redraw the table AND the counts, so a WhatsApp / Call / status change shows at once, without refreshing the page. */
-function redrawLeads() { const lt = $("#lt"); if (!lt) return; lt.innerHTML = leadTable(); const fb = $("#lfb"), ac = $("#lac"); if (fb) fb.innerHTML = fbarHtml(); if (ac) ac.innerHTML = achipsHtml(); }
+function redrawLeads() { const lt = $("#lt"); if (!lt) return; lt.innerHTML = leadTable(); const vw = $("#lvw"); if (vw) vw.innerHTML = viewsHtml(); const fb = $("#lfb"), ac = $("#lac"); if (fb) fb.innerHTML = fbarHtml(); if (ac) ac.innerHTML = achipsHtml(); }
 const loadLeads = async () => { const w = await api.get("/workspace"); L.rows = (w.leads || []).filter((x) => inRange("leads", x.last_activity_at || x.first_seen_at)); L.quotes = w.quotes || []; L.revisions = w.revisions || []; };
 register("leads", async ({ q }) => {
   setHead("Enquiries", "Leads", rangeSeg("leads") + `<button type="button" class="btn s lh-act" data-lnew>${ic("plus")} New enquiry</button><button type="button" class="btn ghost s lh-act" data-lexp title="Download every lead as a file that opens in Google Sheets or Excel">${ic("down")} Export</button>`);
   await loadLeads();
   return { html: `<div class="lacts rv"><button type="button" class="btn" data-lnew>${ic("plus")} New enquiry</button><button type="button" class="btn ghost" data-lexp>${ic("down")} Export</button></div><div class="bar rv"><div class="sfield grow">${ic("search")}<input class="in" id="lq" placeholder="Search name, phone, email, location…" value="${esc(L.q)}"></div><div class="fbar" id="lfb">${fbarHtml()}</div></div>
-  <div class="achips rv" id="lac">${achipsHtml()}</div><div id="lt"></div>`,
+  <div class="chips scroll rv" id="lvw" style="margin-bottom:12px">${viewsHtml()}</div><div class="achips rv" id="lac">${achipsHtml()}</div><div id="lt"></div>`,
     after(page) { S.live = async () => { if ($("#lt tr.open")) return; const before = JSON.stringify([L.rows, L.quotes]); await loadLeads(); if (JSON.stringify([L.rows, L.quotes]) !== before) redrawLeads(); };   /* redraw only when something actually changed */   /* the auto-refresh updates the rows in place: search text, filters and scroll stay as they are */
       $$("[data-lexp]").forEach((ex) => (ex.onclick = () => exportLeads(ex))); const draw = () => redrawLeads(); draw();
       $("#lq", page).oninput = (e) => { L.q = e.target.value; draw(); }; 
@@ -149,15 +149,34 @@ register("leads", async ({ q }) => {
         if (e.target.closest("[data-clrf]")) { L.f = {}; saveView(); draw(); } };
       $$("[data-lnew]").forEach((b) => (b.onclick = () => newEnquiry()));
       $("#lt", page).onclick = async (e) => { const wb = e.target.closest("[data-wa]"); if (wb) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === wb.dataset.wa); if (l) quickWhatsApp(l); return; } const cl = e.target.closest("[data-call]"); if (cl) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === cl.dataset.call); if (l) quickCall(l); return; } const mb = e.target.closest("[data-more]"); if (mb) { e.stopPropagation(); slideDetails(mb.closest("tr"), mb); return; } const cb = e.target.closest("[data-copy]"); if (cb) { e.stopPropagation(); copyText(cb.dataset.copy); return; } const d = e.target.closest("[data-del]"); if (d) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === d.dataset.del); if (l && await deleteLead(l)) draw(); return; } const r = e.target.closest("[data-sid]"); if (r) openLead(r.dataset.sid); };
-      if (q.get("open")) { const sid = q.get("open"); history.replaceState(null, "", "#/leads"); openLead(sid); } } };   /* open it once, then drop ?open= so a refresh (or the auto-refresh) never re-opens it */
+      $("#lvw", page).onclick = (e) => { const c = e.target.closest("[data-v]"); if (c) { L.view = c.dataset.v; draw(); } };
+      if (q.get("open")) { const sid = q.get("open"), back = q.get("from") === "overview" ? "/overview" : ""; history.replaceState(null, "", "#/leads"); openLead(sid, back); } } };   /* open it once, then drop ?open= so a refresh (or the auto-refresh) never re-opens it */
 });
 const isClosed = (x) => ["Booked", "Lost", "Not Interested"].includes(x.lead_status);
+/* Views: the Leads tab opens on "Needs you", the leads with something to do today. Nothing is hidden for good:
+   Waiting = a follow-up is planned for later; Cold = no follow-up planned and no contact for 7+ days (they come back
+   to "Needs you" by themselves if they build the quote again or return to the website); Past date = the event date
+   has gone by and they never booked; All = every lead, Booked and Lost included. */
+const VIEWS = [["needs", "Needs you"], ["waiting", "Waiting"], ["cold", "Cold"], ["past", "Past date"], ["all", "All"]];
+if (!L.view) L.view = "needs";
+function bucket(x) {
+  if (isClosed(x)) return "closed";
+  if (x.event_date && daysTo(String(x.event_date).slice(0, 10)) < 0) return "past";
+  const nf = x.next_follow_up ? daysTo(String(x.next_follow_up).slice(0, 10)) : null;
+  if ((x.lead_status || "New") === "New" || isActive(x) || nextMsg(x) === "again" || (nf != null && nf <= 0)) return "needs";
+  if (nf != null) return "waiting";
+  const lc = x.last_contacted_date ? daysTo(String(x.last_contacted_date).slice(0, 10)) : null;
+  return lc == null || lc <= -7 ? "cold" : "waiting";
+}
+const inView = (x, v = L.view) => v === "all" || bucket(x) === v;
+const viewsHtml = () => VIEWS.map(([k, lb]) => chip(lb, L.view === k, `data-v="${k}"`, L.rows.filter((x) => passes(x) && inView(x, k)).length)).join("");
 function leadTable() {
-  let r = L.rows.filter((x) => passes(x));
-  const t = L.q.trim().toLowerCase(); if (t) r = r.filter((x) => [x.customer_name, x.customer_phone, x.customer_email, x.main_phone, x.main_email, x.event_location].join(" ").toLowerCase().includes(t));
+  const t = L.q.trim().toLowerCase();
+  let r = L.rows.filter((x) => passes(x) && (t || inView(x)));   /* a search looks through every lead, whatever the view */
+  if (t) r = r.filter((x) => [x.customer_name, x.customer_phone, x.customer_email, x.main_phone, x.main_email, x.event_location].join(" ").toLowerCase().includes(t));
   const key = { recent: (x) => -(Date.parse((x.last_activity_at || "").replace(" ", "T")) || 0), event: (x) => x.event_date || "9999", value: (x) => -(x.latest_quotation_value || 0), follow: (x) => x.next_follow_up || x.next_contact_date || "9999" }[L.sort];
   r = [...r].sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0));
-  if (!r.length) return `<div class="gl empty"><h3>No leads here</h3>Try another filter or search.</div>`;
+  if (!r.length) return L.view === "needs" && !t && !fCount() ? `<div class="gl empty"><h3>All done for today 🎉</h3>No follow-ups due and no new leads. Tap <b>Waiting</b> or <b>All</b> to see the rest.</div>` : `<div class="gl empty"><h3>No leads here</h3>Try another view, filter or search.</div>`;
   const ids = (x) => { try { return JSON.parse(x.quote_ids_json || "[]").join(", "); } catch { return ""; } };
   const COLS = [["Customer Name", (x) => `<b class="nm">${esc(x.customer_name || "Unnamed")}</b>${chTag(x)}${activeTag(x)}${retTag(x)}`, ""], ["Session ID", (x) => `<span class="cp"><span class="mo" style="letter-spacing:.04em">${esc(x.session_id)}</span><button type="button" class="cpb" data-copy="${esc(x.session_id)}" aria-label="Copy session ID" title="Copy">${ic("copy")}</button></span>`, "hide-m"], ["Lead Status", (x) => pill(x.lead_status || "New"), ""], ["Interest", (x) => heatTag(x) || "—", ""], ["Phone", (x) => esc(x.customer_phone || "—"), ""], ["Email", (x) => esc(x.customer_email || "—"), "hide-m"], ["Location", (x) => esc(x.event_location || "—"), "hide-m"],
     ["Event Date", (x) => fdate(x.event_date), ""], ["Latest Quotation Value", (x) => x.latest_quotation_value ? inr(x.latest_quotation_value) : "—", "", 1], ["Budget", budgetTag, ""], ["Latest Quotation Status", (x) => x.latest_quotation_status ? pill(x.latest_quotation_status) : "—", "hide-m"],
@@ -433,8 +452,8 @@ const changeBox = (qs) => {
 };
 const crmDetail = (q) => `<div class="li"><div class="t"><b>Quotation v${q.version} · ${inr(q.total)}</b><span>${inr(q.subtotal)} subtotal${q.discount_amount ? ` − ${inr(q.discount_amount)} discount` : ""}${q.sent_at ? " · sent " + fshort(q.sent_at) : ""}</span></div>${pill(q.status)}<a class="btn ghost s" href="#/quotes/${q.id}">Open</a></div>`;
 
-function openLead(sid) { return openOnce("lead", () => openLead0(sid)); }
-async function openLead0(sid) {
+function openLead(sid, back = "") { return openOnce("lead", () => openLead0(sid, back)); }
+async function openLead0(sid, back = "") {
   const l = L.rows.find((x) => x.session_id === sid); if (!l) return toast("Lead not found", true);
   const qs = (L.quotes || []).filter((q) => q.session_id === sid);
   const booked = !!l.booking_id;
@@ -472,10 +491,12 @@ async function openLead0(sid) {
   const shutFields = () => { const st = form.lead_status.value; const shut = ["Booked", "Lost", "Not Interested"].includes(st); $$("[data-open]", form).forEach((el) => (el.hidden = shut)); $$("[data-unbooked]", form).forEach((el) => (el.hidden = st === "Booked")); };
   form.lead_status.addEventListener("change", shutFields); shutFields();
   const refill = () => { const f = $("#lfm", o.box); if (!f) return; f.lead_status.value = l.lead_status || "New"; f.last_contacted_date.value = (l.last_contacted_date || "").slice(0, 10); f.follow_up_count.value = l.follow_up_count || 0; f.next_follow_up.value = (l.next_follow_up || "").slice(0, 10); f.follow_up_notes.value = l.follow_up_notes || ""; shutFields(); };
-  $("#d-wa", o.box)?.addEventListener("click", () => quickWhatsApp(l, refill));
+  /* Opened from the dashboard: once the follow-up is logged, go back to the dashboard for the next one. */
+  const doneContact = () => { if (back) { o.close(); go(back); } else refill(); };
+  $("#d-wa", o.box)?.addEventListener("click", () => quickWhatsApp(l, doneContact));
   $("#d-ct", o.box)?.addEventListener("click", () => openContacts(l, () => { o.close(); redrawLeads(); setTimeout(() => openLead(sid), 320); }));
-  $("#d-call", o.box)?.addEventListener("click", () => quickCall(l, refill));
-  $("#d-spoke", o.box)?.addEventListener("click", () => quickSpoke(l, refill));
+  $("#d-call", o.box)?.addEventListener("click", () => quickCall(l, doneContact));
+  $("#d-spoke", o.box)?.addEventListener("click", () => quickSpoke(l, doneContact));
   const toPatch = () => { const d = readForm(form); const shut = ["Booked", "Lost", "Not Interested"].includes(d.lead_status); return { lead_status: d.lead_status, next_follow_up: shut ? null : (d.next_follow_up || null), last_contacted_date: d.last_contacted_date || null, follow_up_count: +d.follow_up_count || 0, booking_value: d.booking_value === "" ? null : +d.booking_value, lost_reason: d.lost_reason, follow_up_notes: d.follow_up_notes, ...((d.interest || null) !== (l.interest || null) ? { interest: d.interest || null } : {}), ...((d.interest_note || null) !== (l.interest_note || null) ? { interest_note: d.interest_note || null } : {}), ...((d.lead_source || null) !== (l.lead_source || null) ? { lead_source: d.lead_source || null } : {}) }; };
   const bookIt = (btn) => act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); const bid = await bookLead(sid); if (!bid) return; o.close(); go("/bookings/" + bid); }, "Couple booked");
   $("#d-save", o.box).onclick = async (e) => { const btn = e.currentTarget, from = l.lead_status || "New", to = toPatch().lead_status;

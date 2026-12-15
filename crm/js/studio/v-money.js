@@ -1,10 +1,11 @@
 import { notifyCardHtml, notifyCardInit } from "./notify.js";
-import { api, register, setHead, go, act, pdf, errMsg } from "./core.js";
+import { api, register, setHead, go, act, pdf, errMsg, route } from "./core.js";
 import { $, $$, esc, inr, inrK, fdate, ic, pill, chip, toast, confirmBox, attachDates, ftime, readForm, rangeSeg, inRange, overlay, mvBtns, flip, fkey } from "./ui.js";
-import { invoiceTable, wireInvoiceRows, waCompose, formModal } from "./v-book.js";
+import { invoiceTable, wireInvoiceRows, waSend, formModal } from "./v-book.js";
 import { catalog, taken, suggestInstallments } from "./catalog.js";
 
-const reload = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
+/* Refresh the screen in place after a change: what is open stays open and the page keeps its scroll position. */
+const reload = () => route(true);
 
 /* ================= QUOTATIONS ================= */
 register("quotes", async ({ parts }) => {
@@ -87,29 +88,41 @@ async function quoteEditor(id) {
     body.addEventListener("input", () => { linesTouched = true; drawSched(); }); body.addEventListener("click", (e) => { if (e.target.closest("[data-sw],[data-rm],.mvb")) { linesTouched = true; setTimeout(drawSched); } });
     body.oninput = (e) => { const t = e.target; if (t.dataset.a !== undefined) lines[t.dataset.a].amount = Math.max(0, +t.value || 0); if (t.dataset.n !== undefined) lines[t.dataset.n].name = t.value; if (t.dataset.d !== undefined) { lines[t.dataset.d].services = t.value.split("\n").map((x) => x.trim()).filter(Boolean); fit(t); } calc(); };
     body.onclick = (e) => { const mu = e.target.closest("[data-lm-up],[data-lm-dn]"); if (mu) { const i = +(mu.dataset.lmUp ?? mu.dataset.lmDn), j = mu.dataset.lmUp !== undefined ? i - 1 : i + 1; if (j < 0 || j >= lines.length) return; [lines[i], lines[j]] = [lines[j], lines[i]]; flip("#lines .qline", draw); return; } const sw = e.target.closest("[data-sw]"); if (sw) { const [li, ci] = sw.dataset.sw.split(":").map(Number), it = cat[ci]; if (isHaldi(it)) { pickHaldi(li, it); draw(); autoInst(); return; } lines[li] = { key: it.key, name: it.name, services: [...it.services], amount: it.amount, opt: it.label };   /* opt: which option is highlighted (kept while editing only) */ draw(); autoInst(); return; } const r = e.target.closest("[data-rm]"); if (r && lines.length > 1) { lines.splice(+r.dataset.rm, 1); draw(); autoInst(); } };
-    const addLine = (l) => { const hi = isHaldi(l) ? lines.findIndex((x) => keyOf(x).startsWith("haldi_")) : -1;
+    const addLine = (l, quiet) => { linesTouched = true; const hi = isHaldi(l) ? lines.findIndex((x) => keyOf(x).startsWith("haldi_")) : -1;
       if (hi >= 0) { pickHaldi(hi, l); draw(); autoInst(); return; }   /* Haldi from "Add line" follows the same rule: Couple replaces Bride / Groom, and the other way round */
-      const nl = { key: l.key || "", name: l.name, services: l.services || [], amount: l.amount || 0 }, at = slotFor(nl); lines.splice(at, 0, nl); draw(); autoInst(); const added = body.children[at]; added && added.scrollIntoView({ behavior: "smooth", block: "center" }); };
+      const nl = { key: l.key || "", name: l.name, services: l.services || [], amount: l.amount || 0 }, at = slotFor(nl); lines.splice(at, 0, nl); draw(); autoInst(); if (quiet) return; const added = body.children[at]; added && added.scrollIntoView({ behavior: "smooth", block: "center" }); };
     $("#lord", page).onclick = async () => { if (!cat.length) { try { cat = await catalog(); } catch {} } const sorted = defaultOrder(lines); if (sorted.every((l, i) => l === lines[i])) return toast("Already in the default order"); lines = sorted; linesTouched = true; await flip("#lines .qline", draw); drawSched(); };
     $("#addl", page).onclick = async () => {
       let items = []; try { items = await catalog(); } catch (er) { toast(errMsg(er) + " — you can still add a custom event.", true); }
       /* one row per event (like the website); events with choices open to their options (2 / 4 persons, Photos / Video, sheets...) */
       const left = items.filter((it) => !taken(it, lines)), groups = [];
       left.forEach((it) => { let g = groups.find((x) => x.name === it.group); if (!g) groups.push((g = { name: it.group, opts: [] })); g.opts.push(it); });
+      /* Tick as many events as you like (one option per event; Haldi Bride and Groom can go together), then add them all at once. */
+      const picked = new Set(), isH = (it) => isHaldi(it);
+      const tick = `<span class="pk" aria-hidden="true">${ic("check")}</span>`;
       const row = (g, gi) => g.opts.length === 1
-        ? `<button class="li nrow" data-o="${items.indexOf(g.opts[0])}" type="button" style="width:100%;text-align:left"><div class="t"><b>${esc(g.name)}</b><span>${esc(g.opts[0].label)}</span></div><span class="mo">${inr(g.opts[0].amount)}</span></button>`
-        : `<button class="li nrow" data-g="${gi}" type="button" style="width:100%;text-align:left"><div class="t"><b>${esc(g.name)}</b><span>${g.opts.length} options · from ${inr(Math.min(...g.opts.map((x) => x.amount)))}</span></div><span class="mo ch">${ic("chev")}</span></button>
-          <div class="popts" data-gb="${gi}" hidden>${g.opts.map((x) => `<button class="li nrow" data-o="${items.indexOf(x)}" type="button"><div class="t"><b>${esc(x.label)}</b></div><span class="mo">${inr(x.amount)}</span></button>`).join("")}</div>`;
-      const o = overlay({ title: "Add an event", kicker: "Quotation", kind: "modal", body: `<h3 style="margin:0 0 6px">Not selected yet</h3><p class="mut sm" style="margin:0 0 10px">Tap an event, choose its option if it has one, and it's added with the standard price and description. You can edit both afterwards.</p>
+        ? `<button class="li nrow" data-o="${items.indexOf(g.opts[0])}" type="button" style="width:100%;text-align:left"><div class="t"><b>${esc(g.name)}</b><span>${esc(g.opts[0].label)}</span></div><span class="mo">${inr(g.opts[0].amount)}</span>${tick}</button>`
+        : `<button class="li nrow" data-g="${gi}" type="button" style="width:100%;text-align:left"><div class="t"><b>${esc(g.name)}</b><span data-gs="${gi}">${g.opts.length} options · from ${inr(Math.min(...g.opts.map((x) => x.amount)))}</span></div><span class="mo ch">${ic("chev")}</span></button>
+          <div class="popts" data-gb="${gi}" hidden>${g.opts.map((x) => `<button class="li nrow" data-o="${items.indexOf(x)}" type="button"><div class="t"><b>${esc(x.label)}</b></div><span class="mo">${inr(x.amount)}</span>${tick}</button>`).join("")}</div>`;
+      const o = overlay({ title: "Add events", kicker: "Quotation", kind: "modal", body: `<h3 style="margin:0 0 6px">Not selected yet</h3><p class="mut sm" style="margin:0 0 10px">Tick every event you want (choose the option for events that have one), then tap Add. Each comes with the standard price and description, and you can edit both afterwards.</p>
         <div id="pkl">${groups.length ? groups.map(row).join("") : `<p class="mut sm">Every standard event is already on this quotation.</p>`}</div>
         <div class="divider"></div><h3 style="margin:0 0 6px">Custom event</h3><p class="mut sm" style="margin:0 0 10px">Something that isn't on the price list, e.g. Post-wedding shoot.</p>
-        <div class="fld"><label>Event name</label><input class="in" id="cn" placeholder="Post-Wedding Shoot"></div><div class="fld" style="margin-top:10px"><label>Description (shown on the PDF)</label><textarea class="in" id="cd" rows="3" placeholder="Candid and Traditional Photography & Videography"></textarea></div><div class="fld" style="margin-top:10px"><label>Price ₹</label><input class="in" id="cp" type="number" min="0" inputmode="numeric" placeholder="0"></div>`,
-        footer: `<button class="btn" id="cadd" type="button">${ic("plus")} Add custom event</button>` });
+        <div class="fld"><label>Event name</label><input class="in" id="cn" placeholder="Post-Wedding Shoot"></div><div class="fld" style="margin-top:10px"><label>Description (shown on the PDF)</label><textarea class="in" id="cd" rows="3" placeholder="Candid and Traditional Photography & Videography"></textarea></div><div class="fld" style="margin-top:10px"><label>Price ₹</label><input class="in" id="cp" type="number" min="0" inputmode="numeric" placeholder="0"></div><button class="btn ghost s" id="cadd" type="button" style="margin-top:12px">${ic("plus")} Add custom event</button>`,
+        footer: `<button class="btn" id="padd" type="button" disabled>${ic("plus")} Add events</button>` });
+      const sync = () => { $$("[data-o]", o.box).forEach((b) => b.classList.toggle("sel", picked.has(+b.dataset.o)));
+        groups.forEach((g, gi) => { const el = $(`[data-gs="${gi}"]`, o.box); if (!el) return; const ch = g.opts.filter((x) => picked.has(items.indexOf(x)));
+          el.textContent = ch.length ? "✓ " + ch.map((x) => x.label).join(" + ") : `${g.opts.length} options · from ${inr(Math.min(...g.opts.map((x) => x.amount)))}`; $(`[data-g="${gi}"]`, o.box)?.classList.toggle("has", !!ch.length); });
+        const n = picked.size, b = $("#padd", o.box); b.disabled = !n; b.innerHTML = `${ic("plus")} ${n ? `Add ${n} event${n === 1 ? "" : "s"}` : "Add events"}`; };
       $("#pkl", o.box).onclick = (e) => {
-        const ob = e.target.closest("[data-o]"); if (ob) { addLine(items[+ob.dataset.o]); o.close(); return; }
+        const ob = e.target.closest("[data-o]"); if (ob) { const k = +ob.dataset.o, it = items[k], g = groups.find((x) => x.opts.includes(it));
+          if (picked.has(k)) picked.delete(k);
+          else { for (const x of g.opts) { const j = items.indexOf(x); if (j === k) continue; if (!isH(it) || it.key === "haldi_couple" || x.key === "haldi_couple") picked.delete(j); } picked.add(k); }
+          return sync(); }
         const gb = e.target.closest("[data-g]"); if (!gb) return; const box = $(`[data-gb="${gb.dataset.g}"]`, o.box), open = box.hidden;
         $$(".popts", o.box).forEach((x) => (x.hidden = true)); $$("[data-g]", o.box).forEach((x) => x.classList.remove("on")); if (open) { box.hidden = false; gb.classList.add("on"); }
       };
+      $("#padd", o.box).onclick = () => { const list = [...picked].sort((x, y) => x - y).map((k) => items[k]); if (!list.length) return; list.forEach((it) => addLine(it, true)); o.close(); toast(`${list.length} event${list.length === 1 ? "" : "s"} added`);
+        requestAnimationFrame(() => { const el = body.children[lines.length - 1]; el && el.scrollIntoView({ behavior: "smooth", block: "center" }); }); };
       $("#cadd", o.box).onclick = () => { const name = $("#cn", o.box).value.trim(); if (!name) return toast("Give the event a name.", true); addLine({ key: "", name, services: $("#cd", o.box).value.split("\n").map((x) => x.trim()).filter(Boolean), amount: Math.max(0, +$("#cp", o.box).value || 0) }); o.close(); };
     };
     /* Preview: the quotation as it stands on this screen (saved or not), shown like the lead screen does, not as the PDF. */
@@ -129,29 +142,45 @@ async function quoteEditor(id) {
       onOpen: (form) => { const pf = form.elements.pct, af = form.elements.amount; if (!pf || !af) return; const t = () => curTotal();
         pf.addEventListener("input", () => { af.value = Math.round(t() * (+pf.value || 0) / 100); });
         af.addEventListener("input", () => { const tt = t(); if (tt > 0) pf.value = Math.round((+af.value || 0) / tt * 10000) / 100; }); },
-      onSubmit: async (v) => { const st = { label: v.label.trim(), pct: Math.round((+v.pct || 0) * 100) / 100, terms: (v.terms || "").trim() }; if (i == null) { let at = sched.length; while (at > 0 && isFinalStage(sched[at - 1].label)) at--; sched.splice(at, 0, st); } else sched[i] = st; schedChanged(); } });
+      onSubmit: async (v) => { const st = { label: v.label.trim(), pct: Math.round((+v.pct || 0) * 100) / 100, terms: (v.terms || "").trim() };
+        const next = sched.map((x) => ({ ...x })); let at = i;
+        if (i == null) { at = next.length; while (at > 0 && isFinalStage(next[at - 1].label)) at--; next.splice(at, 0, st); } else next[i] = st;
+        const fin = finalIdx(next);
+        if (fin !== at) { const others = Math.round(next.reduce((a, x, k) => a + (k === fin ? 0 : +x.pct || 0), 0) * 100) / 100;
+          if (others > 100) throw new Error(`The other stages already add up to ${others}%. Lower one of them first.`);
+          next[fin].pct = Math.round((100 - others) * 100) / 100; }
+        sched = next; schedChanged(); if (fin !== at) toast(`${sched[fin].label}: now ${sched[fin].pct}%`); } });
+    /* The stage that takes whatever is left so the term sheet is always 100%: the last "Final" stage, else the last stage. */
+    const finalIdx = (list) => { for (let k = list.length - 1; k >= 0; k--) if (isFinalStage(list[k].label)) return k; return list.length - 1; };
+    const fillFinal = () => { const fin = finalIdx(sched); if (fin < 0) return; const others = Math.round(sched.reduce((a, x, k) => a + (k === fin ? 0 : +x.pct || 0), 0) * 100) / 100; if (others <= 100) sched[fin].pct = Math.round((100 - others) * 100) / 100; };
     /* Default stage order: Advance first, Final payment last, the rest in between as they are. */
     const isFinalStage = (lb) => /\bfinal\b/i.test(String(lb || "")), stageRank = (x) => /\badvance\b/i.test(x.label || "") ? 0 : isFinalStage(x.label) ? 2 : 1;
     const schedOk = () => { if (Math.abs(pctSum() - 100) >= 0.05) { toast(`The term sheet stages add up to ${pctSum()}%. Make them 100% first.`, true); return false; } return true; };
     /* Term sheet popup: everything the booking page offers (preview, PDF, email, WhatsApp, standard schedule, add / edit / delete stages). */
     $("#tso", page).onclick = () => {
-      const keep = { sched: sched.map((x) => ({ ...x })), schedEdited, schedReset, ni: $("#ni", page).value, ih: $("#ih", page).textContent, instManual }; let saved = false;
+      const snap = () => ({ sched: sched.map((x) => ({ ...x })), schedEdited, schedReset, ni: $("#ni", page).value, ih: $("#ih", page).textContent, instManual });
+      let keep = snap(), saved = false, savedAny = false;
       const o = overlay({ kicker: c.name || "Quotation", title: "Payment Schedule & Terms", wide: true,
         body: `<p class="mut sm" id="tsn" style="margin:0 0 12px"></p><div class="row" style="gap:8px;flex-wrap:wrap;margin:0 0 14px"><button class="btn ghost xs" id="tsv">${ic("eye")} Preview</button><button class="btn ghost xs" id="tsp">${ic("down")} Term sheet PDF</button><button class="btn ghost xs" id="tsm">${ic("mail")} Email term sheet</button><button class="btn ghost xs" id="tsw">${ic("wa")} WhatsApp</button><button class="btn ghost xs" id="tsr">Apply standard schedule</button><button class="btn ghost xs" id="tso2" type="button">Default order</button><button class="btn s" id="tsa">${ic("plus")} Add stage</button></div><div id="tsl"></div>`,
         footer: `<button class="btn ghost" data-tc>Cancel</button><button class="btn" id="tss">${ic("check")} Save term sheet</button>`,
-        onClose: () => { tsBox = null; if (!saved) { sched = keep.sched; schedEdited = keep.schedEdited; schedReset = keep.schedReset; $("#ni", page).value = keep.ni; $("#ih", page).textContent = keep.ih; instManual = keep.instManual; } } });
+        onClose: () => { tsBox = null; if (!saved) { sched = keep.sched; schedEdited = keep.schedEdited; schedReset = keep.schedReset; $("#ni", page).value = keep.ni; $("#ih", page).textContent = keep.ih; instManual = keep.instManual; } if (savedAny) reload(); } });
       tsBox = o.box; drawSched();
-      const commit = async (msg) => { await save(); saved = true; o.close(); toast(msg); reload(); };
+      /* Save and stay here: the stages are read back from the server (Apply standard fills them in) and shown at once. */
+      const commit = async (msg) => { await save(); savedAny = true;
+        const fresh = (await api.get("/quotes/" + id)).quote; Object.assign(q, { schedule: fresh.schedule, schedule_custom: fresh.schedule_custom, schedule_from_booking: fresh.schedule_from_booking });
+        sched = (fresh.schedule || []).map((x) => ({ label: x.label, terms: x.terms || "", pct: x.pct })); schedEdited = false; schedReset = false;
+        if (fresh.installments) { $("#ni", page).value = fresh.installments; }
+        keep = snap(); saved = false; drawSched(); toast(msg); };
       $("[data-tc]", o.box).onclick = () => o.close();
-      $("#tsl", o.box).onclick = async (e) => { const mu = e.target.closest("[data-sm-up],[data-sm-dn]"); if (mu) { const i = +(mu.dataset.smUp ?? mu.dataset.smDn), j = mu.dataset.smUp !== undefined ? i - 1 : i + 1; if (j < 0 || j >= sched.length) return; [sched[i], sched[j]] = [sched[j], sched[i]]; flip("#tsl .tsr", schedChanged); return; } const ed = e.target.closest("[data-se]"); if (ed) return stageForm(sched[+ed.dataset.se], +ed.dataset.se); const del = e.target.closest("[data-sd]"); if (del && sched.length > 1 && await confirmBox({ title: "Remove this stage?", message: `<b>${esc(sched[+del.dataset.sd].label)}</b> is removed. Give its % to another stage so the total stays 100%.`, confirm: "Remove" })) { sched.splice(+del.dataset.sd, 1); schedChanged(); } };
+      $("#tsl", o.box).onclick = async (e) => { const mu = e.target.closest("[data-sm-up],[data-sm-dn]"); if (mu) { const i = +(mu.dataset.smUp ?? mu.dataset.smDn), j = mu.dataset.smUp !== undefined ? i - 1 : i + 1; if (j < 0 || j >= sched.length) return; [sched[i], sched[j]] = [sched[j], sched[i]]; flip("#tsl .tsr", schedChanged); return; } const ed = e.target.closest("[data-se]"); if (ed) return stageForm(sched[+ed.dataset.se], +ed.dataset.se); const del = e.target.closest("[data-sd]"); if (del && sched.length > 1 && await confirmBox({ title: "Remove this stage?", message: `<b>${esc(sched[+del.dataset.sd].label)}</b> is removed and its % goes to the Final stage, so the total stays 100%.`, confirm: "Remove" })) { sched.splice(+del.dataset.sd, 1); fillFinal(); schedChanged(); } };
       $("#tsa", o.box).onclick = () => stageForm(null, null);
       $("#tso2", o.box).onclick = () => { const s2 = sched.map((x, i) => [x, i]).sort((a, b) => stageRank(a[0]) - stageRank(b[0]) || a[1] - b[1]).map((x) => x[0]); if (s2.every((x, i) => x === sched[i])) return toast("Already in the default order"); sched = s2; flip("#tsl .tsr", schedChanged); };
       $("#tsr", o.box).onclick = async () => { if (!(await confirmBox({ title: "Apply the standard schedule?", message: "Replaces these stages with the standard schedule for the events on this quotation" + (q.schedule_from_booking ? ", and the booking's payment stages with it." : "."), confirm: "Apply" }))) return; schedEdited = false; schedReset = true; try { await commit("Standard schedule applied"); } catch (er) { toast(errMsg(er), true); } };
       $("#tss", o.box).onclick = (e) => { if (!schedOk()) return; act(e.currentTarget, () => commit("Term sheet saved")); };
       $("#tsv", o.box).onclick = () => { const t = curTotal(), am = split(t); overlay({ kicker: "Term sheet", title: "Payment Schedule & Terms", wide: true, body: `<p class="mut sm" style="margin-bottom:12px">For ${esc(c.name || "client")} · quotation total <b>${inr(t)}</b></p>${sched.map((x, i) => `<div class="gl pad-s" style="margin-bottom:10px"><div class="row sp"><b>${esc(x.label)} (${x.pct}%)</b><b class="num">${inr(am[i])}</b></div><p class="mut sm" style="margin-top:6px">${esc(String(x.terms || "Standard wording for this stage").replace(/\{amount\}/g, inr(am[i])).replace(/\{pct\}/g, x.pct + "%"))}</p></div>`).join("")}`, footer: `<button class="btn ghost" data-x2>Close</button>` }).box.querySelector("[data-x2]").onclick = (ev) => ev.target.closest(".modal").querySelector("[data-x]").click(); };
-      $("#tsp", o.box).onclick = async () => { if (!schedOk()) return; try { await save(); saved = true; } catch (er) { return toast(errMsg(er), true); } pdf(`/quotes/${id}/term-sheet`, `Payment_Schedule_Terms_${(c.name || "client").replace(/\W+/g, "_")}.pdf`); };
-      $("#tsw", o.box).onclick = () => { const am = split(curTotal()); waCompose({ phone: c.phone, name: c.name, title: "Term sheet on WhatsApp", text: `Hi ${c.name}, please find the payment schedule & terms for your wedding with Kartheek Photography:\n\n${sched.map((x, i) => `• ${x.label}: ${inr(am[i])}`).join("\n")}\nTotal: ${inr(curTotal())}\n\n(PDF attached)` }); };
-      $("#tsm", o.box).onclick = async (e) => { if (!schedOk()) return; if (!c.email) return toast("No email on file — download the PDF instead.", true); if (!(await confirmBox({ title: "Email the term sheet?", message: `Sends the Payment Schedule & Terms PDF to ${esc(c.email)}.`, confirm: "Send" }))) return; act(e.currentTarget, async () => { await save(); saved = true; await api.post(`/quotes/${id}/term-sheet`, {}); }, "Term sheet sent"); };
+      $("#tsp", o.box).onclick = async () => { if (!schedOk()) return; try { await save(); savedAny = true; schedEdited = false; schedReset = false; keep = snap(); } catch (er) { return toast(errMsg(er), true); } pdf(`/quotes/${id}/term-sheet`, `Payment_Schedule_Terms_${(c.name || "client").replace(/\W+/g, "_")}.pdf`); };
+      $("#tsw", o.box).onclick = async () => { if (!schedOk()) return; try { await save(); savedAny = true; schedEdited = false; schedReset = false; keep = snap(); } catch (er) { return toast(errMsg(er), true); } waSend({ kind: "qterm", id, title: "Term sheet on WhatsApp" }); };
+      $("#tsm", o.box).onclick = async (e) => { if (!schedOk()) return; if (!c.email) return toast("No email on file — download the PDF instead.", true); if (!(await confirmBox({ title: "Email the term sheet?", message: `Sends the Payment Schedule & Terms PDF to ${esc(c.email)}.`, confirm: "Send" }))) return; act(e.currentTarget, async () => { await save(); savedAny = true; schedEdited = false; schedReset = false; keep = snap(); await api.post(`/quotes/${id}/term-sheet`, {}); }, "Term sheet sent"); };
     };
     $("#qs", page).onclick = (e) => schedEdited && !schedOk() ? null : act(e.currentTarget, async () => { await save(); reload(); }, "Quotation saved");
     /* Quote image: the same quotation as pictures (one per page), to send in Instagram or WhatsApp chat. */
@@ -172,7 +201,7 @@ async function quoteEditor(id) {
       if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files, title: base }); } catch {} }
     }, "Quote images saved to your phone");
     $("#qp", page).onclick = async (e) => { try { await save(); } catch (er) { return toast(errMsg(er), true); } pdf(`/quotes/${id}/pdf`, `Quotation_${(c.name || "client").replace(/\W+/g, "_")}.pdf`); };
-    $("#qw", page).onclick = () => waCompose({ phone: c.phone, name: c.name, title: "Quotation on WhatsApp", text: `Hi ${c.name}, thank you for considering Kartheek Photography. Please find your quotation${q.event_date ? " for " + fdate(q.event_date) : ""}. (PDF attached)` });
+    $("#qw", page).onclick = async () => { try { await save(); } catch (er) { return toast(errMsg(er), true); } waSend({ kind: "quote", id, title: "Quotation on WhatsApp", after: reload }); };
     $("#qm", page).onclick = async (e) => { if (!c.email) return toast("No email on file — download the PDF instead.", true); if (!(await confirmBox({ title: "Email this quotation?", message: `Sends the quotation PDF to ${esc(c.email)} with the current amounts${dt.value !== "none" ? " and discount" : ""}.`, confirm: "Send email" }))) return; act(e.currentTarget, async () => { await save(); await api.post(`/quotes/${id}/send`, {}); reload(); }, "Quotation emailed"); };
     $("#qa", page)?.addEventListener("click", async (e) => { if (!(await confirmBox({ title: "Accept and book?", message: "Locks in these amounts and creates the booking with event timeline, costs and payment schedule.", confirm: "Accept & book" }))) return; act(e.currentTarget, async () => { await save(); let r;
       try { r = await api.post(`/quotes/${id}/accept`, {}); }

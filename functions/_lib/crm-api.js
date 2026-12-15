@@ -11,6 +11,7 @@ import { buildCatalog, termsFor } from "./catalog.js";
 import { notify, getPrefs, setPrefs, runReminders } from "./notify.js";
 import { normPhone, normEmail } from "./lead-match.js";
 import { runWordingUpdate } from "./wording-v2.js";
+import { signDoc, quoteText, invoiceText, reminderText, termText, driveText } from "./wa.js";
 
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store, private" } });
 const fail = (status, code, message) => json(status, { success: false, code, message: message || code });
@@ -187,7 +188,12 @@ async function childCrud(env, bookingId, name, method, childId, body) {
     const payGone = name === "payments" ? await one(env, `SELECT * FROM payments WHERE id=?`, childId) : null;
     await run(env, `DELETE FROM ${cfg.table} WHERE id=?`, childId);
     if (payGone) { await paymentInvoiceAfter(env, bookingId, payGone, true); try { await proofsAfterPaymentDelete(env, bookingId, childId, body?.proofs !== "delete"); } catch (e) { console.error("proofs after delete", e); } }
-    if (name === "milestones") { const b = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId); await rebalanceMilestones(env, bookingId, b.agreed_total); }
+    if (name === "milestones") { const b = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId);
+      /* the removed stage's amount goes to the Final stage (if the Final stage itself was removed, every stage keeps its share) */
+      const ms = await all(env, `SELECT id, amount, label FROM payment_milestones WHERE booking_id=? ORDER BY sort_order, due_date, rowid`, bookingId);
+      const fin = [...ms].reverse().find((x) => isFinalStage(x.label)), diff = b.agreed_total - ms.reduce((n, x) => n + x.amount, 0);
+      if (fin && fin.amount + diff >= 0) await run(env, `UPDATE payment_milestones SET amount=? WHERE id=?`, fin.amount + diff, fin.id);
+      else await rebalanceMilestones(env, bookingId, b.agreed_total); }
     if (name === "payments") await audit(env, "delete_payment", "booking", bookingId, {});
     return ok();
   }
@@ -388,9 +394,13 @@ async function updateBookingFromQuote(env, bookingId, quoteId) {
 /* When the agreed amount changes (negotiation), the final milestone absorbs the difference. */
 /* After one stage is edited or added, the other stages adjust so the schedule always adds up to the agreed total. */
 async function rebalanceAround(env, bookingId, total, editedId) {
-  const ms = await all(env, `SELECT id, amount FROM payment_milestones WHERE booking_id=? ORDER BY sort_order, due_date, rowid`, bookingId);
+  const ms = await all(env, `SELECT id, amount, label FROM payment_milestones WHERE booking_id=? ORDER BY sort_order, due_date, rowid`, bookingId);
   const idx = ms.findIndex((m) => m.id === editedId); if (idx < 0 || ms.length < 2) return;
   const a = ms.map((m) => m.amount); const diff = total - a.reduce((x, y) => x + y, 0); if (!diff) return;
+  /* The Final stage takes the difference (more or less), so the stages always add up to the total, in ₹ and in %.
+     Only when the Final stage itself was edited, or it can't go that low, the other stages share it as before. */
+  let fin = -1; for (let i = ms.length - 1; i >= 0; i--) if (isFinalStage(ms[i].label)) { fin = i; break; } if (fin < 0) fin = ms.length - 1;
+  if (fin !== idx && a[fin] + diff >= 0) { a[fin] += diff; await env.DB.batch(ms.map((m, i) => env.DB.prepare(`UPDATE payment_milestones SET amount=? WHERE id=?`).bind(a[i], m.id))); return; }
   const later = a.map((_, i) => i).filter((i) => i > idx), earlier = a.map((_, i) => i).filter((i) => i < idx).reverse();
   if (diff > 0) {
     if (later.length) { const w = later.reduce((x, i) => x + a[i], 0); let left = diff; later.forEach((i, k) => { const add = k === later.length - 1 ? left : Math.floor(diff * (w ? a[i] / w : 1 / later.length)); a[i] += add; left -= add; }); }
@@ -985,6 +995,68 @@ async function sendDriveLink(env, bookingId, body) {
 }
 
 /* ------------------------------------------------------------------ */
+/* WhatsApp: a personal message with a secure link to the PDF          */
+/* ------------------------------------------------------------------ */
+/* The PDF behind a WhatsApp link (kartheekphotography.com/doc/…): the same PDF the CRM downloads. */
+export async function docBytes(env, kind, id) {
+  if (kind === "q") { const q = await getQuote(env, id); return q ? { bytes: await quotePdfBytes(env, q), filename: `Quotation_${safeName(q.client?.name)}.pdf` } : null; }
+  if (kind === "i") { const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); return inv && inv.status !== "void" ? { bytes: await invoicePdfBytes(env, inv), filename: `Invoice_${inv.number}.pdf` } : null; }
+  if (kind === "tb") { const t = await termSheetBytes(env, id); return t ? { bytes: t.bytes, filename: t.filename } : null; }
+  if (kind === "tq") { const t = await quoteTermSheetBytes(env, id); return t ? { bytes: t.bytes, filename: t.filename } : null; }
+  return null;
+}
+/* The main event on a quotation, in plain words (wedding first). */
+const quoteEvent = (lines) => { const n = (lines || []).map((l) => String(l.name || "").toLowerCase());
+  return n.some((x) => /^wedding/.test(x)) ? "wedding" : n.some((x) => /engagement/.test(x)) ? "engagement" : n.some((x) => /reception/.test(x)) ? "reception" : "wedding"; };
+const WA_LABEL = { quote: "Quotation", invoice: "Invoice", term: "Term sheet", qterm: "Term sheet", reminder: "Payment reminder", drive: "Drive link" };
+async function waCompose(env, body) {
+  const kind = String(body.kind || ""), id = text(body.id, 64);
+  if (kind === "quote" || kind === "qterm") {
+    const q = await getQuote(env, id); if (!q) return fail(404, "quote_not_found"); const c = q.client || {};
+    if (kind === "quote") return ok({ phone: c.phone || "", name: c.name || "", text: quoteText({ name: c.name, event: quoteEvent(q.lines), date: q.event_date, total: q.total, discount: q.discount_amount, link: await signDoc(env, "q", id) }) });
+    const stages = q.schedule || [];
+    if (stages.reduce((n, x) => n + x.amount, 0) !== q.total) return fail(400, "schedule_mismatch", "The payment stages do not add up to the quotation total yet.");
+    return ok({ phone: c.phone || "", name: c.name || "", text: termText({ name: c.name, event: quoteEvent(q.lines), stages, total: q.total, link: await signDoc(env, "tq", id) }) });
+  }
+  if (kind === "invoice") {
+    const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); if (!inv) return fail(404, "invoice_not_found");
+    const b = await one(env, `SELECT event_type FROM bookings WHERE id=?`, inv.booking_id);
+    return ok({ phone: inv.billed_phone || "", name: inv.billed_name || "", text: invoiceText({ name: inv.billed_name, event: b?.event_type, number: inv.number, amount: inv.invoice_amount, due: inv.due_date, balance: inv.amount_due, paid: inv.status === "paid", settings: await getSettings(env), link: await signDoc(env, "i", id) }) });
+  }
+  const d = await bookingDetail(env, id); if (!d) return fail(404, "booking_not_found");
+  const c = d.client, event = d.booking.event_type;
+  if (kind === "term") {
+    if (d.milestones.reduce((n, x) => n + x.amount, 0) !== d.money.total) return fail(400, "schedule_mismatch", "The payment stages do not add up to the agreed total yet. Tap Balance stages first.");
+    return ok({ phone: c.phone || "", name: c.name, text: termText({ name: c.name, event, stages: d.milestones, total: d.money.total, link: await signDoc(env, "tb", id) }) });
+  }
+  if (kind === "reminder") {
+    const ms = body.milestone_id && body.milestone_id !== "__all" ? d.milestones.find((x) => x.id === body.milestone_id) : null;
+    if (body.milestone_id && body.milestone_id !== "__all" && !ms) return fail(404, "stage_not_found");
+    const due = ms ? ms.due : d.money.due; if (due <= 0) return fail(400, "nothing_due", "Nothing is due here.");
+    return ok({ phone: c.phone || "", name: c.name, text: reminderText({ name: c.name, event, stage: ms ? ms.label : "balance payment", due, dueDate: ms?.due_date, paid: d.money.paid, total: d.money.total, settings: await getSettings(env) }) });
+  }
+  if (kind === "drive") {
+    const links = (Array.isArray(body.links) ? body.links : []).map((l) => text(l, 500)).filter((l) => /^https?:\/\/\S+$/i.test(l)).slice(0, 12);
+    if (!links.length) return fail(400, "no_links", "Add at least one https link.");
+    return ok({ phone: c.phone || "", name: c.name, text: driveText({ name: c.name, event, links, note: text(body.note, 800) }) });
+  }
+  return fail(400, "bad_kind");
+}
+/* After WhatsApp opens: the message is listed with the emails, a quotation / invoice counts as sent, Drive deliverables as delivered. */
+async function waLog(env, body) {
+  const kind = String(body.kind || ""), id = text(body.id, 64), to = "WhatsApp " + text(body.phone, 20);
+  if (!WA_LABEL[kind]) return fail(400, "bad_kind");
+  const rel = kind === "quote" || kind === "qterm" ? "quote" : kind === "invoice" ? "invoice" : "booking";
+  await run(env, `INSERT INTO email_log (to_email, kind, subject, related_type, related_id, status) VALUES (?, ?, ?, ?, ?, 'sent')`, to, "wa_" + kind, "WhatsApp · " + WA_LABEL[kind] + (body.label ? " · " + text(body.label, 80) : ""), rel, id);
+  if (kind === "quote") await run(env, `UPDATE crm_quotes SET status=CASE WHEN status='draft' THEN 'sent' ELSE status END, sent_at=?, updated_at=? WHERE id=?`, nowText(), nowText(), id);
+  if (kind === "invoice") await run(env, `UPDATE invoices SET status=CASE WHEN status='draft' THEN 'sent' ELSE status END, sent_at=COALESCE(sent_at, ?), updated_at=? WHERE id=?`, nowText(), nowText(), id);
+  if (kind === "drive") { const ids = Array.isArray(body.deliverable_ids) ? body.deliverable_ids : [];
+    if (ids.length) await env.DB.batch(ids.slice(0, 20).map((x) => env.DB.prepare(`UPDATE deliverables SET status='delivered', delivered_on=?, updated_at=? WHERE id=? AND booking_id=?`).bind(istParts().ymd, nowText(), String(x), id))); }
+  await audit(env, "whatsapp_" + kind, rel, id, { to });
+  return ok();
+}
+
+/* ------------------------------------------------------------------ */
 /* Overview                                                            */
 /* ------------------------------------------------------------------ */
 async function overview(env, range = "all") {
@@ -1361,6 +1433,8 @@ export async function handle({ request, env, params }) {
   const [a, id, b, cid] = seg;
   try {
     if (a === "overview" && m === "GET") return overview(env, new URL(request.url).searchParams.get("range") || "all");
+    if (a === "wa" && m === "POST") return waCompose(env, body);
+    if (a === "wa-log" && m === "POST") return waLog(env, body);
     if (a === "settings") {
       if (m === "GET") return ok({ settings: await getSettings(env) });
       if (m === "PUT" || m === "PATCH") {
