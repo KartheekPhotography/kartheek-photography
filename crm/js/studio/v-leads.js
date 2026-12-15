@@ -248,7 +248,7 @@ async function loadAdv(l) {
     const latest = [...(quotes || [])].sort((a, b) => (b.version || 0) - (a.version || 0))[0];
     if (latest) { const { quote: q } = await api.get("/quotes/" + latest.id); total = q.total; const st = (q.schedule || []).find((x) => /advance/i.test(x.label)) || (q.schedule || [])[0]; adv = st ? st.amount : Math.round(total * 0.1); } } catch {}
   try { const { settings: s } = await api.get("/settings"); const o = [], pp = String(s.phonepe || "").replace(/\D/g, "");
-    if (s.upi_id) o.push("UPI: " + s.upi_id); if (pp.length === 10) o.push(`PhonePe / GPay: ${pp.slice(0, 5)} ${pp.slice(5)}`); if (s.bank_details) o.push("Bank transfer:\n" + s.bank_details); if (s.payment_note) o.push(s.payment_note);
+    if (s.upi_id) o.push("UPI: " + s.upi_id); if (pp.length === 10) o.push(`PhonePe / GPay: ${pp.slice(0, 5)} ${pp.slice(5)}`); if (s.bank_details) o.push("Bank transfer:\n" + s.bank_details); /* the advance message asks for the screenshot itself, so the Settings note is not repeated here */
     pay = o.length ? "*Payment details*\n" + o.join("\n") : ""; } catch {}
   return (ADV[l.session_id] = { total, adv, pay });
 }

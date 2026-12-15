@@ -36,8 +36,11 @@ export const niceDate = (ymd) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(Str
 export const firstName = (n) => String(n || "").trim().split(/\s+/)[0] || "there";
 const ev = (e) => String(e || "wedding").trim().toLowerCase() || "wedding";
 const SIGN = "Warm regards,\nKartheek\nKartheek Photography\n+91 83749 67795";
-function payBlock(s = {}) {
-  const out = [], upi = String(s.upi_id || "").trim(), bank = String(s.bank_details || "").trim(), note = String(s.payment_note || "").trim();
+/* Payment details for WhatsApp. The message already ends with "Kindly share the payment screenshot…",
+   so a Settings note that asks for the screenshot too is left out here (emails still show it). */
+function payBlock(s = {}, { noNote = false } = {}) {
+  const out = [], upi = String(s.upi_id || "").trim(), bank = String(s.bank_details || "").trim();
+  let note = String(s.payment_note || "").trim(); if (noNote || /screenshot/i.test(note)) note = "";
   if (upi) out.push(`UPI: ${upi}`);
   const pp = String(s.phonepe || "").replace(/\D/g, ""); if (pp.length === 10) out.push(`PhonePe / GPay: ${pp.slice(0, 5)} ${pp.slice(5)}`);
   if (bank) out.push(`Bank transfer:\n${bank}`); if (note) out.push(note);
