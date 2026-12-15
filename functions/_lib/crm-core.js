@@ -71,7 +71,7 @@ export async function getSettings(env) {
   const rows = await env.DB.prepare(`SELECT key, value FROM crm_settings`).all().catch(() => ({ results: [] }));
   const s = {};
   for (const r of rows.results || []) s[r.key] = r.value;
-  return { upi_id: s.upi_id || "", bank_details: s.bank_details || "", payment_note: s.payment_note || "" };
+  return { upi_id: s.upi_id || "", phonepe: s.phonepe || "", bank_details: s.bank_details || "", payment_note: s.payment_note || "" };
 }
 
 /* Allocate the next invoice number: KP + DDMM + "-" + two-digit sequence for that day. */

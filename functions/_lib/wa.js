@@ -38,7 +38,9 @@ const ev = (e) => String(e || "wedding").trim().toLowerCase() || "wedding";
 const SIGN = "Warm regards,\nKartheek\nKartheek Photography\n+91 83749 67795";
 function payBlock(s = {}) {
   const out = [], upi = String(s.upi_id || "").trim(), bank = String(s.bank_details || "").trim(), note = String(s.payment_note || "").trim();
-  if (upi) out.push(`UPI: ${upi}`); if (bank) out.push(`Bank transfer:\n${bank}`); if (note) out.push(note);
+  if (upi) out.push(`UPI: ${upi}`);
+  const pp = String(s.phonepe || "").replace(/\D/g, ""); if (pp.length === 10) out.push(`PhonePe / GPay: ${pp.slice(0, 5)} ${pp.slice(5)}`);
+  if (bank) out.push(`Bank transfer:\n${bank}`); if (note) out.push(note);
   return out.length ? `*Payment details*\n${out.join("\n")}` : "";
 }
 const join = (...parts) => parts.filter(Boolean).join("\n\n");
@@ -73,9 +75,13 @@ export function termText({ name, event, stages, total, link }) {
     `📄 Full term sheet: ${link}`,
     "Please take a moment to go through it, and feel free to reach out if you have any questions.", SIGN);
 }
-export function driveText({ name, event, links, note }) {
+/* Which events the link is for ("Pre-Wedding", "Engagement & Haldi") and what is in it. */
+export const eventsLabel = (list, fallback) => { const a = (list || []).map((x) => String(x || "").trim()).filter(Boolean); return a.length ? (a.length === 1 ? a[0] : a.slice(0, -1).join(", ") + " & " + a.at(-1)) : fallback || "wedding"; };
+const CONTENT = { photos: "photos are", videos: "videos are", highlights: "highlights video is", both: "photos and videos are" };
+export function driveText({ name, event, events, content, links, note }) {
+  const what = eventsLabel(events, ev(event)), c = CONTENT[content] || "memories are";
   return join(`Hi ${firstName(name)} 😊`,
-    `Your ${ev(event)} memories are ready! You can view and download them here:`,
+    `Your ${what} ${c} ready! You can view and download them here:`,
     links.map((l) => `🔗 ${l}`).join("\n"), String(note || "").trim(),
     "It was a joy to be a part of your celebrations. We hope you love them as much as we loved capturing them!", SIGN);
 }

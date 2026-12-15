@@ -232,9 +232,26 @@ const QT = [
     text: (l) => `Hi ${fname(l)},\n\nJust wanted to reconnect regarding your ${occasion(l).ev} photography. I completely understand that choosing the right team takes time, and families usually like to discuss it together.\n\nIf you're still exploring options, I'd be happy to suggest changes to the package or answer any questions. Feel free to reach out whenever you're ready 😊` },
   { id: "f3", label: "Follow-up 3 (final)", hint: "Last message", days: null, stage: "Follow-up",
     text: (l) => `Hi ${fname(l)} 😊\n\nI don't want to keep disturbing you, so I'll leave it here for now. If you're still considering us, I'd be happy to connect whenever the time is right.\n\nThank you for considering Kartheek Photography. Wishing you both ${["wedding", "engagement", "reception"].includes(occasion(l).ev) ? "a beautiful " + occasion(l).ev : "beautiful celebrations"}!` },
+  /* Ready to book: asks for the advance (from your negotiated quotation's Advance stage, else 10% of their latest website quote), with your payment details. */
+  { id: "advance", label: "Confirm your date (advance)", hint: "When they're ready to book · asks for the advance with your payment details · status Negotiation", days: 2, stage: "Negotiation",
+    text: (l) => { const a = advInfo(l), ev = occasion(l), when = l.event_date && ev.ev !== "pre-wedding shoot" ? ` on ${fdate(l.event_date)}` : "";
+      return `Hi ${fname(l)} 😊\n\nThank you so much for choosing Kartheek Photography! We'd love to capture your ${ev.ev}${when}.\n\nTo block your date and confirm the booking, an advance of *${inr(a.adv)}* is all it takes${a.total ? ` (out of the total ${inr(a.total)})` : ""}. The rest follows the payment schedule, which I'll share with you.${a.pay ? "\n\n" + a.pay : ""}\n\nOnce it's done, just share the screenshot here and I'll confirm your booking right away. We're so excited to be a part of your celebrations!\n\nWarm regards,\nKartheek\nKartheek Photography` } },
   { id: "call", label: "After a call", hint: "Thank them after you speak · status Negotiation", days: 2, stage: "Negotiation",
     text: (l) => `Hi ${fname(l)},\n\nIt was nice speaking with you, and thank you for sharing your plans with me. I hope I was able to answer your questions.\n\nIf anything else comes to mind, feel free to message me here anytime. We'd love to be a part of your celebrations!` },
   { id: "blank", label: "Just open the chat", hint: "Opens with “Hi name,” so you can type your own · nothing in the CRM changes", days: null, stage: null, text: (l) => `Hi ${fname(l)},`, noLog: true }];
+/* Advance for "Confirm your date": filled in from the CRM when the WhatsApp list opens (see loadAdv). */
+const ADV = {};
+function advInfo(l) { const a = ADV[l.session_id]; if (a) return a; const total = +l.latest_quotation_value || 0; return { total, adv: Math.round(total * 0.1), pay: "" }; }
+async function loadAdv(l) {
+  let total = +l.latest_quotation_value || 0, adv = Math.round(total * 0.1), pay = "";
+  try { const { quotes } = await api.get("/quotes?session_id=" + encodeURIComponent(l.session_id));
+    const latest = [...(quotes || [])].sort((a, b) => (b.version || 0) - (a.version || 0))[0];
+    if (latest) { const { quote: q } = await api.get("/quotes/" + latest.id); total = q.total; const st = (q.schedule || []).find((x) => /advance/i.test(x.label)) || (q.schedule || [])[0]; adv = st ? st.amount : Math.round(total * 0.1); } } catch {}
+  try { const { settings: s } = await api.get("/settings"); const o = [], pp = String(s.phonepe || "").replace(/\D/g, "");
+    if (s.upi_id) o.push("UPI: " + s.upi_id); if (pp.length === 10) o.push(`PhonePe / GPay: ${pp.slice(0, 5)} ${pp.slice(5)}`); if (s.bank_details) o.push("Bank transfer:\n" + s.bank_details); if (s.payment_note) o.push(s.payment_note);
+    pay = o.length ? "*Payment details*\n" + o.join("\n") : ""; } catch {}
+  return (ADV[l.session_id] = { total, adv, pay });
+}
 function fname(l) { return String(l.customer_name || "there").trim().split(/\s+/)[0]; }
 /* The main number / email (the one WhatsApp, calls, quotes and invoices use): the couple's own unless you made another one main. */
 const ph = (l) => l.main_phone || l.customer_phone || "";
@@ -272,7 +289,7 @@ async function logContact(l, via, label, days, stage, reset) {
 function nextMsg(l) {
   const st = l.lead_status || "New", lines = String(l.follow_up_notes || "").split("\n").filter(Boolean);
   /* The status the newest logged action leaves a lead in. If the status was changed by hand since (it no longer matches), suggest from the status instead. */
-  const stageOf = (line) => /Spoke \/ replied|After a call/.test(line) ? "Negotiation" : /Follow-up \d/.test(line) ? "Follow-up" : /Quote received|Call – Called|Open chat only/.test(line) ? "Contacted" : null;
+  const stageOf = (line) => /Spoke \/ replied|After a call|Confirm your date/.test(line) ? "Negotiation" : /Follow-up \d/.test(line) ? "Follow-up" : /Quote received|Call – Called|Open chat only/.test(line) ? "Contacted" : null;
   const last = lines.length ? stageOf(lines[0]) : null;
   if (!lines.length || (last && last !== st)) {
     if (st === "New") return "first";
@@ -286,8 +303,8 @@ function nextMsg(l) {
     if (/Spoke \/ replied/.test(line)) { spoke = true; continue; }   // a chat or call only delays the sequence, it never resets it
     if (/Call – Called/.test(line)) return "call";
     if (/Built again from another browser/.test(line)) return spoke ? "call" : "again";   // came back and built the quote again, not contacted since
-    const m = line.match(/WhatsApp – (Quote received|Quote built again|Follow-up 1|Follow-up 2|Follow-up 3 \(final\)|After a call)/);
-    if (m) return { "Quote received": "f1", "Quote built again": "f1", "Follow-up 1": "f2", "Follow-up 2": "f3", "After a call": "f1" }[m[1]] || null;
+    const m = line.match(/WhatsApp – (Quote received|Quote built again|Confirm your date \(advance\)|Follow-up 1|Follow-up 2|Follow-up 3 \(final\)|After a call)/);
+    if (m) return { "Quote received": "f1", "Quote built again": "f1", "Confirm your date (advance)": "f1", "Follow-up 1": "f2", "Follow-up 2": "f3", "After a call": "f1" }[m[1]] || null;
   }
   return "first";
 }
@@ -299,6 +316,8 @@ function quickWhatsApp(l, after) {
   if (!ph(l)) return toast("No phone number for this lead yet. Add one under Contacts.", true);
   const o = overlay({ kicker: "WhatsApp " + fmtPh(ph(l)), title: esc(l.customer_name || "Lead"),
     body: `<p class="mut sm">Pick a message. WhatsApp opens with it filled in, you check it and press Send. Choose <b>WhatsApp Business</b> if your phone asks which app.</p><div class="stack gap-s" style="margin-top:14px">${(() => { const nx = nextMsg(l); return [...QT].sort((a, b) => (b.id === nx) - (a.id === nx)); })().map((t, i) => `<a class="opt ${t.id === nextMsg(l) ? "pri" : ""}" data-t="${t.id}" target="_blank" rel="noopener" href="${esc(waLink(l, t.text(l)))}" style="text-decoration:none"><b>${t.label}</b><span>${t.hint}${t.noLog ? "" : (t.days == null ? " · no further follow-up" : ` · next follow-up in ${t.days} days`)}</span></a>`).join("")}</div>` });
+  /* the advance message needs the negotiated quotation and payment details: fetched now, the link is updated when they arrive */
+  loadAdv(l).then(() => { const a = o.box.querySelector('[data-t="advance"]'); if (!a) return; const t = QT.find((x) => x.id === "advance"); a.href = waLink(l, t.text(l)); const h = a.querySelector("span"); if (h) h.textContent = `Advance ${inr(advInfo(l).adv)} · asks for it with your payment details · status Negotiation · next follow-up in 2 days`; }).catch(() => {});
   o.box.addEventListener("click", (e) => { const a = e.target.closest("[data-t]"); if (!a) return; const t = QT.find((x) => x.id === a.dataset.t); setTimeout(() => o.close(), 50); if (t.noLog) return; logContact(l, "WhatsApp", t.label, t.days, t.stage, t.reset).then((ok) => ok && after && after()); });
 }
 function quickCall(l, after) { logContact(l, "Call", "Called", 2, "Contacted").then((ok) => ok && after && after()); }

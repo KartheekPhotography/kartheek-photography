@@ -18,6 +18,7 @@ function paymentBlock(payment = {}) {
   const upi = String(payment.upi_id || "").trim(), bank = String(payment.bank_details || "").trim(), note = String(payment.payment_note || "").trim();
   const htmlParts = [], textParts = [];
   if (upi) { htmlParts.push(`UPI: <a href="upi://pay?pa=${encodeURIComponent(upi)}" style="color:#C9A46A;">${escapeHtml(upi)}</a>`); textParts.push(`UPI: ${upi}`); }
+  const pp = String(payment.phonepe || "").replace(/\D/g, ""); if (pp.length === 10) { const f = pp.slice(0, 5) + " " + pp.slice(5); htmlParts.push(`PhonePe / GPay: ${f}`); textParts.push(`PhonePe / GPay: ${f}`); }
   if (bank) { htmlParts.push(`Bank transfer:<br>${escapeHtml(bank).replace(/\n/g, "<br>")}`); textParts.push(`Bank transfer:\n${bank}`); }
   if (note) { htmlParts.push(escapeHtml(note)); textParts.push(note); }
   if (!htmlParts.length) { htmlParts.push("To pay, please contact us at +91 8374967795."); textParts.push("To pay, please contact us at +91 8374967795."); }

@@ -32,4 +32,21 @@ r = await call("POST", "wa", { kind: "drive", id: bk, links: ["https://drive.goo
 await call("POST", "wa-log", { kind: "drive", id: bk, phone: "9014475877" });
 d = await call("GET", "bookings/" + bk); assert.ok(d.emails.some((e) => e.kind === "wa_drive"), "history"); assert.ok(d.emails.some((e) => e.kind === "wa_quote"), "quote history");
 res = await onRequestGet({ params: { token: link }, env, request: new Request("https://crm.kartheekphotography.com/doc/" + link) }); assert.equal(res.status, 404);
+// PhonePe / GPay: shown in messages; the personal number is refused
+let st = await call("PUT", "settings", { upi_id: "kartheek@upi", phonepe: "8309667795" }); assert.equal(st.code, "personal_number");
+st = await call("PUT", "settings", { upi_id: "kartheek@upi", phonepe: "83749 67795" }); assert.ok(st.success && st.settings.phonepe === "8374967795");
+d = await call("GET", "bookings/" + bk);
+r = await call("POST", "wa", { kind: "reminder", id: bk, milestone_id: d.milestones[1].id }); assert.ok(/PhonePe \/ GPay: 83749 67795/.test(r.text), r.text);
+// Drive link names the events and what is in it
+r = await call("POST", "wa", { kind: "drive", id: bk, links: ["https://drive.google.com/x"], events: ["Engagement", "Haldi"], content: "photos" }); assert.ok(/Your Engagement & Haldi photos are ready!/.test(r.text), r.text);
+r = await call("POST", "wa", { kind: "drive", id: bk, links: ["https://drive.google.com/x"], content: "highlights" }); assert.ok(/Your wedding highlights video is ready!/.test(r.text), r.text);
+// an old quotation link opens the newest quotation
+const v2 = (await call("POST", "quotes", { client_id: q.client_id, copy_from: qid })).id; await call("PATCH", "quotes/" + v2, { discount_type: "flat", discount_value: 20000 });
+const { docBytes } = await import("../functions/_lib/crm-api.js");
+const viaOld = await docBytes(env, "q", qid), direct = await docBytes(env, "q", v2);
+assert.equal(Buffer.from(viaOld.bytes).length, Buffer.from(direct.bytes).length, "old link shows the latest version");
+// editing the Final stage itself moves nothing else
+d = await call("GET", "bookings/" + bk); const before = d.milestones.map((m) => m.amount), fin = d.milestones.at(-1);
+await call("PATCH", `bookings/${bk}/milestones/${fin.id}`, { amount: fin.amount + 1000 }); d = await call("GET", "bookings/" + bk);
+assert.deepEqual(d.milestones.slice(0, -1).map((m) => m.amount), before.slice(0, -1)); assert.equal(d.milestones.at(-1).amount, fin.amount + 1000);
 console.log("ALL OK");

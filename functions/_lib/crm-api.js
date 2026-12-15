@@ -11,7 +11,7 @@ import { buildCatalog, termsFor } from "./catalog.js";
 import { notify, getPrefs, setPrefs, runReminders } from "./notify.js";
 import { normPhone, normEmail } from "./lead-match.js";
 import { runWordingUpdate } from "./wording-v2.js";
-import { signDoc, quoteText, invoiceText, reminderText, termText, driveText } from "./wa.js";
+import { signDoc, quoteText, invoiceText, reminderText, termText, driveText, eventsLabel } from "./wa.js";
 
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store, private" } });
 const fail = (status, code, message) => json(status, { success: false, code, message: message || code });
@@ -398,9 +398,10 @@ async function rebalanceAround(env, bookingId, total, editedId) {
   const idx = ms.findIndex((m) => m.id === editedId); if (idx < 0 || ms.length < 2) return;
   const a = ms.map((m) => m.amount); const diff = total - a.reduce((x, y) => x + y, 0); if (!diff) return;
   /* The Final stage takes the difference (more or less), so the stages always add up to the total, in ₹ and in %.
-     Only when the Final stage itself was edited, or it can't go that low, the other stages share it as before. */
+     If the Final stage can't go that low, the later stages share it as before. */
   let fin = -1; for (let i = ms.length - 1; i >= 0; i--) if (isFinalStage(ms[i].label)) { fin = i; break; } if (fin < 0) fin = ms.length - 1;
-  if (fin !== idx && a[fin] + diff >= 0) { a[fin] += diff; await env.DB.batch(ms.map((m, i) => env.DB.prepare(`UPDATE payment_milestones SET amount=? WHERE id=?`).bind(a[i], m.id))); return; }
+  if (fin === idx) return;   /* you edited the Final stage itself: nothing else moves; the screen shows the stages don't match the total */
+  if (a[fin] + diff >= 0) { a[fin] += diff; await env.DB.batch(ms.map((m, i) => env.DB.prepare(`UPDATE payment_milestones SET amount=? WHERE id=?`).bind(a[i], m.id))); return; }
   const later = a.map((_, i) => i).filter((i) => i > idx), earlier = a.map((_, i) => i).filter((i) => i < idx).reverse();
   if (diff > 0) {
     if (later.length) { const w = later.reduce((x, i) => x + a[i], 0); let left = diff; later.forEach((i, k) => { const add = k === later.length - 1 ? left : Math.floor(diff * (w ? a[i] / w : 1 / later.length)); a[i] += add; left -= add; }); }
@@ -986,7 +987,8 @@ async function sendDriveLink(env, bookingId, body) {
   if (!isValidEmail(to)) return fail(400, "no_email", "This client has no valid email address.");
   const links = (Array.isArray(body.links) ? body.links : []).map((l) => text(l, 500)).filter((l) => /^https?:\/\/\S+$/i.test(l)).slice(0, 12);
   if (!links.length) return fail(400, "no_links", "Add at least one https link.");
-  const tpl = driveLinkEmail({ clientName: d.client.name, eventLabel: d.booking.event_type || "event", links, note: text(body.note, 800) });
+  const evs = (Array.isArray(body.events) ? body.events : []).map((x) => text(x, 60)).filter(Boolean).slice(0, 10);
+  const tpl = driveLinkEmail({ clientName: d.client.name, eventLabel: eventsLabel(evs, d.booking.event_type || "event"), links, note: text(body.note, 800) });
   await mail(env, { to, kind: "drive_link", relatedType: "booking", relatedId: bookingId, tpl });
   const ids = Array.isArray(body.deliverable_ids) ? body.deliverable_ids : [];
   if (ids.length) await env.DB.batch(ids.slice(0, 20).map((x) => env.DB.prepare(`UPDATE deliverables SET status='delivered', delivered_on=?, updated_at=? WHERE id=? AND booking_id=?`).bind(istParts().ymd, nowText(), x, bookingId)));
@@ -999,6 +1001,10 @@ async function sendDriveLink(env, bookingId, body) {
 /* ------------------------------------------------------------------ */
 /* The PDF behind a WhatsApp link (kartheekphotography.com/doc/…): the same PDF the CRM downloads. */
 export async function docBytes(env, kind, id) {
+  /* A quotation or term-sheet link always opens the couple's LATEST quotation, so an old link never shows an old price. */
+  if (kind === "q" || kind === "tq") { const cur = await one(env, `SELECT client_id FROM crm_quotes WHERE id=?`, id);
+    if (!cur) return null;
+    if (cur.client_id) { const nw = await one(env, `SELECT id FROM crm_quotes WHERE client_id=? ORDER BY version DESC, created_at DESC LIMIT 1`, cur.client_id); if (nw) id = nw.id; } }
   if (kind === "q") { const q = await getQuote(env, id); return q ? { bytes: await quotePdfBytes(env, q), filename: `Quotation_${safeName(q.client?.name)}.pdf` } : null; }
   if (kind === "i") { const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); return inv && inv.status !== "void" ? { bytes: await invoicePdfBytes(env, inv), filename: `Invoice_${inv.number}.pdf` } : null; }
   if (kind === "tb") { const t = await termSheetBytes(env, id); return t ? { bytes: t.bytes, filename: t.filename } : null; }
@@ -1038,7 +1044,8 @@ async function waCompose(env, body) {
   if (kind === "drive") {
     const links = (Array.isArray(body.links) ? body.links : []).map((l) => text(l, 500)).filter((l) => /^https?:\/\/\S+$/i.test(l)).slice(0, 12);
     if (!links.length) return fail(400, "no_links", "Add at least one https link.");
-    return ok({ phone: c.phone || "", name: c.name, text: driveText({ name: c.name, event, links, note: text(body.note, 800) }) });
+    const events = (Array.isArray(body.events) ? body.events : []).map((x) => text(x, 60)).filter(Boolean).slice(0, 10);
+    return ok({ phone: c.phone || "", name: c.name, text: driveText({ name: c.name, event, events, content: text(body.content, 20), links, note: text(body.note, 800) }) });
   }
   return fail(400, "bad_kind");
 }
@@ -1438,7 +1445,11 @@ export async function handle({ request, env, params }) {
     if (a === "settings") {
       if (m === "GET") return ok({ settings: await getSettings(env) });
       if (m === "PUT" || m === "PATCH") {
-        const entries = Object.entries({ upi_id: text(body.upi_id, 120), bank_details: text(body.bank_details, 600), payment_note: text(body.payment_note, 400) });
+        /* PhonePe / GPay number: 10 digits, and never the personal number */
+        const pp = String(body.phonepe ?? "").replace(/\D/g, "").slice(-10);
+        if (pp && pp.length !== 10) return fail(400, "bad_phone", "Enter a 10-digit PhonePe / GPay number.");
+        if (pp === "8309667795") return fail(400, "personal_number", "That is your personal number. Use the business number 8374967795.");
+        const entries = Object.entries({ upi_id: text(body.upi_id, 120), phonepe: pp, bank_details: text(body.bank_details, 600), payment_note: text(body.payment_note, 400) });
         await env.DB.batch(entries.map(([k, v]) => env.DB.prepare(`INSERT INTO crm_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`).bind(k, v, nowText())));
         return ok({ settings: await getSettings(env) });
       }
