@@ -12,6 +12,7 @@ import { notify, getPrefs, setPrefs, runReminders } from "./notify.js";
 import { normPhone, normEmail } from "./lead-match.js";
 import { runWordingUpdate } from "./wording-v2.js";
 import { signDoc, quoteText, invoiceText, reminderText, termText, driveText, eventsLabel } from "./wa.js";
+import { syncInBackground } from "./meta-capi.js";
 
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store, private" } });
 const fail = (status, code, message) => json(status, { success: false, code, message: message || code });
@@ -505,7 +506,7 @@ async function mergeLeads(env, from, into) {
   const after = await one(env, `SELECT * FROM lead_crm WHERE session_id=?`, into);
   await run(env, `UPDATE crm_notes SET body=? WHERE entity_type='lead_merge' AND entity_id=? AND body=?`, JSON.stringify({ ...snap, merged: after }), into, JSON.stringify(snap));
   if (lf) { try { await run(env, `UPDATE lead_crm SET interest=COALESCE(interest, ?), interest_note=COALESCE(interest_note, ?) WHERE session_id=?`, lf.interest || null, lf.interest_note || null, into); } catch {}
-    try { await run(env, `UPDATE lead_crm SET lead_source=COALESCE(lead_source, ?) WHERE session_id=?`, lf.lead_source || null, into); } catch {} }
+    try { await run(env, `UPDATE lead_crm SET lead_source=CASE WHEN lead_source IS NULL OR lead_source='Website' THEN COALESCE(?, lead_source) ELSE lead_source END WHERE session_id=?`, lf.lead_source || null, into); } catch {} }
   await audit(env, "merge_leads", "lead", into, { from });
   return ok({ session_id: into });
 }
@@ -1430,8 +1431,10 @@ async function orderStages(env, bookingId, ids) {
   return ok();
 }
 
-export async function handle({ request, env, params }) {
+export async function handle(context) {
+  const { request, env, params } = context;
   if (!env.DB) return fail(503, "d1_not_configured");
+  syncInBackground(context, { force: request.method !== "GET" });   /* Meta ads: leads that reached Negotiation / Booked (background) */
   await runWordingUpdate(env).catch((e) => console.error("wording update", e));   /* one-time: old quotations get the new wording */
   const seg = (Array.isArray(params.path) ? params.path : [params.path]).filter(Boolean);
   const m = request.method;

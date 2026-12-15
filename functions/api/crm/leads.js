@@ -2,6 +2,7 @@
 import { json, recordAudit } from "../../_lib/db.js";
 import { binLead } from "../../_lib/crm-core.js";
 import { bookFromSession } from "../../_lib/crm-api.js";
+import { syncInBackground } from "../../_lib/meta-capi.js";
 
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
@@ -90,7 +91,8 @@ export async function onRequestGet({ request, env }) {
   }
 }
 
-export async function onRequestPatch({ request, env, params }) {
+export async function onRequestPatch(context) {
+  const { request, env, params } = context;
   const sessionId = params.sessionId;
   if (!sessionId) return json(400, { success: false, code: "missing_session_id" });
 
@@ -142,6 +144,7 @@ export async function onRequestPatch({ request, env, params }) {
     if (body.lead_status === "Booked") {
       try { const r = await bookFromSession(env, sessionId); booking_id = r.booking_id || null; if (r.choice) choice = r; if (r.error) console.error("auto-book failed:", r.error); } catch (e) { console.error("auto-book failed:", e); }
     }
+    if (body.lead_status === "Negotiation" || body.lead_status === "Booked") syncInBackground(context, { force: true });   /* Meta ads */
     return json(200, { success: true, booking_id, ...(choice ? { choice: true, existing: choice.existing } : {}) });
   } catch (error) {
     console.error("Leads PATCH error:", error);

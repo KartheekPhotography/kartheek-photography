@@ -494,7 +494,7 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 @media (max-width:760px){.binrow.has-th{grid-template-columns:24px 44px minmax(0,1fr)}.binrow.has-th>div:last-child{grid-column:3}}
 /* where a lead came from (Website / Instagram / WhatsApp / Call / Referral) */
 .srctag{display:inline-block;font:500 10px var(--mono,monospace);letter-spacing:.1em;text-transform:uppercase;padding:2px 8px;border-radius:20px;border:1px solid rgba(224,169,109,.3);color:rgba(239,234,226,.7);margin-left:8px;vertical-align:2px;white-space:nowrap}
-.srctag.ch-instagram{border-color:rgba(233,120,180,.45);color:#f0a6cf}.srctag.ch-whatsapp{border-color:rgba(120,200,140,.45);color:#9ed8a8}.srctag.ch-call{border-color:rgba(130,170,230,.45);color:#a9c4ee}.srctag.ch-referral{border-color:rgba(232,184,122,.5);color:#e8b87a}
+.srctag.ch-instagram{border-color:rgba(233,120,180,.45);color:#f0a6cf}.srctag.ch-whatsapp{border-color:rgba(120,200,140,.45);color:#9ed8a8}.srctag.ch-call{border-color:rgba(130,170,230,.45);color:#a9c4ee}.srctag.ch-referral{border-color:rgba(232,184,122,.5);color:#e8b87a}.srctag.ch-facebook{border-color:rgba(110,150,240,.5);color:#9fb8f2}.srctag.ch-google{border-color:rgba(240,200,90,.5);color:#f0d27a}
 .ov-h h2 .srctag{font-size:10.5px;vertical-align:6px}
 /* Contacts sheet */
 #ctb .sh{font:500 11px var(--mono,monospace);letter-spacing:.14em;text-transform:uppercase;color:rgba(224,169,109,.85);margin:14px 0 8px}

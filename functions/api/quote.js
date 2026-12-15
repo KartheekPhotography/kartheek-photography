@@ -24,6 +24,7 @@ function isValidEmail(v) {
 
 import { notifyNewLead, notifySubmitted, notifyBackOnline } from "../_lib/notify.js";
 import { findLeadToJoin, changeNote, todayLabel } from "../_lib/lead-match.js";
+import { recordWebsiteLead } from "../_lib/meta-capi.js";
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -106,6 +107,9 @@ export async function onRequestPost(context) {
       await env.DB.prepare(`INSERT INTO quote_session_events (session_id, quote_id, event_type, revision, amount, created_at)
         VALUES (?, ?, 'build', 1, ?, ?)`).bind(sessionId, id, Math.round(body.quote.total), now).run();
       bg(wasNew ? notifyNewLead(env, { sessionId, name, phone, city, eventDate, total: body.quote.total }) : notifyBackOnline(env, sessionId));
+      /* Meta ads: remember where this new couple came from and tell Meta about the lead (background, can never block the quote) */
+      if (wasNew && !joined) bg(recordWebsiteLead(env, { sessionId, name, phone, email, city, attr: body.attr,
+        ip: request.headers.get("CF-Connecting-IP") || "", ua: request.headers.get("User-Agent") || "" }));
       /* returning: the browser should use this lead's session from now on, and not count as a new lead for Meta */
       return json(200, { success: true, id, token, sessionId, revision: 1, status: "generated", inactivityDeadline: deadlineMs(), ...(joined ? { returning: true } : {}) });
     }

@@ -11,7 +11,7 @@ const CN = { albums: "Albums", primary_team: "Primary team", secondary_team: "Se
 const PCOL = { New: "#7f9aa8", Contacted: "#b3c4cd", "Follow-up": "#f0c58f", Negotiation: "#e0a96d", Booked: "#efeae2", Lost: "#6b6760", "Not Interested": "#4a4843" };
 /* Interest (Hot / Warm / Cold) + "back on the website" flag */
 const INTERESTS = ["Hot", "Warm", "Cold"];
-const SOURCES = ["Instagram ad", "Instagram (not ad)", "Google search", "Google Business Profile", "Website", "Referral (past couple)", "Vendor / planner", "WedMeGood / WeddingWire", "Other"];
+const SOURCES = ["Instagram ad", "Instagram (not ad)", "Facebook ad", "Facebook (not ad)", "Google search", "Google ad", "Google Business Profile", "WhatsApp", "Website", "Referral (past couple)", "Vendor / planner", "WedMeGood / WeddingWire", "Other"];
 const LOST_REASONS = ["Budget", "Went with local photographer", "Chose another photographer", "No reply", "Date clash", "Wedding cancelled / postponed", "Other"];
 const tsOf = (t) => Date.parse(String(t || "").replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(String(t || "")) ? "" : "Z")) || 0;
 const isActive = (l) => { if (!l || l.booking_id) return false; const st = l.lead_status || "New"; if (!["Contacted", "Follow-up", "Negotiation", "Lost"].includes(st)) return false; const t = tsOf(l.last_activity_at); if (!t || Date.now() - t > 48 * 36e5) return false; const lc = String(l.last_contacted_date || "").slice(0, 10); return !lc || ymd(new Date(t)) > lc; };
@@ -96,7 +96,7 @@ const dayDiff = (d) => (d ? daysTo(String(d).slice(0, 10)) : null);
 const FGROUPS = [
   { id: "status", label: "Status", opts: STATUSES.map((s) => [s, s]), test: (x, v) => (x.lead_status || "New") === v },
   { id: "interest", label: "Interest", opts: [["Hot", "Hot"], ["Warm", "Warm"], ["Cold", "Cold"], ["none", "Not set"]], test: (x, v) => (v === "none" ? !x.interest : x.interest === v) },
-  { id: "chan", label: "Came from", get opts() { return Object.entries(CH); }, test: (x, v) => (x.channel || "website") === v },
+  { id: "chan", label: "Came from", get opts() { return [["website", "Website"], ["instagram", "Instagram"], ["facebook", "Facebook"], ["google", "Google"], ["whatsapp", "WhatsApp"], ["call", "Call"], ["referral", "Referral"]]; }, test: (x, v) => srcOf(x)[0] === v },
   { id: "follow", label: "Follow-up due", opts: [["overdue", "Overdue"], ["today", "Today"], ["week", "Next 7 days"], ["none", "No follow-up set"]],
     test: (x, v) => { if (isClosed(x)) return false; const n = dayDiff(x.next_follow_up); return v === "none" ? n == null : n != null && (v === "overdue" ? n < 0 : v === "today" ? n === 0 : n >= 0 && n <= 7); } },
   { id: "event", label: "Event date", opts: [["month", "This month"], ["3m", "Next 3 months"], ["later", "Later"], ["none", "No date"]],
@@ -257,7 +257,12 @@ function fname(l) { return String(l.customer_name || "there").trim().split(/\s+/
 const ph = (l) => l.main_phone || l.customer_phone || "";
 const em = (l) => l.main_email || l.customer_email || "";
 const CH = { website: "Website", instagram: "Instagram", whatsapp: "WhatsApp", call: "Call", referral: "Referral" };
-const chTag = (x) => `<span class="srctag ch-${esc(x.channel || "website")}">${CH[x.channel] || "Website"}</span>`;
+/* Website leads: the tag shows where they came from (filled automatically from the visit, or set by hand in Source). */
+const SRC_TAG = { "Instagram ad": ["instagram", "Insta ad"], "Instagram (not ad)": ["instagram", "Instagram"], "Facebook ad": ["facebook", "FB ad"], "Facebook (not ad)": ["facebook", "Facebook"],
+  "Google search": ["google", "Google"], "Google ad": ["google", "Google ad"], "Google Business Profile": ["google", "Google profile"], "WhatsApp": ["whatsapp", "WhatsApp"],
+  "Referral (past couple)": ["referral", "Referral"], "Vendor / planner": ["referral", "Vendor"], "WedMeGood / WeddingWire": ["website", "WedMeGood"] };
+const srcOf = (x) => (x.channel && x.channel !== "website" ? [x.channel, CH[x.channel] || x.channel] : SRC_TAG[x.lead_source] || ["website", "Website"]);
+const chTag = (x) => { const [k, t] = srcOf(x); return `<span class="srctag ch-${esc(k)}">${esc(t)}</span>`; };
 function waLink(l, text, num) { const n = String(num || ph(l)).replace(/\D/g, "").slice(-10); return `https://wa.me/91${n}${text ? "?text=" + encodeURIComponent(text) : ""}`; }
 const fmtPh = (v) => { const d = String(v || "").replace(/\D/g, "").slice(-10); return d.length === 10 ? d.slice(0, 5) + " " + d.slice(5) : String(v || ""); };
 const who = (c) => c.name || (c.who === "couple" ? "Couple" : "Family");

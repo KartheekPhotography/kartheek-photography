@@ -75,7 +75,7 @@ L = await lead("SES-P0000002"); t("booked couple after their wedding -> new lead
 await build("SES-M0000001", { name: "Bride", phone: "7000000006", email: "bride@x.com" });
 r = await build("SES-M0000002", { name: "Groom", phone: "7000000007", email: "groom@x.com" });
 t("different phone and email -> two leads", r.sessionId === "SES-M0000002");
-await db.prepare(`INSERT INTO lead_crm (session_id, lead_status, follow_up_notes, follow_up_count) VALUES ('SES-M0000002','Negotiation','groom note',2)`).run();
+await db.prepare(`INSERT INTO lead_crm (session_id, lead_status, follow_up_notes, follow_up_count) VALUES ('SES-M0000002','Negotiation','groom note',2) ON CONFLICT(session_id) DO UPDATE SET lead_status=excluded.lead_status, follow_up_notes=excluded.follow_up_notes, follow_up_count=excluded.follow_up_count`).run();
 await crm("POST", "leads-merge", { from: "SES-M0000002", into: "SES-M0000001" });
 L = await lead("SES-M0000001");
 t("merge: one lead, both quotes, best status, notes kept", !(await lead("SES-M0000002")) && L.quote_count === 2 && L.lead_status === "Negotiation" && /groom note/.test(L.follow_up_notes) && /Merged with the lead from Groom/.test(L.follow_up_notes) && (await ws()).quotes.filter((q) => q.session_id === "SES-M0000001").length === 2, L);
@@ -114,8 +114,8 @@ console.log(`\n${n} passed`);
   let m = 0; const u = (name, c, x) => { if (!c) console.log("   got:", JSON.stringify(x)); assert.ok(c, name); m++; console.log("PASS U" + m, name); };
   await build("SES-U0000001", { name: "Asha", phone: "7100000001", email: "asha@x.com", city: "Hyderabad" });
   await build("SES-U0000002", { name: "Ravi", phone: "7100000002", email: "ravi@x.com", city: "Vizag", total: 90000 });
-  await db.prepare(`INSERT INTO lead_crm (session_id, lead_status, follow_up_notes, follow_up_count, next_follow_up, last_contacted_date, interest) VALUES ('SES-U0000001','Contacted','asha: called once',1,'2099-01-05','2026-12-01','Warm')`).run();
-  await db.prepare(`INSERT INTO lead_crm (session_id, lead_status, follow_up_notes, follow_up_count, next_follow_up, lost_reason, interest, booking_value) VALUES ('SES-U0000002','Negotiation','ravi: wants discount',3,'2099-01-02',NULL,'Hot',85000)`).run();
+  await db.prepare(`INSERT OR REPLACE INTO lead_crm (session_id, lead_status, follow_up_notes, follow_up_count, next_follow_up, last_contacted_date, interest) VALUES ('SES-U0000001','Contacted','asha: called once',1,'2099-01-05','2026-12-01','Warm')`).run();
+  await db.prepare(`INSERT OR REPLACE INTO lead_crm (session_id, lead_status, follow_up_notes, follow_up_count, next_follow_up, lost_reason, interest, booking_value) VALUES ('SES-U0000002','Negotiation','ravi: wants discount',3,'2099-01-02',NULL,'Hot',85000)`).run();
   const before1 = await lead("SES-U0000001"), before2 = await lead("SES-U0000002");
   const ravi = (await ws()).quotes.find((q) => q.session_id === "SES-U0000002");
   const cq = await crm("POST", "quotes", { session_id: "SES-U0000002" });   // a CRM quotation made for Ravi

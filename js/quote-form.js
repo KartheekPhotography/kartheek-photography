@@ -200,6 +200,8 @@
         ...(job.budget ? { budget: job.budget } : {})
       }
     };
+    /* first save: which ad brought the couple (read-only, never stops the quote if it fails) */
+    if (action === 'create') { try { if (window.KPAttr) payload.attr = window.KPAttr.forLead(); } catch (_) {} }
     const response = await fetch('/api/quote', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
     });

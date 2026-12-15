@@ -5,6 +5,44 @@
 (function () {
   'use strict';
   var dl = window.dataLayer = window.dataLayer || [];
+
+  /* Ad click details (Meta fbclid, Google gclid, utm tags) kept for 30 days, so when the couple builds a quote
+     (now or on a later visit) the server can tell Meta which ad brought them. Nothing personal is stored here. */
+  var ATTR_KEY = 'kp_attr', KEYS = ['fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'src'];
+  try {
+    var q = new URLSearchParams(window.location.search), got = {}, any = false;
+    KEYS.forEach(function (k) { var v = q.get(k); if (v) { got[k] = v.slice(0, 200); any = true; } });
+    /* where the visitor came from: the page that linked here (Google, Instagram, Facebook, WhatsApp app...) */
+    var ref = '';
+    try { ref = String(document.referrer || ''); var rh = ref.indexOf('android-app://') === 0 ? ref : new URL(ref).hostname; if (rh && rh.indexOf('kartheekphotography.com') < 0) { got.ref = rh.slice(0, 120); any = true; } } catch (e) {}
+    /* opened inside the Instagram or Facebook app's own browser */
+    var ua = navigator.userAgent || '';
+    if (/Instagram/i.test(ua)) { got.app = 'instagram'; any = true; } else if (/FBAN|FBAV|FB_IAB|FBIOS/i.test(ua)) { got.app = 'facebook'; any = true; }
+    /* the latest visit that came from somewhere wins; a typed-in visit keeps the earlier source */
+    var strong = KEYS.some(function (k) { return got[k]; }) || got.ref, old = null;
+    try { old = JSON.parse(window.localStorage.getItem(ATTR_KEY) || 'null'); } catch (e) {}
+    if (!strong && old && old.clickTs && Date.now() - old.clickTs < 30 * 864e5) any = false;   // in-app reload: keep the real source
+    if (any) {
+      got.clickTs = Date.now(); got.landing = (window.location.origin + window.location.pathname + window.location.search).slice(0, 500);
+      window.localStorage.setItem(ATTR_KEY, JSON.stringify(got));
+    }
+  } catch (e) {}
+  function cookie(n) { try { var m = document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; } catch (e) { return ''; } }
+  /* Read by quote-form.js when a quote is saved for the first time. */
+  window.KPAttr = {
+    forLead: function () {
+      var a = {};
+      try { a = JSON.parse(window.localStorage.getItem(ATTR_KEY) || '{}') || {}; if (a.clickTs && Date.now() - a.clickTs > 30 * 864e5) a = {}; } catch (e) { a = {}; }
+      a.fbc = cookie('_fbc'); a.fbp = cookie('_fbp'); a.url = window.location.href.split('#')[0].slice(0, 500);
+      var seen = false;
+      try { seen = window.localStorage.getItem('kp_meta_lead') === '1'; } catch (e) {}
+      a.metaLead = !seen && !window.__kpRepeatLead;
+      if (!window.__kpLeadEventId) window.__kpLeadEventId = 'lead-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+      a.eventId = window.__kpLeadEventId;
+      return a;
+    }
+  };
+
   var sent = {};
   function push(event, data, once) {
     try {
@@ -26,7 +64,8 @@
         if (!seen) {
           var lead = { content_name: 'Quote builder' };
           if (window.__kpBudget) lead.budget_range = window.__kpBudget;   // e.g. "1.5-2" (no personal details)
-          window.fbq('track', 'Lead', lead);
+          if (window.__kpLeadEventId) window.fbq('track', 'Lead', lead, { eventID: window.__kpLeadEventId });   // same id the server sends: Meta counts it once
+          else window.fbq('track', 'Lead', lead);
           try { window.localStorage.setItem('kp_meta_lead', '1'); } catch (e) {}
         }
       }

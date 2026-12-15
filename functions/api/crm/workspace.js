@@ -2,6 +2,7 @@
 import { json } from "../../_lib/db.js";
 import { normPhone, normEmail } from "../../_lib/lead-match.js";
 import { runWordingUpdate } from "../../_lib/wording-v2.js";
+import { syncInBackground } from "../../_lib/meta-capi.js";
 
 const LEADS_SQL = `SELECT
         qs.session_id, qs.customer_name, qs.customer_phone, qs.customer_email,
@@ -25,7 +26,9 @@ const LEADS_SQL = `SELECT
 const LEADS_SQL_NO_SOURCE = LEADS_SQL.replace(", lc.lead_source", "");
 const LEADS_SQL_NO_INTEREST = LEADS_SQL_NO_SOURCE.replace(", lc.interest, lc.interest_note", "");
 
-export async function onRequestGet({ env }) {
+export async function onRequestGet(context) {
+  const { env } = context;
+  syncInBackground(context);   /* Meta ads: leads that reached Negotiation / Booked (background) */
   try {
     await runWordingUpdate(env).catch((e) => console.error("wording update", e));   /* one-time: old quotations get the new wording */
     const [sessions, quotes, events, revisions, crmQuotes, contactInfo, binned] = await Promise.all([
