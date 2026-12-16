@@ -510,12 +510,12 @@ async function openLead0(sid, back = "") {
   const shutFields = () => { const st = form.lead_status.value; const shut = ["Booked", "Lost", "Not Interested"].includes(st); $$("[data-open]", form).forEach((el) => (el.hidden = shut)); $$("[data-unbooked]", form).forEach((el) => (el.hidden = st === "Booked")); };
   form.lead_status.addEventListener("change", shutFields); shutFields();
   const refill = () => { const f = $("#lfm", o.box); if (!f) return; f.lead_status.value = l.lead_status || "New"; f.last_contacted_date.value = (l.last_contacted_date || "").slice(0, 10); f.follow_up_count.value = l.follow_up_count || 0; f.next_follow_up.value = (l.next_follow_up || "").slice(0, 10); f.follow_up_notes.value = l.follow_up_notes || ""; shutFields(); };
-  /* Opened from the dashboard: once the follow-up is logged, go back to the dashboard for the next one. */
+  /* Opened from the dashboard: once the WhatsApp follow-up is sent, go back to the dashboard for the next one (a call or "Spoke / replied" keeps the lead open). */
   const doneContact = () => { if (back) { o.close(); go(back); } else refill(); };
   $("#d-wa", o.box)?.addEventListener("click", () => quickWhatsApp(l, doneContact));
   $("#d-ct", o.box)?.addEventListener("click", () => openContacts(l, () => { o.close(); redrawLeads(); setTimeout(() => openLead(sid), 320); }));
-  $("#d-call", o.box)?.addEventListener("click", () => quickCall(l, doneContact));
-  $("#d-spoke", o.box)?.addEventListener("click", () => quickSpoke(l, doneContact));
+  $("#d-call", o.box)?.addEventListener("click", () => quickCall(l, refill));
+  $("#d-spoke", o.box)?.addEventListener("click", () => quickSpoke(l, refill));
   const toPatch = () => { const d = readForm(form); const shut = ["Booked", "Lost", "Not Interested"].includes(d.lead_status); return { lead_status: d.lead_status, next_follow_up: shut ? null : (d.next_follow_up || null), last_contacted_date: d.last_contacted_date || null, follow_up_count: +d.follow_up_count || 0, booking_value: d.booking_value === "" ? null : +d.booking_value, lost_reason: d.lost_reason, follow_up_notes: d.follow_up_notes, ...((d.interest || null) !== (l.interest || null) ? { interest: d.interest || null } : {}), ...((d.interest_note || null) !== (l.interest_note || null) ? { interest_note: d.interest_note || null } : {}), ...((d.lead_source || null) !== (l.lead_source || null) ? { lead_source: d.lead_source || null } : {}) }; };
   const bookIt = (btn) => act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); const bid = await bookLead(sid); if (!bid) return; o.close(); go("/bookings/" + bid); }, "Couple booked");
   $("#d-save", o.box).onclick = async (e) => { const btn = e.currentTarget, from = l.lead_status || "New", to = toPatch().lead_status;
