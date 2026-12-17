@@ -1,6 +1,7 @@
 import { api, register, setHead, go, act, pdf, S, errMsg, route } from "./core.js";
 import { openOnce, mvBtns, flip, $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, donutSvg, ringSvg, toast, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, inRange, dvShut } from "./ui.js";
 import { bookCard } from "./v-leads.js";
+import { wordingFor, fillTerms, inr as tinr, pctText } from "./term-words.js";
 import { pickerHtml, wirePicker, uploadProofs, openViewer, openAll, proofUrl } from "./proofs.js";
 
 const cname = (c) => (c.component === "other" && c.label) ? c.label : (COMP[c.component] || c.component);
@@ -56,6 +57,30 @@ export async function waSend({ kind, id, label = "", milestone_id, links, note, 
     onOpen: (form) => { const t = form.elements.text; t.style.minHeight = "300px"; },
     onSubmit: async (v) => { window.open(`https://wa.me/91${n}?text=${encodeURIComponent(v.text)}`, "_blank", "noopener");
       api.post("/wa-log", { kind, id, phone: n, label, deliverable_ids }).then(() => after?.()).catch(() => {}); } });
+}
+/* Stage popups: the term sheet sentence is shown finished, with the real ₹ and %, under "On the term sheet".
+   "Edit wording" opens it for editing in plain words; the figures stay linked to the % and amount above
+   (stored as {amount} / {pct}, which you never have to type). Left unchanged, the stage keeps the standard wording. */
+export function termWording(form, { total, isFirst = false, isLast = false }) {
+  const ta = form.elements.terms; if (!ta) return;
+  const fld = ta.closest(".fld"), am = form.elements.amount, lab = form.elements.label;
+  const hidden = document.createElement("input"); hidden.type = "hidden"; hidden.name = "terms"; ta.removeAttribute("name"); form.append(hidden);
+  let custom = !!ta.value.trim(), tpl = ta.value.trim();
+  const std = () => wordingFor(lab?.value || "", isFirst, isLast);
+  const cur = () => (custom ? tpl : std()), amt = () => Math.max(0, Math.round(+am?.value || 0)), T = () => total() || 0;
+  const strs = () => ["₹" + tinr(amt()), pctText(amt(), T())];
+  const box = document.createElement("div"); box.className = "fld tprev"; box.style.gridColumn = "1/-1";
+  box.innerHTML = `<label>On the term sheet</label><p class="tp-text"></p><button type="button" class="tp-edit">${ic("edit")} Edit wording</button>`;
+  fld.before(box); fld.hidden = true;
+  $("label", fld).textContent = "Term sheet wording";
+  const hint = document.createElement("p"); hint.className = "mut sm"; hint.style.margin = "6px 0 0"; hint.textContent = "The ₹ amount and % update by themselves when you change them above.";
+  ta.after(hint); ta.placeholder = ""; ta.rows = 4;
+  const draw = () => { const t = fillTerms(cur(), amt(), T()); $(".tp-text", box).textContent = t; if (!fld.hidden && document.activeElement !== ta) ta.value = t; hidden.value = custom ? tpl : ""; };
+  $(".tp-edit", box).onclick = () => { fld.hidden = false; box.hidden = true; ta.value = fillTerms(cur(), amt(), T()); ta.focus(); };
+  ta.addEventListener("input", () => { const [a, p] = strs(); let t = ta.value.trim(); t = t.replace(a, "{amount}").replace(p, "{pct}"); tpl = t; custom = !!t && t !== std(); hidden.value = custom ? tpl : ""; });
+  ta.addEventListener("blur", draw);
+  [am, form.elements.pct, lab].forEach((el) => el && el.addEventListener("input", () => setTimeout(draw)));
+  draw();
 }
 let TAB = "timeline";
 async function bookingPage(id) {
@@ -151,9 +176,10 @@ async function openInvoice0(id, onChange) {
 /* ---------- booking actions ---------- */
 function wireBooking(page, d, redraw) {
   const bid = d.booking.id, c = d.client, ok = async (fn, msg) => { try { await fn(); if (msg) toast(msg); reload(); } catch (e) { toast(errMsg(e), true); throw e; } };
-  const crud = (kind, title, fields, row, extraDefaults = {}) => formModal({ title: (row ? "Edit " : "Add ") + title, kicker: "Booking", fields, values: row ? { ...row, ...(kind === "milestones" && d.money.total ? { pct: Math.round(row.amount / d.money.total * 10000) / 100 } : {}) } : extraDefaults, onOpen: kind === "milestones" ? (form) => { const T = d.money.total, am = form.elements.amount, pc = form.elements.pct; pc.oninput = () => { if (pc.value !== "") am.value = Math.round(T * (+pc.value) / 100); }; am.oninput = () => { pc.value = T && am.value !== "" ? Math.round(+am.value / T * 10000) / 100 : ""; }; } : undefined, onSubmit: (v) => ok(() => (row ? api.patch(`/bookings/${bid}/${kind}/${row.id}`, v) : api.post(`/bookings/${bid}/${kind}`, v)), "Saved") });
+  const crud = (kind, title, fields, row, extraDefaults = {}) => formModal({ title: (row ? "Edit " : "Add ") + title, kicker: "Booking", fields, values: row ? { ...row, ...(kind === "milestones" && d.money.total ? { pct: Math.round(row.amount / d.money.total * 10000) / 100 } : {}) } : extraDefaults, onOpen: kind === "milestones" ? (form) => { const T = d.money.total, am = form.elements.amount, pc = form.elements.pct; pc.oninput = () => { if (pc.value !== "") am.value = Math.round(T * (+pc.value) / 100); }; am.oninput = () => { pc.value = T && am.value !== "" ? Math.round(+am.value / T * 10000) / 100 : ""; };
+    const k = row ? d.milestones.findIndex((x) => x.id === row.id) : -1; termWording(form, { total: () => T, isFirst: k === 0, isLast: k >= 0 && k === d.milestones.length - 1 }); } : undefined, onSubmit: (v) => ok(() => (row ? api.patch(`/bookings/${bid}/${kind}/${row.id}`, v) : api.post(`/bookings/${bid}/${kind}`, v)), "Saved") });
   const FE = [{ name: "title", label: "Event", required: true, full: true }, { name: "event_date", label: "Date", type: "date" }, { name: "start_time", label: "Start time", placeholder: "e.g. 7:30 AM" }, { name: "venue", label: "Venue" }, { name: "city", label: "City" }, { name: "status", label: "Status", type: "select", options: ["planned", "done", "cancelled"] }, { name: "team_notes", label: "Team notes", type: "textarea", full: true }];
-  const FM = [{ name: "label", label: "Stage", required: true }, { name: "pct", label: "% of total", type: "number", step: "0.01", max: "100", placeholder: "e.g. 30" }, { name: "amount", label: "Amount ₹", type: "number", required: true }, { name: "due_date", label: "Due / expected date (internal, not on term sheet)", type: "date" }, { name: "terms", label: "Term wording (use {amount} and {pct})", type: "textarea", full: true, placeholder: "Shown under this stage on the term sheet" }];
+  const FM = [{ name: "label", label: "Stage", required: true }, { name: "pct", label: "% of total", type: "number", step: "0.01", max: "100", placeholder: "e.g. 30" }, { name: "amount", label: "Amount ₹", type: "number", required: true }, { name: "due_date", label: "Due / expected date (internal, not on term sheet)", type: "date" }, { name: "terms", label: "Term sheet wording", type: "textarea", full: true }];
   const FP = [{ name: "amount", label: "Amount ₹", type: "number", required: true }, { name: "received_on", label: "Received on", type: "date", required: true }, { name: "mode", label: "Mode", type: "select", options: ["UPI", "Bank transfer", "Cash", "Cheque", "Card"] }, { name: "reference", label: "Reference / UTR" }, { name: "note", label: "Note", full: true }];
   const FD = (() => [{ name: "title", label: "Deliverable", required: true, full: true }, { name: "kind", label: "Type", type: "select", options: ["album", "photos", "video", "reel", "teaser", "other"] }, { name: "status", label: "Status", type: "select", options: ["pending", "in_progress", "ready", "delivered"] }, { name: "due_date", label: "Due date", type: "date" }, { name: "event_id", label: "For event", type: "select", options: [["", "General (whole booking)"], ...d.events.map((e) => [e.id, e.title + (e.event_date ? " · " + fshort(e.event_date) : "")])] }, { name: "assignee", label: "Assigned to" }, { name: "delivered_on", label: "Delivered on", type: "date" }, { name: "link_url", label: "Link (https://…)", full: true }, { name: "notes", label: "Notes", full: true }])();
   const FC = (c) => [{ name: "component", label: "Component", type: "select", options: Object.entries(COMP) }, { name: "label", label: "Name of this cost", showIf: ["component", "other"], placeholder: "e.g. Drone pilot, Printing", full: true }, { name: "planned_amount", label: "Planned ₹", type: "number" }, { name: "actual_amount", label: "Actual ₹ (blank = planned)", type: "number" }, { name: "payee", label: "Paid to" }, { name: "paid_amount", label: "Paid so far ₹", type: "number" }, { name: "paid_on", label: "Last paid on", type: "date" }, { name: "notes", label: "Notes", full: true }];

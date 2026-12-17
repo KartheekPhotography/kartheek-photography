@@ -562,3 +562,7 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 /* Screen refreshed after a save (or in the background): no entrance animation, so it doesn't blink */
 .page.quiet,.page.quiet .st>*{animation:none!important}
 .page.quiet .spark path,.page.quiet .area .ln{animation:none!important;stroke-dashoffset:0!important}
+/* Stage popups: the finished term-sheet sentence, with an "Edit wording" link */
+.tprev .tp-text{margin:2px 0 0;padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid var(--hair2,rgba(239,234,226,.1));line-height:1.55;color:rgba(239,234,226,.86);font-size:.95em}
+.tprev .tp-edit{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:6px 2px;background:none;border:0;color:var(--amber,#e0a96d);font:inherit;font-size:.9em;cursor:pointer}
+.tprev .tp-edit .ic{width:14px;height:14px}

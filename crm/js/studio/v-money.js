@@ -1,7 +1,7 @@
 import { notifyCardHtml, notifyCardInit } from "./notify.js";
 import { api, register, setHead, go, act, pdf, errMsg, route } from "./core.js";
 import { $, $$, esc, inr, inrK, fdate, ic, pill, chip, toast, confirmBox, attachDates, ftime, readForm, rangeSeg, inRange, overlay, mvBtns, flip, fkey } from "./ui.js";
-import { invoiceTable, wireInvoiceRows, waSend, formModal } from "./v-book.js";
+import { invoiceTable, wireInvoiceRows, waSend, formModal, termWording } from "./v-book.js";
 import { catalog, taken, suggestInstallments } from "./catalog.js";
 
 /* Refresh the screen in place after a change: what is open stays open and the page keeps its scroll position. */
@@ -136,12 +136,13 @@ async function quoteEditor(id) {
     const payload = () => ({ installments: +$("#ni", page).value || null, lines: lines.filter((l) => l.name.trim()), discount_type: dt.value, discount_value: +dv.value || 0, discount_reason: $("#dr", page).value, event_date: $("#ed", page).value || null, notes: $("#qn", page).value, ...(schedEdited ? { schedule: sched } : schedReset ? { schedule: null } : {}) });
     const save = () => api.patch("/quotes/" + id, payload());
     const stageForm = (x, i) => formModal({ title: i == null ? "Add a stage" : "Edit stage", kicker: "Term sheet", submit: i == null ? "Add stage" : "Save stage",
-      fields: [{ name: "label", label: "Stage", required: true, full: true, placeholder: "e.g. Advance Payment" }, { name: "pct", label: "% of total", type: "number", step: "0.01", max: "100", required: true }, { name: "amount", label: "Amount ₹", type: "number", step: "1", min: "0" }, { name: "terms", label: "Wording on the term sheet (use {amount} and {pct})", type: "textarea", full: true, placeholder: "Leave empty for the standard wording" }],
+      fields: [{ name: "label", label: "Stage", required: true, full: true, placeholder: "e.g. Advance Payment" }, { name: "pct", label: "% of total", type: "number", step: "0.01", max: "100", required: true }, { name: "amount", label: "Amount ₹", type: "number", step: "1", min: "0" }, { name: "terms", label: "Term sheet wording", type: "textarea", full: true }],
       values: (() => { const v = x ? { ...x } : { pct: Math.max(0, Math.round((100 - pctSum()) * 100) / 100) }; v.amount = Math.round(curTotal() * (+v.pct || 0) / 100); return v; })(),
       /* % and amount stay in step: typing either one fills the other, from the quotation's total. */
       onOpen: (form) => { const pf = form.elements.pct, af = form.elements.amount; if (!pf || !af) return; const t = () => curTotal();
         pf.addEventListener("input", () => { af.value = Math.round(t() * (+pf.value || 0) / 100); });
-        af.addEventListener("input", () => { const tt = t(); if (tt > 0) pf.value = Math.round((+af.value || 0) / tt * 10000) / 100; }); },
+        af.addEventListener("input", () => { const tt = t(); if (tt > 0) pf.value = Math.round((+af.value || 0) / tt * 10000) / 100; });
+        termWording(form, { total: t, isFirst: i === 0, isLast: i != null && i === sched.length - 1 }); },
       onSubmit: async (v) => { const st = { label: v.label.trim(), pct: Math.round((+v.pct || 0) * 100) / 100, terms: (v.terms || "").trim() };
         const next = sched.map((x) => ({ ...x })); let at = i;
         if (i == null) { at = next.length; while (at > 0 && isFinalStage(next[at - 1].label)) at--; next.splice(at, 0, st); } else next[i] = st;
