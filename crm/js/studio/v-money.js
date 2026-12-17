@@ -151,7 +151,7 @@ async function quoteEditor(id) {
         if (fin !== at) { const others = Math.round(next.reduce((a, x, k) => a + (k === fin ? 0 : +x.pct || 0), 0) * 100) / 100;
           if (others > 100) throw new Error(`The other stages already add up to ${others}%. Lower one of them first.`);
           next[fin].pct = Math.round((100 - others) * 100) / 100; }
-        sched = next; schedChanged(); if (fin !== at) toast(`${sched[fin].label}: now ${sched[fin].pct}%`); } });
+        sched = next; schedChanged(); if (fin !== at) toast(`Final stage is now ${sched[fin].pct}%`); } });
     /* The stage that takes whatever is left so the term sheet is always 100%: the last "Final" stage, else the last stage. */
     const finalIdx = (list) => { for (let k = list.length - 1; k >= 0; k--) if (isFinalStage(list[k].label)) return k; return list.length - 1; };
     const fillFinal = () => { const fin = finalIdx(sched); if (fin < 0) return; const others = Math.round(sched.reduce((a, x, k) => a + (k === fin ? 0 : +x.pct || 0), 0) * 100) / 100; if (others <= 100) sched[fin].pct = Math.round((100 - others) * 100) / 100; };
