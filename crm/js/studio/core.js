@@ -110,7 +110,7 @@ export async function route(silent) {
   try { const html = await views[r.id]({ parts: parts.slice(1), q: new URLSearchParams(qs || ""), token }); if (S.route !== token) return; if (html === undefined) return;
     const markup = html.html || html;
     if (silent && markup === S.lastHtml && view.firstElementChild) { S.live = S.keepLive; return; }   /* background refresh found nothing new: leave the screen exactly as it is */
-    const y = scrollY, page = document.createElement("div"); page.className = "page"; page.innerHTML = markup; view.replaceChildren(page); S.lastHtml = markup;
+    const y = scrollY, page = document.createElement("div"); page.className = silent ? "page quiet" : "page";   /* a refresh after a save swaps the screen without replaying the entrance animation (no blink) */ page.innerHTML = markup; view.replaceChildren(page); S.lastHtml = markup;
     html.after?.(page); S.keepLive = S.live; attachDates(page); animateIn(page, !!silent); if (silent) scrollTo(0, y); }
   catch (e) { if (S.route !== token) return; view.innerHTML = `<div class="gl empty"><h3>Couldn't load this view</h3><p>${esc(errMsg(e))}</p><button class="btn" onclick="location.reload()" style="margin-top:14px">Retry</button></div>`; }
 }
