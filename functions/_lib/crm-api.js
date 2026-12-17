@@ -13,6 +13,7 @@ import { normPhone, normEmail } from "./lead-match.js";
 import { runWordingUpdate } from "./wording-v2.js";
 import { signDoc, quoteText, invoiceText, reminderText, termText, driveText, eventsLabel } from "./wa.js";
 import { syncInBackground } from "./meta-capi.js";
+import { freshEnv } from "./fresh-db.js";
 
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store, private" } });
 const fail = (status, code, message) => json(status, { success: false, code, message: message || code });
@@ -1432,7 +1433,7 @@ async function orderStages(env, bookingId, ids) {
 }
 
 export async function handle(context) {
-  const { request, env, params } = context;
+  const { request, params } = context, env = freshEnv(context.env);   /* reads straight after a save see it */
   if (!env.DB) return fail(503, "d1_not_configured");
   syncInBackground(context, { force: request.method !== "GET" });   /* Meta ads: leads that reached Negotiation / Booked (background) */
   await runWordingUpdate(env).catch((e) => console.error("wording update", e));   /* one-time: old quotations get the new wording */

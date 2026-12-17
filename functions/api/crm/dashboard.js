@@ -1,7 +1,8 @@
 /* GET /api/crm/dashboard?from=&to= */
 import { json } from "../../_lib/db.js";
+import { fresh } from "../../_lib/fresh-db.js";
 
-export async function onRequestGet({ request, env }) {
+export const onRequestGet = fresh(async function ({ request, env }) {
   const url = new URL(request.url);
   const from = url.searchParams.get("from") || "";
   const to = url.searchParams.get("to") || "";
@@ -146,4 +147,4 @@ export async function onRequestGet({ request, env }) {
     console.error("Dashboard error:", error);
     return json(500, { success: false, code: "dashboard_failed", message: "Failed to load dashboard" });
   }
-}
+});

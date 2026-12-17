@@ -3,8 +3,9 @@ import { json, recordAudit } from "../../_lib/db.js";
 import { binLead } from "../../_lib/crm-core.js";
 import { bookFromSession } from "../../_lib/crm-api.js";
 import { syncInBackground } from "../../_lib/meta-capi.js";
+import { fresh } from "../../_lib/fresh-db.js";
 
-export async function onRequestGet({ request, env }) {
+export const onRequestGet = fresh(async function ({ request, env }) {
   const url = new URL(request.url);
   const page = Math.max(1, parseInt(url.searchParams.get("page") || "1"));
   const size = Math.min(100, Math.max(1, parseInt(url.searchParams.get("size") || "25")));
@@ -89,9 +90,9 @@ export async function onRequestGet({ request, env }) {
     console.error("Leads GET error:", error);
     return json(500, { success: false, code: "leads_failed" });
   }
-}
+});
 
-export async function onRequestPatch(context) {
+export const onRequestPatch = fresh(async function (context) {
   const { request, env, params } = context;
   const sessionId = params.sessionId;
   if (!sessionId) return json(400, { success: false, code: "missing_session_id" });
@@ -152,9 +153,9 @@ export async function onRequestPatch(context) {
     const needs = missing && (body.interest !== undefined || body.lead_source !== undefined);
     return json(500, { success: false, code: needs ? "migration_needed" : "update_failed", message: needs ? "Apply the database migrations (npx.cmd wrangler d1 migrations apply kartheek-quotes --remote)" : undefined });
   }
-}
+});
 
-export async function onRequestDelete({ request, env, params }) {
+export const onRequestDelete = fresh(async function ({ request, env, params }) {
   const sessionId = params.sessionId;
   if (!sessionId) return json(400, { success: false, code: "missing_session_id" });
 
@@ -182,4 +183,4 @@ export async function onRequestDelete({ request, env, params }) {
     console.error("Leads DELETE error:", error);
     return json(500, { success: false, code: error.code || "delete_failed", message: error.message });
   }
-}
+});

@@ -3,6 +3,7 @@ import { json } from "../../_lib/db.js";
 import { normPhone, normEmail } from "../../_lib/lead-match.js";
 import { runWordingUpdate } from "../../_lib/wording-v2.js";
 import { syncInBackground } from "../../_lib/meta-capi.js";
+import { fresh } from "../../_lib/fresh-db.js";
 
 const LEADS_SQL = `SELECT
         qs.session_id, qs.customer_name, qs.customer_phone, qs.customer_email,
@@ -26,7 +27,7 @@ const LEADS_SQL = `SELECT
 const LEADS_SQL_NO_SOURCE = LEADS_SQL.replace(", lc.lead_source", "");
 const LEADS_SQL_NO_INTEREST = LEADS_SQL_NO_SOURCE.replace(", lc.interest, lc.interest_note", "");
 
-export async function onRequestGet(context) {
+export const onRequestGet = fresh(async function (context) {
   const { env } = context;
   syncInBackground(context);   /* Meta ads: leads that reached Negotiation / Booked (background) */
   try {
@@ -131,4 +132,4 @@ export async function onRequestGet(context) {
     console.error('CRM workspace error:', error);
     return json(500, { success: false, code: 'workspace_failed' });
   }
-}
+});
