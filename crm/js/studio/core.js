@@ -36,6 +36,9 @@ export function ambient() {
   const glow = $(".fx-glow"); let raf = 0, x = 0, y = 0;
   if (matchMedia("(pointer:fine)").matches) addEventListener("pointermove", (e) => { x = e.clientX; y = e.clientY; glow.classList.add("on"); if (!raf) raf = requestAnimationFrame(() => { glow.style.transform = `translate(${x}px,${y}px)`; raf = 0; }); }, { passive: true });
   const prog = $(".fx-prog"), topEl = () => $(".top"); let tick = 0, lastP = -1, lastS = null;
+  /* Phones draw the page in tiles while you scroll; the slowly spinning background competes with that and parts of the page
+     could show up late. While you scroll, the background holds still (class "scrolling"), and starts again 400 ms after you stop. */
+  let still = 0; addEventListener("scroll", () => { document.documentElement.classList.add("scrolling"); clearTimeout(still); still = setTimeout(() => document.documentElement.classList.remove("scrolling"), 400); }, { passive: true });
   addEventListener("scroll", () => { if (tick) return; tick = requestAnimationFrame(() => { tick = 0; const m = document.documentElement.scrollHeight - innerHeight, p = m > 0 ? Math.min(1, scrollY / m) : 0, sc = scrollY > 8; if (Math.abs(p - lastP) > .004) { lastP = p; prog.style.setProperty("--p", p.toFixed(3)); } if (sc !== lastS) { lastS = sc; const t = topEl(); t && t.classList.toggle("scrolled", sc); } }); }, { passive: true });
 }
 const LOGO = "https://images.kartheekphotography.com/src/logo/logo.webp";
