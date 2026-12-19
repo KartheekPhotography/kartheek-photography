@@ -237,7 +237,7 @@ function wireBooking(page, d, redraw) {
   const payForm = (st) => { let pk; formModal({ title: st ? "Payment for " + st.label : "Add payment", kicker: "Booking", fields: FP, values: { received_on: ymd(), mode: "UPI", amount: (st ? st.due : nextMs?.due) || "" }, extra: pickerHtml(), onOpen: (f, o) => { pk = wirePicker(o.box); },
       onSubmit: async (v) => { if (st) v.milestone_id = st.id; const r = await api.post(`/bookings/${bid}/payments`, v); const fs = pk ? pk.files() : []; let up = 0, upErr = "";
         if (fs.length && r.id) { try { up = await uploadProofs(bid, r.id, fs); } catch (er) { upErr = er.message || "upload failed"; } }
-        toast((r.invoice_number ? `Payment recorded · invoice #${r.invoice_number} ${r.invoice_matched ? "marked paid" : "made"}` : "Payment recorded") + (up ? ` · ${up} screenshot${up > 1 ? "s" : ""} saved` : "") + (upErr ? ` · screenshots not saved (${upErr})` : ""), !!upErr); reload(); } }); };
+        toast(upErr ? `Payment recorded · screenshot not saved (${upErr})` : "Payment recorded" + (r.invoice_number ? " · invoice made" : ""), !!upErr); reload(); } }); };
   /* Payment stages in a new order: they slide into place at once, the order is saved, then the page refreshes quietly. */
   const moveStages = async (ids) => {
     const sec = $(".ms-sec", page), anchor = sec && $(".ts-act", sec); if (!anchor) return;
