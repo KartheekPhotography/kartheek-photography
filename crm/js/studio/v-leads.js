@@ -390,7 +390,7 @@ async function exportLeads(btn) {
       ["Latest Quotation Status", "latest_quotation_status"], ["Quotation Created", (x) => time(x.first_seen_at)], ["Last Activity", (x) => time(x.last_activity_at)],
       ["Quotation Count", "quote_count"], ["Build Count", "build_count"], ["Download / Submit Count", "download_count"], ["Inactivity Count", "inactivity_count"], ["Version Count", "version_count"],
       ["Next Follow-up", (x) => day(x.next_follow_up)], ["Next Contact Date", (x) => day(x.next_contact_date)], ["Last Contacted Date", (x) => day(x.last_contacted_date)], ["Follow-up Count", "follow_up_count"],
-      ["Follow-up Notes", "follow_up_notes"], ["Booking Value", "booking_value"], ["Lost Reason", "lost_reason"], ["Booked", (x) => (x.booking_id ? "Yes" : "")], ["Comments", "latest_comments"],
+      ["Follow-up Notes", "follow_up_notes"], ["Booking Value", "booking_value"], ["Lost Reason", "lost_reason"], ["Booked", (x) => (!x.booking_id ? "" : x.booking_status === "cancelled" ? "Cancelled" : "Yes")], ["Comments", "latest_comments"],
       ["Session ID", "session_id"], ["Quotation IDs", ids]];
     const cell = (v) => { let t = v == null ? "" : String(v); if (/^[=+\-@]/.test(t)) t = "'" + t; return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
     const csv = [F.map((f) => f[0]), ...rows.map((x) => F.map((f) => (typeof f[1] === "function" ? f[1](x) : x[f[1]])))].map((r) => r.map(cell).join(",")).join("\r\n");

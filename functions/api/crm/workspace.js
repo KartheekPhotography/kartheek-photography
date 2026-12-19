@@ -13,6 +13,7 @@ const LEADS_SQL = `SELECT
         lc.last_contacted_date, lc.follow_up_count, lc.follow_up_notes,
         lc.booking_value, lc.lost_reason, lc.client_id, lc.interest, lc.interest_note, lc.lead_source,
         (SELECT b.id FROM clients c JOIN bookings b ON b.client_id=c.id WHERE c.source_session_id=qs.session_id ORDER BY b.created_at DESC LIMIT 1) AS booking_id,
+        (SELECT b.status FROM clients c JOIN bookings b ON b.client_id=c.id WHERE c.source_session_id=qs.session_id ORDER BY b.created_at DESC LIMIT 1) AS booking_status,
         (SELECT q.event_date FROM quotes q WHERE q.session_id=qs.session_id ORDER BY q.updated_at DESC LIMIT 1) AS event_date,
         (SELECT b.agreed_total FROM clients c JOIN bookings b ON b.client_id=c.id WHERE c.source_session_id=qs.session_id AND b.status!='cancelled' ORDER BY b.created_at DESC LIMIT 1) AS booked_total,
         (SELECT COALESCE(fq.event_date, (SELECT MIN(e.event_date) FROM booking_events e WHERE e.booking_id=b.id AND e.status!='cancelled')) FROM clients c JOIN bookings b ON b.client_id=c.id LEFT JOIN crm_quotes fq ON fq.id=b.final_quote_id
