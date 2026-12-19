@@ -56,13 +56,13 @@ export function quoteText({ name, event, date, total, discount, link }) {
     `*Total: ${inr(total)}*${discount > 0 ? ` (includes a special discount of ${inr(discount)})` : ""}`,
     "If you'd like to change anything or have any questions, just reply here. I'd be happy to help.", SIGN);
 }
-export function invoiceText({ name, event, number, amount, due, balance, paid, settings, link }) {
+export function invoiceText({ name, event, stage, number, amount, due, balance, paid, settings, link }) {
   if (paid) return join(`Hi ${firstName(name)},`,
     `Thank you! We've received your payment of *${inr(amount)}* for your ${ev(event)}. Here is your invoice #${number}:`,
-    `📄 ${link}`, balance > 0 ? `Balance remaining: ${inr(balance)}` : "Your payment is now complete. Thank you so much!", SIGN);
+    `📄 ${link}`, stage ? `For: ${stage}` : "", balance > 0 ? `Balance remaining: ${inr(balance)}` : "Your payment is now complete. Thank you so much!", SIGN);
   return join(`Hi ${firstName(name)},`,
     `Thank you for choosing Kartheek Photography for your ${ev(event)}! Please find your invoice #${number} here:`,
-    `📄 ${link}`,
+    `📄 ${link}`, stage ? `For: ${stage}` : "",
     [`*Invoice amount: ${inr(amount)}*`, due ? `Due by: ${niceDate(due)}` : "", `Balance after this payment: ${inr(balance)}`].filter(Boolean).join("\n"),
     payBlock(settings), "Kindly share the payment screenshot here once it's done. Thank you!", SIGN);
 }

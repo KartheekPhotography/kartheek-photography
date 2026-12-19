@@ -269,7 +269,10 @@ function layoutInvoice(invoice, booking, client) {
   p.line(L, ry - 20, R, ry - 20, RULE, 0.8);
   p.text('Amount Due', MID + 63, ry + 4, 'bold', 9.5, C.ink);
   p.text('₹' + inr(invoice.amount_due), R, ry + 4, 'bold', 9.5, C.ink, { align: 'right' });
-  if (invoice.notes) wrap('regular', invoice.notes, 9, R - L).slice(0, 4).forEach((l, i) => p.text(l, L, ry + 52 + i * 13, 'regular', 9, GREY));
+  /* which payment stage this invoice is for (invoices made from a payment) */
+  let ny = ry + 52;
+  if (invoice.stage_note) { const sl = wrap('bold', 'Payment for: ' + invoice.stage_note, 9.5, R - L).slice(0, 2); sl.forEach((l, i) => p.text(l, L, ry + 44 + i * 14, 'bold', 9.5, C.ink)); ny = ry + 44 + sl.length * 14 + 10; }
+  if (invoice.notes) wrap('regular', invoice.notes, 9, R - L).slice(0, 4).forEach((l, i) => p.text(l, L, ny + i * 13, 'regular', 9, GREY));
 
   /* thanks */
   p.text('Thanks for the business.', L, cy + ch - 28, 'bold', 9.5, C.ink);

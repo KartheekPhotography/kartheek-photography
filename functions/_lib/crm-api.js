@@ -894,9 +894,20 @@ async function paymentInvoiceAfter(env, bookingId, payment, removed) {
   await run(env, `UPDATE invoices SET invoice_amount=?, issued_on=?, due_date=?, paid_amount=?, amount_due=?, notes=?, updated_at=? WHERE id=?`, p.amount, p.received_on, p.received_on, paidUpTo, Math.max(0, d.money.total - paidUpTo), note, nowText(), inv.id);
 }
 
+/* Which payment stage an invoice (made from a payment) is for, and whether that payment cleared the stage:
+   paid on the stage up to and including this payment, against the stage amount. */
+async function invoiceStage(env, inv) {
+  const fp = (parse(inv.snapshot_json, {}) || {}).from_payment; if (!fp) return null;
+  const p = await one(env, `SELECT p.id, p.amount, p.received_on, p.mode, p.created_at, p.milestone_id, m.label AS stage, m.amount AS stage_amount FROM payments p LEFT JOIN payment_milestones m ON m.id=p.milestone_id WHERE p.id=?`, fp);
+  if (!p) return null;
+  if (!p.milestone_id || p.stage == null) return { ...p, stage: null, left: null };
+  const up = await one(env, `SELECT COALESCE(SUM(amount),0) AS s FROM payments WHERE milestone_id=? AND (received_on < ? OR (received_on = ? AND COALESCE(created_at,'') <= COALESCE(?,'')))`, p.milestone_id, p.received_on, p.received_on, p.created_at);
+  return { ...p, left: Math.max(0, p.stage_amount - up.s) };
+}
+const stageNote = (st) => !st?.stage ? "" : st.left > 0 ? `${st.stage} – part payment (₹${Math.round(st.left).toLocaleString("en-IN")} still due on this stage)` : `${st.stage} – paid in full`;
 async function invoicePdfBytes(env, inv) {
   const client = { name: inv.billed_name, city: inv.billed_city || "", phone: inv.billed_phone || "", email: inv.billed_email || "" };
-  const invoice = { ...inv, total_amount: inv.total_amount, discount_amount: inv.discount_amount };
+  const invoice = { ...inv, total_amount: inv.total_amount, discount_amount: inv.discount_amount, stage_note: stageNote(await invoiceStage(env, inv)) };
   return pdf.buildInvoicePdf({ invoice, client, booking: {} });
 }
 
@@ -1081,7 +1092,7 @@ async function waCompose(env, body) {
   if (kind === "invoice") {
     const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); if (!inv) return fail(404, "invoice_not_found");
     const b = await one(env, `SELECT event_type FROM bookings WHERE id=?`, inv.booking_id);
-    return ok({ phone: inv.billed_phone || "", name: inv.billed_name || "", text: invoiceText({ name: inv.billed_name, event: b?.event_type, number: inv.number, amount: inv.invoice_amount, due: inv.due_date, balance: inv.amount_due, paid: inv.status === "paid", settings: await getSettings(env), link: await signDoc(env, "i", id) }) });
+    return ok({ phone: inv.billed_phone || "", name: inv.billed_name || "", text: invoiceText({ name: inv.billed_name, event: b?.event_type, stage: stageNote(await invoiceStage(env, inv)), number: inv.number, amount: inv.invoice_amount, due: inv.due_date, balance: inv.amount_due, paid: inv.status === "paid", settings: await getSettings(env), link: await signDoc(env, "i", id) }) });
   }
   const d = await bookingDetail(env, id); if (!d) return fail(404, "booking_not_found");
   const c = d.client, event = d.booking.event_type;
@@ -1651,8 +1662,7 @@ export async function handle(context) {
         if (m === "POST") return createInvoice(env, body);
       } else if (!b) {
         if (m === "GET") { const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); if (!inv) return fail(404, "invoice_not_found");
-          const fp = (parse(inv.snapshot_json, {}) || {}).from_payment, pay = fp ? await one(env, `SELECT p.id, p.amount, p.received_on, p.mode, m.label AS stage FROM payments p LEFT JOIN payment_milestones m ON m.id=p.milestone_id WHERE p.id=?`, fp) : null;
-          return ok({ invoice: { ...inv, from_payment: pay } }); }
+          return ok({ invoice: { ...inv, from_payment: await invoiceStage(env, inv) } }); }
         if (m === "PATCH") return patchInvoice(env, id, body);
         if (m === "DELETE" && (await all(env, `SELECT id FROM payments WHERE invoice_id=?`, id)).length) {   /* an invoice for a payment: both go, the stage unticks */
           const inv = await one(env, `SELECT booking_id FROM invoices WHERE id=?`, id), pays = await all(env, `SELECT id FROM payments WHERE invoice_id=?`, id);
