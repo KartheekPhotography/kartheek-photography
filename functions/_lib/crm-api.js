@@ -906,7 +906,16 @@ async function patchInvoice(env, id, body) {
   const f = {};
   if (body.due_date !== undefined) f.due_date = body.due_date === "" ? null : isoDate(body.due_date);
   if (body.issued_on !== undefined && isoDate(body.issued_on)) f.issued_on = isoDate(body.issued_on);
-  if (body.invoice_amount !== undefined) { const n = int(body.invoice_amount); if (n <= 0) return fail(400, "invalid_amount"); f.invoice_amount = n; }
+  if (body.invoice_amount !== undefined) { const n = int(body.invoice_amount); if (n <= 0) return fail(400, "invalid_amount");
+    if (n !== inv.invoice_amount) {
+      /* an invoice made from a payment follows that payment: change the payment instead */
+      const fromPay = (parse(inv.snapshot_json, {}) || {}).from_payment;
+      if (fromPay && await one(env, `SELECT id FROM payments WHERE id=?`, fromPay)) return fail(400, "from_payment", "This invoice was made from a payment. To change its amount, edit the payment.");
+      /* no more than what is still due on the booking (plus this invoice's own share) */
+      const b = await one(env, `SELECT id FROM bookings WHERE id=?`, inv.booking_id), d = b ? await bookingDetail(env, b.id) : null;
+      if (d && n > d.money.due && n > inv.invoice_amount) return fail(400, "exceeds_due", `This is more than the ₹${Math.round(d.money.due).toLocaleString("en-IN")} still due on this booking.`);
+    }
+    f.invoice_amount = n; }
   if (body.event_label !== undefined) f.event_label = text(body.event_label, 160);
   if (body.notes !== undefined) f.notes = text(body.notes, 500);
   if (body.billed_email !== undefined) { const e = text(body.billed_email, 254).toLowerCase(); if (e && !isValidEmail(e)) return fail(400, "invalid_email"); f.billed_email = e || null; }
@@ -1641,7 +1650,9 @@ export async function handle(context) {
         }
         if (m === "POST") return createInvoice(env, body);
       } else if (!b) {
-        if (m === "GET") { const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); return inv ? ok({ invoice: inv }) : fail(404, "invoice_not_found"); }
+        if (m === "GET") { const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); if (!inv) return fail(404, "invoice_not_found");
+          const fp = (parse(inv.snapshot_json, {}) || {}).from_payment, pay = fp ? await one(env, `SELECT id, amount, received_on FROM payments WHERE id=?`, fp) : null;
+          return ok({ invoice: { ...inv, from_payment: pay } }); }
         if (m === "PATCH") return patchInvoice(env, id, body);
         if (m === "DELETE" && (await all(env, `SELECT id FROM payments WHERE invoice_id=?`, id)).length) {   /* an invoice for a payment: both go, the stage unticks */
           const inv = await one(env, `SELECT booking_id FROM invoices WHERE id=?`, id), pays = await all(env, `SELECT id FROM payments WHERE invoice_id=?`, id);
