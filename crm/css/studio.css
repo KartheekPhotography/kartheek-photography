@@ -576,3 +576,5 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 .toasts .toast{max-width:100%;text-align:center;border-radius:22px;line-height:1.4}
 /* small spinner inside a button while it works (e.g. "Uploading screenshot…") */
 .bspin{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:bspin .8s linear infinite}@keyframes bspin{to{transform:rotate(360deg)}}
+/* Invoice popup buttons: two even rows */
+.inv-f{width:100%;display:grid;gap:10px}.inv-f>div{display:flex;gap:10px}.inv-f .btn{flex:1;justify-content:center;white-space:nowrap}.inv-f #idel{flex:0 0 auto}
