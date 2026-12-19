@@ -582,9 +582,3 @@ html.scrolling .fx-bg *,html.scrolling .aperture .spin,html.scrolling .aperture 
   .gl{box-shadow:inset 0 1px 0 rgba(239,234,226,.06),0 10px 24px -18px #000}
   .page .gl.ms,.page .gl.ev{contain:paint}
 }
-/* Phones: the two large spinning background images were kept as big moving layers in graphics memory, which on Android
-   could leave parts of the page undrawn (blank areas while scrolling). On touch screens the aperture now stays still. */
-@media (hover:none),(pointer:coarse),(max-width:760px){
-  .ap2 .ly-a,.ap2 .ly-b{animation:none!important;will-change:auto!important}
-  .fx-bg,.fx-vig,.fx-prog{transform:none;backface-visibility:visible;-webkit-backface-visibility:visible}
-}
