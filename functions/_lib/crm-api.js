@@ -1651,7 +1651,7 @@ export async function handle(context) {
         if (m === "POST") return createInvoice(env, body);
       } else if (!b) {
         if (m === "GET") { const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); if (!inv) return fail(404, "invoice_not_found");
-          const fp = (parse(inv.snapshot_json, {}) || {}).from_payment, pay = fp ? await one(env, `SELECT id, amount, received_on FROM payments WHERE id=?`, fp) : null;
+          const fp = (parse(inv.snapshot_json, {}) || {}).from_payment, pay = fp ? await one(env, `SELECT p.id, p.amount, p.received_on, p.mode, m.label AS stage FROM payments p LEFT JOIN payment_milestones m ON m.id=p.milestone_id WHERE p.id=?`, fp) : null;
           return ok({ invoice: { ...inv, from_payment: pay } }); }
         if (m === "PATCH") return patchInvoice(env, id, body);
         if (m === "DELETE" && (await all(env, `SELECT id FROM payments WHERE invoice_id=?`, id)).length) {   /* an invoice for a payment: both go, the stage unticks */
