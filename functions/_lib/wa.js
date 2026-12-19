@@ -33,7 +33,8 @@ export async function verifyDoc(env, token) {
 const inr = (n) => "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export const niceDate = (ymd) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || "")); return m ? `${+m[3]} ${MON[+m[2] - 1]} ${m[1]}` : ""; };
-export const firstName = (n) => String(n || "").trim().split(/\s+/)[0] || "there";
+import { firstName } from "../../crm/js/studio/names.js";
+export { firstName };
 const ev = (e) => String(e || "wedding").trim().toLowerCase() || "wedding";
 const SIGN = "Warm regards,\nKartheek\nKartheek Photography\n+91 83749 67795";
 /* Payment details for WhatsApp. The message already ends with "Kindly share the payment screenshot…",

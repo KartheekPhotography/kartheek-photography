@@ -2,6 +2,7 @@ import { api, register, setHead, go, act, pdf, S, errMsg, route } from "./core.j
 import { openOnce, mvBtns, flip, $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, donutSvg, ringSvg, toast, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, inRange, dvShut } from "./ui.js";
 import { bookCard } from "./v-leads.js";
 import { wordingFor, fillTerms, inr as tinr, pctText } from "./term-words.js";
+import { firstName } from "./names.js";
 import { pickerHtml, wirePicker, uploadProofs, openViewer, openAll, proofUrl } from "./proofs.js";
 
 const cname = (c) => (c.component === "other" && c.label) ? c.label : (COMP[c.component] || c.component);
@@ -207,8 +208,8 @@ function wireBooking(page, d, redraw) {
   const waRem = (id) => { const ms = id === "__all" ? null : d.milestones.find((m) => m.id === id); waSend({ kind: "reminder", id: bid, milestone_id: id, label: ms ? ms.label : "Total balance", title: "Payment reminder on WhatsApp", after: refresh }); };
   /* Payment reminder: pick the payment, then WhatsApp or email. With nothing due, it offers to open their WhatsApp chat. */
   $("#b-rem", page).onclick = async (e) => { const btn = e.currentTarget;
-    if (d.money.due <= 0) { const ch = await pickOption({ title: "Nothing is due", kicker: c.name, message: "Every payment on this booking is received.", options: [{ id: "wa", label: "Open WhatsApp chat", hint: "Opens the chat with “Hi " + esc(String(c.name || "").trim().split(/\s+/)[0] || "there") + ",” so you can type your own" }] });
-      if (ch) waCompose({ phone: c.phone, name: c.name, text: `Hi ${String(c.name || "").trim().split(/\s+/)[0] || "there"},\n\n` }); return; }
+    if (d.money.due <= 0) { const ch = await pickOption({ title: "Nothing is due", kicker: c.name, message: "Every payment on this booking is received.", options: [{ id: "wa", label: "Open WhatsApp chat", hint: "Opens the chat with “Hi " + esc(firstName(c.name)) + ",” so you can type your own" }] });
+      if (ch) waCompose({ phone: c.phone, name: c.name, text: `Hi ${firstName(c.name)},\n\n` }); return; }
     const id = await pickStage("Remind about which payment?"); if (!id) return;
     const ms = id === "__all" ? null : d.milestones.find((m) => m.id === id);
     await new Promise((r) => setTimeout(r, 260));   /* let the first sheet slide away */

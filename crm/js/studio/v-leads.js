@@ -1,4 +1,5 @@
 import { api, register, setHead, go, act, S } from "./core.js";
+import { firstName } from "./names.js";
 import { formModal } from "./v-book.js";
 import { openOnce, $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, donutSvg, areaChart, tripleRing, heatCal, toast, copyText, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, inRange, download } from "./ui.js";
 
@@ -234,7 +235,7 @@ async function loadAdv(l) {
     pay = o.length ? "*Payment details*\n" + o.join("\n") : ""; } catch {}
   return (ADV[l.session_id] = { total, adv, pay });
 }
-function fname(l) { return String(l.customer_name || "there").trim().split(/\s+/)[0]; }
+function fname(l) { return firstName(l.customer_name); }
 /* The main number / email (the one WhatsApp, calls, quotes and invoices use): the couple's own unless you made another one main. */
 const ph = (l) => l.main_phone || l.customer_phone || "";
 const em = (l) => l.main_email || l.customer_email || "";
@@ -316,7 +317,7 @@ async function logNote(l, line) {
 }
 /* WhatsApp to any number that is not the main one (father, groom…): a greeting, or the chat with "Hi name,". Status and follow-ups stay as they are. */
 function whatsAppOther(l, c) {
-  const nm = c.who === "family" ? (c.name || "") : (c.name || "").split(/\s+/)[0];
+  const nm = c.who === "family" ? (c.name || "") : (c.name ? firstName(c.name) : "");
   const greet = c.who === "family"
     ? `Namaste${nm ? " " + nm : ""},\n\nThis is Kartheek from Kartheek Photography. ${fname(l)} had reached out to us for the wedding photography, and I've shared a quotation with them. Would you be free for a quick call? I'd be happy to walk you through it.\n\nWarm regards,\nKartheek`
     : `Hi${nm ? " " + nm : ""},\n\nThis is Kartheek from Kartheek Photography. I've shared the quotation for your wedding with ${fname(l)}. Would you be free for a quick call? I'd be happy to walk you through it.\n\nWarm regards,\nKartheek`;
