@@ -106,8 +106,18 @@ export const onRequestPatch = fresh(async function (context) {
 
   const allowedFields = [
     'lead_status', 'next_follow_up', 'next_contact_date', 'last_contacted_date',
-    'follow_up_count', 'follow_up_notes', 'booking_value', 'lost_reason', 'client_id', 'interest', 'interest_note', 'lead_source'
+    'follow_up_count', 'follow_up_notes', 'booking_value', 'lost_reason', 'client_id', 'interest', 'interest_note', 'lead_source', 'channel'
   ];
+  /* Where a lead you added yourself came from (Instagram / WhatsApp / Call / Referral): can be corrected; website leads stay Website.
+     The "Enquiry – …" line in the notes follows the change. */
+  let chNote = null;
+  if ("channel" in body) {
+    const CH = { instagram: "Instagram", whatsapp: "WhatsApp", call: "Call", referral: "Referral" };
+    if (!String(sessionId).startsWith("m-") || !CH[body.channel]) return json(400, { success: false, code: "bad_channel", message: "Only leads you added yourself can change where they came from." });
+    const cur = await env.DB.prepare(`SELECT channel, follow_up_notes FROM lead_crm WHERE session_id = ?`).bind(sessionId).first();
+    if (cur?.follow_up_notes && CH[cur.channel]) chNote = String(cur.follow_up_notes).replace("Enquiry – " + CH[cur.channel], "Enquiry – " + CH[body.channel]);
+    if (chNote !== null && !("follow_up_notes" in body)) body.follow_up_notes = chNote;
+  }
   if ("lead_source" in body) { const v = body.lead_source; body.lead_source = (v === "" || v == null) ? null : String(v).slice(0, 60); }
   if ("interest" in body) { const v = body.interest; if (v === "" || v == null) body.interest = null; else if (!["Hot", "Warm", "Cold"].includes(v)) return json(400, { success: false, code: "bad_interest" }); }
   if (typeof body.interest_note === "string") body.interest_note = body.interest_note.slice(0, 200);

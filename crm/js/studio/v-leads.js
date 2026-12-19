@@ -1,4 +1,4 @@
-import { api, register, setHead, go, act, S } from "./core.js";
+import { api, register, setHead, go, act, S, errMsg } from "./core.js";
 import { firstName } from "./names.js";
 import { formModal } from "./v-book.js";
 import { openOnce, $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, donutSvg, areaChart, tripleRing, heatCal, toast, copyText, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, inRange, download } from "./ui.js";
@@ -245,6 +245,8 @@ const SRC_TAG = { "Instagram ad": ["instagram", "Insta ad"], "Instagram (not ad)
   "Google search": ["google", "Google"], "Google ad": ["google", "Google ad"], "Google Business Profile": ["google", "Google profile"], "WhatsApp": ["whatsapp", "WhatsApp"],
   "Referral (past couple)": ["referral", "Referral"], "Vendor / planner": ["referral", "Vendor"], "WedMeGood / WeddingWire": ["website", "WedMeGood"] };
 const srcOf = (x) => (x.channel && x.channel !== "website" ? [x.channel, CH[x.channel] || x.channel] : SRC_TAG[x.lead_source] || ["website", "Website"]);
+/* Leads you added yourself (New enquiry): where they came from can be changed by tapping the tag. */
+const manualLead = (x) => String(x.session_id || "").startsWith("m-") && x.channel && x.channel !== "website";
 const chTag = (x) => { const [k, t] = srcOf(x); return `<span class="srctag ch-${esc(k)}">${esc(t)}</span>`; };
 function waLink(l, text, num) { const n = String(num || ph(l)).replace(/\D/g, "").slice(-10); return `https://wa.me/91${n}${text ? "?text=" + encodeURIComponent(text) : ""}`; }
 const fmtPh = (v) => { const d = String(v || "").replace(/\D/g, "").slice(-10); return d.length === 10 ? d.slice(0, 5) + " " + d.slice(5) : String(v || ""); };
@@ -467,7 +469,7 @@ async function openLead0(sid, back = "") {
   const revsHere = (L.revisions || []).filter((r) => r.session_id === sid), nVer = revsHere.length || qs.length;
   const booked = !!l.booking_id;
   const nCt = (l.customer_phone ? 1 : 0) + (l.customer_email ? 1 : 0) + (+l.extra_contacts || 0);
-  const o = overlay({ key: "lead", kind: "drawer", kicker: l.lead_status || "New", title: esc(l.customer_name || "Unnamed lead") + " " + chTag(l), body: `
+  const o = overlay({ key: "lead", kind: "drawer", kicker: l.lead_status || "New", title: esc(l.customer_name || "Unnamed lead") + " " + (manualLead(l) ? `<button type="button" class="srcbtn" id="d-ch" title="Change where they came from">${chTag(l)}</button>` : chTag(l)), body: `
   <div class="row" style="margin-bottom:14px">${ph(l) ? `<a class="chip" id="d-call" href="tel:${esc(ph(l))}">${ic("phone")} ${esc(ph(l))}</a><button type="button" class="chip" id="d-wa">${ic("wa")} WhatsApp</button><button type="button" class="chip" id="d-spoke" title="You spoke on the phone or they replied on WhatsApp">${ic("check")} Spoke / replied</button>` : ""}<button type="button" class="chip" id="d-ct">${ic("users")} Contacts${l.extra_contacts ? " · " + nCt : ""}</button>${em(l) ? `<a class="chip" href="mailto:${esc(em(l))}">${ic("mail")} ${esc(em(l))}</a>` : ""}</div>
   <div class="mini" style="margin-bottom:16px;grid-template-columns:repeat(2,1fr)"><div><span class="mo">Quote</span><b>${l.latest_quotation_value ? inrK(l.latest_quotation_value) : "—"}</b></div><div><span class="mo">Budget</span><b style="font-size:15px">${budgetTag(l)}</b></div><div><span class="mo">Event</span><b style="font-size:15px">${fdate(l.event_date)}</b></div><div><span class="mo">Location</span><b style="font-size:15px">${esc(l.event_location || "—")}</b></div></div>
   ${isActive(l) ? `<div class="warnbox" style="border-color:rgba(224,169,109,.5)">${ic("pulse")} <b>${esc(l.customer_name || "This lead")}</b> was back on the website <b>${ago(l.last_activity_at)}</b>, after your last contact. A good time to call.</div>` : ""}${l.returning_of ? `<div class="infobox">${ic("users")}<div><b>Returning</b> · same ${l.returning_of.by} as <a href="#" data-openlead="${esc(l.returning_of.session_id)}">${esc(l.returning_of.name || "an earlier lead")}</a> (${esc(l.returning_of.status)}, ${monthYear(l.returning_of.first_seen_at)}).<div class="mut sm">A past couple, a friend of theirs, or the same couple coming back. If it is the same couple, merge them into one lead.</div></div><button type="button" class="btn ghost xs" data-merge="${esc(l.returning_of.session_id)}">Same couple – merge</button></div>` : ""}${l.bin_note ? `<div class="infobox">${ic("trash")}<div>This ${l.customer_phone ? "number" : "email"} is in the <a href="#/bin">Recycle bin</a> (lead “${esc(l.bin_note.name || "")}”, deleted ${fdate(l.bin_note.deleted_at)}).</div></div>` : ""}${(l.lead_status === "Booked" && !booked) ? `<div class="warnbox">This lead is marked <b>Booked</b> but has no booking yet, so it is missing from Bookings and Deliverables. Tap <b>Book couple</b> below to create it.</div>` : ""}<form id="lfm" class="stack"><div class="fgrid"><div class="fld"><label>Status</label><select class="in" name="lead_status">${STATUSES.map((s) => `<option ${s === (l.lead_status || "New") ? "selected" : ""}>${s}</option>`).join("")}</select></div>
@@ -502,6 +504,11 @@ async function openLead0(sid, back = "") {
   const refill = () => { const f = $("#lfm", o.box); if (!f) return; f.lead_status.value = l.lead_status || "New"; f.last_contacted_date.value = (l.last_contacted_date || "").slice(0, 10); f.follow_up_count.value = l.follow_up_count || 0; f.next_follow_up.value = (l.next_follow_up || "").slice(0, 10); f.follow_up_notes.value = l.follow_up_notes || ""; shutFields(); };
   /* Opened from the dashboard: once the WhatsApp follow-up is sent, go back to the dashboard for the next one (a call or "Spoke / replied" keeps the lead open). */
   const doneContact = () => { if (back) { o.close(); go(back); } else refill(); };
+  $("#d-ch", o.box)?.addEventListener("click", async () => {
+    const v = await pickOption({ title: "Came from", kicker: l.customer_name || "Lead", message: "How they contacted you.", options: Object.entries(CH).filter(([k]) => k !== "website").map(([k, t]) => ({ id: k, label: t + (k === l.channel ? " · now" : "") })) });
+    if (!v || v === l.channel) return;
+    try { await api.patch("/leads/" + encodeURIComponent(sid), { channel: v }); const was = CH[l.channel]; l.channel = v; if (was) l.follow_up_notes = String(l.follow_up_notes || "").replace("Enquiry – " + was, "Enquiry – " + CH[v]);
+      $("#d-ch", o.box).innerHTML = chTag(l); const nt = o.box.querySelector('[name="follow_up_notes"], #d-notes'); if (nt) nt.value = l.follow_up_notes; redrawLeads(); toast("Now shown as " + CH[v]); } catch (er) { toast(errMsg(er), true); } });
   $("#d-wa", o.box)?.addEventListener("click", () => quickWhatsApp(l, doneContact));
   $("#d-ct", o.box)?.addEventListener("click", () => openContacts(l, () => { o.close(); redrawLeads(); setTimeout(() => openLead(sid), 320); }));
   $("#d-call", o.box)?.addEventListener("click", () => quickCall(l, refill));
@@ -523,7 +530,7 @@ async function openLead0(sid, back = "") {
    Never sent to Meta: only a real build on the website counts as a Meta lead. */
 function newEnquiry() {
   formModal({ title: "New enquiry", kicker: "Instagram, WhatsApp, call…", submit: "Create lead and quote",
-    fields: [{ name: "name", label: "Couple name", required: true, full: true, placeholder: "Bride or groom name" }, { name: "channel", label: "Came from", type: "select", options: [["instagram", "Instagram"], ["whatsapp", "WhatsApp"], ["call", "Call"], ["referral", "Referral"]] },
+    fields: [{ name: "name", label: "Couple name", required: true, full: true, placeholder: "Bride or groom name" }, { name: "channel", label: "Came from", type: "select", required: true, options: [["", "Choose…"], ["instagram", "Instagram"], ["whatsapp", "WhatsApp"], ["call", "Call"], ["referral", "Referral"]] },
       { name: "event_date", label: "Main event date (tentative is fine)", type: "date" }, { name: "phone", label: "Phone (optional)", type: "tel", placeholder: "Add later" }, { name: "email", label: "Email (optional)", type: "email", placeholder: "Add later" },
       { name: "location", label: "Location", full: true, placeholder: "City or venue" }],
     onSubmit: async (v) => { const r = await api.post("/enquiries", v); toast("Lead created · now add the events"); go("/quotes/" + r.quote_id); } });
