@@ -756,6 +756,19 @@ async function mail(env, { to, kind, relatedType, relatedId, tpl, attachments })
   catch (e) { await logFailedEmail(env, { to, kind, subject: tpl.subject, relatedType, relatedId, error: String(e.message).slice(0, 400) }).catch(() => {}); throw Object.assign(e, { code: "email_failed", status: 502 }); }
 }
 
+/* Sending a quotation (email or WhatsApp) moves the lead to Negotiation: forward only (a Lost / Not interested
+   lead reopens; Booked is never touched), last contacted today, next follow-up in 2 days, and a line in the notes. */
+async function quoteToNegotiation(env, q, via) {
+  const sid = q.session_id || q.client?.source_session_id; if (!sid) return;
+  await run(env, `INSERT OR IGNORE INTO lead_crm (session_id, lead_status) VALUES (?, 'New')`, sid);
+  const lc = await one(env, `SELECT lead_status, follow_up_notes FROM lead_crm WHERE session_id=?`, sid); if (!lc) return;
+  const st = lc.lead_status || "New"; if (st === "Booked") return;
+  const to = ["Lost", "Not Interested"].includes(st) || (RANK[st] || 0) < RANK.Negotiation ? "Negotiation" : st;
+  const today = istParts().ymd, inr = (n) => "₹" + Math.round(+n || 0).toLocaleString("en-IN");
+  const line = `${dLabel()}: Quotation${q.version ? " v" + q.version : ""} sent ${via} – ${inr(q.total)}${q.discount_amount > 0 ? ` (discount ${inr(q.discount_amount)})` : ""}`;
+  await run(env, `UPDATE lead_crm SET lead_status=?, last_contacted_date=?, next_follow_up=?, follow_up_notes=?, updated_at=? WHERE session_id=?`,
+    to, today, addDays(today, 2), lc.follow_up_notes ? line + "\n" + lc.follow_up_notes : line, nowText(), sid);
+}
 async function sendQuote(env, id, body) {
   const q = await getQuote(env, id);
   if (!q) return fail(404, "quote_not_found");
@@ -768,6 +781,7 @@ async function sendQuote(env, id, body) {
   await mail(env, { to, kind: "quotation", relatedType: "quote", relatedId: id, tpl, attachments: [{ filename, content: toBase64(bytes) }] });
   await run(env, `UPDATE crm_quotes SET status=CASE WHEN status='draft' THEN 'sent' ELSE status END, sent_at=?, updated_at=? WHERE id=?`, nowText(), nowText(), id);
   await audit(env, "send_quotation", "quotation", id, {});
+  await quoteToNegotiation(env, q, "by email");
   return ok({ sent_to: to });
 }
 
@@ -1058,6 +1072,7 @@ async function waLog(env, body) {
   const rel = kind === "quote" || kind === "qterm" ? "quote" : kind === "invoice" ? "invoice" : "booking";
   await run(env, `INSERT INTO email_log (to_email, kind, subject, related_type, related_id, status) VALUES (?, ?, ?, ?, ?, 'sent')`, to, "wa_" + kind, "WhatsApp · " + WA_LABEL[kind] + (body.label ? " · " + text(body.label, 80) : ""), rel, id);
   if (kind === "quote") await run(env, `UPDATE crm_quotes SET status=CASE WHEN status='draft' THEN 'sent' ELSE status END, sent_at=?, updated_at=? WHERE id=?`, nowText(), nowText(), id);
+  if (kind === "quote") { const q = await getQuote(env, id); if (q) await quoteToNegotiation(env, q, "on WhatsApp"); }
   if (kind === "invoice") await run(env, `UPDATE invoices SET status=CASE WHEN status='draft' THEN 'sent' ELSE status END, sent_at=COALESCE(sent_at, ?), updated_at=? WHERE id=?`, nowText(), nowText(), id);
   if (kind === "drive") { const ids = Array.isArray(body.deliverable_ids) ? body.deliverable_ids : [];
     if (ids.length) await env.DB.batch(ids.slice(0, 20).map((x) => env.DB.prepare(`UPDATE deliverables SET status='delivered', delivered_on=?, updated_at=? WHERE id=? AND booking_id=?`).bind(istParts().ymd, nowText(), String(x), id))); }
