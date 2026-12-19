@@ -463,6 +463,8 @@ function openLead(sid, back = "") { return openOnce("lead", () => openLead0(sid,
 async function openLead0(sid, back = "") {
   const l = L.rows.find((x) => x.session_id === sid); if (!l) return toast("Lead not found", true);
   const qs = (L.quotes || []).filter((q) => q.session_id === sid);
+  /* quotations of this lead: website versions and the ones you made in the CRM (an Instagram / WhatsApp / call lead has only the latter) */
+  const revsHere = (L.revisions || []).filter((r) => r.session_id === sid), nVer = revsHere.length || qs.length;
   const booked = !!l.booking_id;
   const nCt = (l.customer_phone ? 1 : 0) + (l.customer_email ? 1 : 0) + (+l.extra_contacts || 0);
   const o = overlay({ key: "lead", kind: "drawer", kicker: l.lead_status || "New", title: esc(l.customer_name || "Unnamed lead") + " " + chTag(l), body: `
@@ -478,8 +480,8 @@ async function openLead0(sid, back = "") {
   <div class="fld" data-unbooked><label>Lost reason</label><input class="in" name="lost_reason" list="lostReasons" placeholder="Pick or type" value="${esc(l.lost_reason || "")}"><datalist id="lostReasons">${LOST_REASONS.map((r) => `<option value="${r}">`).join("")}</datalist></div>
   <div class="fld"><label>Lead source</label><select class="in" name="lead_source"><option value="">Not set</option>${SOURCES.map((x) => `<option ${l.lead_source === x ? "selected" : ""}>${x}</option>`).join("")}${l.lead_source && !SOURCES.includes(l.lead_source) ? `<option selected>${esc(l.lead_source)}</option>` : ""}</select></div></div>
   <div class="fld"><label>Follow-up notes</label><textarea class="in" name="follow_up_notes">${esc(l.follow_up_notes || "")}</textarea></div></form>
-  <div class="divider"></div><div class="row sp"><h3>Quotations</h3><span class="mo">${(L.revisions || []).filter((r) => r.session_id === sid).length || qs.length} version${((L.revisions || []).filter((r) => r.session_id === sid).length || qs.length) === 1 ? "" : "s"} on website</span></div>
-  ${changeBox(qs)}${qs.length ? revList(qs, sid) : `<p class="mut sm">No website quotation yet.</p>`}<div id="cq"></div>
+  <div class="divider"></div><div class="row sp"><h3>Quotations</h3><span class="mo">${nVer} version${nVer === 1 ? "" : "s"}${qs.length ? " on website" : ""}</span></div>
+  ${changeBox(qs)}${qs.length || revsHere.length ? revList(qs, sid) : `<p class="mut sm">No quotation yet.</p>`}<div id="cq"></div>
   <div class="row" style="margin-top:14px;gap:8px"><button type="button" class="btn ghost xs" data-copy="${esc(l.session_id)}">${ic("copy")} Session ID</button>${qs.length ? `<button type="button" class="btn ghost xs" data-copy="${esc(qs.map((q) => q.quote_id || q.id).join(", "))}">${ic("copy")} Quotation IDs</button>` : ""}</div><div class="mo" style="margin-top:14px">First seen ${ftime(l.first_seen_at)} · Last active ${ftime(l.last_activity_at)} · ${l.inactivity_count || 0} inactivity pings${l.latest_comments ? ` · “${esc(l.latest_comments)}”` : ""}</div>`,
     footer: `<button class="btn danger s" id="d-del" aria-label="Delete lead">${ic("trash")}</button><span style="flex:1"></span>${booked ? `<a class="btn ghost" href="#/bookings/${l.booking_id}">${ic("cam")} Open booking</a>` : `<button class="btn ghost" id="d-quote">${ic("file")} Quotation</button><button class="btn" id="d-book">${ic("check")} Book couple</button>`}<button class="btn" id="d-save">Save</button>` });
   api.get("/quotes?session_id=" + encodeURIComponent(sid)).then((r) => { const el = $("#cq", o.box); if (el && r.quotes.length) el.innerHTML = `<div class="row sp" style="margin-top:16px"><h3>Negotiated quotations</h3><span class="mo">${r.quotes.length}</span></div>` + r.quotes.map(crmDetail).join(""); }).catch(() => {});
