@@ -140,7 +140,7 @@ async function collect(env, parts) {
   }
   return { data, n };
 }
-async function toBin(env, kind, label, sub, parts) {
+export async function toBin(env, kind, label, sub, parts) {
   const { data, n } = await collect(env, parts);
   const id = uid();
   try {

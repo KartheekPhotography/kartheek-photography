@@ -56,12 +56,12 @@ t("delete payment + keep -> screenshot moved to 'unlinked', still there", d.proo
 await call("DELETE", `bookings/${bk}/payments/${p2}`, { proofs: "delete" });
 d = await call("GET", `bookings/${bk}`);
 t("delete payment + delete screenshots -> they go to the Bin", d.proofs.length === 1 && ![...store.keys()].some((k) => k.startsWith("payments/") && k.includes(`/${p2}/`)) && [...store.keys()].some((k) => k.startsWith("trash/") && k.includes(`/${p2}/`)), [...store.keys()]);
-const bItem = (await call("GET", "bin")).items.find((i) => i.kind === "screenshot");
+const bItem = (await call("GET", "bin")).items.find((i) => i.kind === "payment" && i.label.includes("₹"));
 await call("POST", "bin/restore", { ids: [bItem.id] });
 d = await call("GET", `bookings/${bk}`);
-t("restoring them after the payment is gone -> kept with the couple's unlinked screenshots", d.proofs.length === 2 && d.proofs.filter((x) => x.payment_id === null).length === 2, d.proofs);
-// payment still records its invoice behaviour (unchanged)
-t("payment invoices still voided on delete", (await db.prepare(`SELECT COUNT(*) AS n FROM invoices WHERE status='void'`).first()).n === 2);
+t("restoring the payment brings back the payment, its invoice and its screenshots", d.payments.some((x) => x.id === p2) && d.proofs.some((x) => x.payment_id === p2), d.proofs);
+// a payment and its invoice move to the Bin together (no void invoices left behind)
+t("payment invoices go to the Bin with the payment", (await db.prepare(`SELECT COUNT(*) AS n FROM invoices WHERE status='void'`).first()).n === 0);
 // couple to Bin: files stay; restore keeps them; delete from Bin removes them (screenshots + quote PDF)
 const p3 = (await call("POST", `bookings/${bk}/payments`, { received_on: "2026-12-21", amount: 1000, mode: "UPI" })).id;
 await call("POST", `bookings/${bk}/payments/${p3}/proofs`, { data: JPG, type: "image/jpeg" });

@@ -1,7 +1,7 @@
 /* CRM API handlers (bookings, clients, quotations, invoices, emails, settings, overview). */
 import {
   nowText, uid, int, text, isoDate, istParts, addDays, COST_COMPONENTS, LEAD_STATUSES, isValidEmail,
-  allocateMilestones, priceQuote, bookingMoney, audit, getSettings, nextInvoiceNumber, purgeClient, binClient, binSimple, restoreBin,
+  allocateMilestones, priceQuote, bookingMoney, audit, getSettings, nextInvoiceNumber, purgeClient, binClient, binSimple, restoreBin, toBin,
 } from "./crm-core.js";
 import { sendEmail, logFailedEmail } from "./email.js";
 import { quotationEmail, invoiceEmail, paymentReminderEmail, driveLinkEmail, termSheetEmail } from "./emailTemplates.js";
@@ -129,6 +129,31 @@ async function proofsAfterPaymentDelete(env, bookingId, paymentId, keep) {
   if (!keep) { await trashProofs(env, bookingId, objs.map((o) => o.key)); return; }
   for (const o of objs) await r2Move(env, o.key, o.key.replace(`/${paymentId}/`, "/unlinked/"));
 }
+/* A payment and its invoice live and die together: deleting either one moves BOTH to the Recycle bin as one item
+   (with the payment's screenshots, unless you keep them for the couple), so the stage unticks; Restore brings both back. */
+async function binPayments(env, bookingId, paymentIds, invoiceIds, keepProofs) {
+  const pays = paymentIds.length ? await all(env, `SELECT * FROM payments WHERE id IN (${paymentIds.map(() => "?").join(",")})`, ...paymentIds) : [];
+  const invs = invoiceIds.length ? await all(env, `SELECT * FROM invoices WHERE id IN (${invoiceIds.map(() => "?").join(",")})`, ...invoiceIds) : [];
+  const bk = await one(env, `SELECT c.name FROM bookings b LEFT JOIN clients c ON c.id=b.client_id WHERE b.id=?`, bookingId);
+  const amt = pays.reduce((n, p) => n + p.amount, 0) || invs.reduce((n, i) => n + i.invoice_amount, 0);
+  const label = `${pays.length ? "Payment" : "Invoice"} ₹${Math.round(amt).toLocaleString("en-IN")} · ${bk?.name || "Couple"}`;
+  const sub = [pays.length ? pays.map((p) => dmy(p.received_on)).join(", ") : "", invs.length ? "with invoice " + invs.map((i) => "#" + i.number).join(", ") : ""].filter(Boolean).join(" · ");
+  const id = await toBin(env, pays.length ? "payment" : "invoice", label, sub, [
+    ...(pays.length ? [{ t: "payments", w: `id IN (${pays.map(() => "?").join(",")})`, b: pays.map((p) => p.id) }] : []),
+    ...(invs.length ? [{ t: "invoices", w: `id IN (${invs.map(() => "?").join(",")})`, b: invs.map((i) => i.id) }] : [])]);
+  const moved = [];
+  if (R2(env)) for (const p of pays) { try { for (const o of await r2List(env, `payments/${bookingId}/${p.id}/`)) {
+    if (keepProofs) await r2Move(env, o.key, o.key.replace(`/${p.id}/`, "/unlinked/")); else if (await r2Move(env, o.key, "trash/" + o.key)) moved.push({ key: o.key, trash: "trash/" + o.key }); } } catch (e) { console.error("proofs to bin", e); } }
+  if (moved.length) { const it = await one(env, `SELECT data FROM recycle_bin WHERE id=?`, id); const d = parse(it?.data, {}); d.proofs = moved; await run(env, `UPDATE recycle_bin SET data=? WHERE id=?`, JSON.stringify(d), id); }
+  await env.DB.batch([...pays.map((p) => env.DB.prepare(`DELETE FROM payments WHERE id=?`).bind(p.id)), ...invs.map((i) => env.DB.prepare(`DELETE FROM invoices WHERE id=?`).bind(i.id))]);
+  return id;
+}
+/* The invoice that was made for this payment (not one of yours it was matched to), if it is still live. */
+async function autoInvoiceOf(env, payment) {
+  if (!payment?.invoice_id) return null;
+  const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, payment.invoice_id);
+  return inv && inv.status !== "void" && (parse(inv.snapshot_json, {}) || {}).from_payment === payment.id ? inv : null;
+}
 /* Deleted for good from the Bin: remove its files from R2 too (quotation PDFs, payment screenshots). */
 async function purgeFilesFor(env, item) {
   if (!R2(env)) return;
@@ -187,9 +212,13 @@ async function childCrud(env, bookingId, name, method, childId, body) {
       const n = await one(env, `SELECT COUNT(*) AS c FROM payment_milestones WHERE booking_id=?`, bookingId);
       if (n.c <= 1) return fail(400, "last_milestone", "At least one payment stage must remain. Edit it instead.");
     }
-    const payGone = name === "payments" ? await one(env, `SELECT * FROM payments WHERE id=?`, childId) : null;
+    if (name === "payments") {   /* the payment and the invoice made for it go to the Recycle bin together; the stage unticks */
+      const p = await one(env, `SELECT * FROM payments WHERE id=?`, childId), inv = await autoInvoiceOf(env, p);
+      if (p && !inv) await paymentInvoiceAfter(env, bookingId, p, true);   /* an invoice of yours it was matched to goes back to unpaid */
+      await binPayments(env, bookingId, [childId], inv ? [inv.id] : [], body?.proofs === "keep");
+      await audit(env, "delete_payment", "booking", bookingId, {}); return ok({ invoice_number: inv?.number || null });
+    }
     await run(env, `DELETE FROM ${cfg.table} WHERE id=?`, childId);
-    if (payGone) { await paymentInvoiceAfter(env, bookingId, payGone, true); try { await proofsAfterPaymentDelete(env, bookingId, childId, body?.proofs !== "delete"); } catch (e) { console.error("proofs after delete", e); } }
     if (name === "milestones") { const b = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId);
       /* the removed stage's amount goes to the Final stage (if the Final stage itself was removed, every stage keeps its share) */
       const ms = await all(env, `SELECT id, amount, label FROM payment_milestones WHERE booking_id=? ORDER BY sort_order, due_date, rowid`, bookingId);
@@ -1490,7 +1519,7 @@ export async function handle(context) {
         if (!id && m === "GET") return ok({ items: (await all(env, `SELECT id, kind, label, sub, item_count, deleted_at, CASE WHEN kind='screenshot' THEN data END AS data FROM recycle_bin ORDER BY deleted_at DESC, rowid DESC LIMIT 1000`))
           .map((r) => { let thumb = null; if (r.data) { try { thumb = JSON.parse(r.data).proofs?.[0]?.trash || null; } catch {} } return { ...r, data: undefined, thumb }; }) });
         const ids = (id && id !== "restore" && id !== "purge" ? [id] : Array.isArray(body.ids) ? body.ids : []).map((x) => text(x, 60)).filter(Boolean).slice(0, 500);
-        if (id === "restore" && m === "POST") { let n = 0; for (const x of ids) { const it = await one(env, `SELECT kind, data FROM recycle_bin WHERE id=?`, x); if (it?.kind === "screenshot" && R2(env)) await untrashProofs(env, it); if (await restoreBin(env, x)) n++; } await audit(env, "restore_bin", "bin", "", { n }); return ok({ restored: n }); }
+        if (id === "restore" && m === "POST") { let n = 0; for (const x of ids) { const it = await one(env, `SELECT kind, data FROM recycle_bin WHERE id=?`, x); if (await restoreBin(env, x)) n++; if (it && R2(env) && (parse(it.data, {}) || {}).proofs?.length) await untrashProofs(env, it); } await audit(env, "restore_bin", "bin", "", { n }); return ok({ restored: n }); }
         if ((id === "purge" && m === "POST") || (id && id !== "purge" && id !== "restore" && m === "DELETE")) {
           if (!ids.length) return fail(400, "nothing_selected");
           for (const x of ids) { const it = await one(env, `SELECT data FROM recycle_bin WHERE id=?`, x); if (it) try { await purgeFilesFor(env, it); } catch (e) { console.error("purge files", e); } }
@@ -1614,6 +1643,9 @@ export async function handle(context) {
       } else if (!b) {
         if (m === "GET") { const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); return inv ? ok({ invoice: inv }) : fail(404, "invoice_not_found"); }
         if (m === "PATCH") return patchInvoice(env, id, body);
+        if (m === "DELETE" && (await all(env, `SELECT id FROM payments WHERE invoice_id=?`, id)).length) {   /* an invoice for a payment: both go, the stage unticks */
+          const inv = await one(env, `SELECT booking_id FROM invoices WHERE id=?`, id), pays = await all(env, `SELECT id FROM payments WHERE invoice_id=?`, id);
+          await binPayments(env, inv.booking_id, pays.map((p) => p.id), [id], false); await audit(env, "bin_invoice", "invoice", id, { with_payments: pays.length }); return ok({ payments: pays.length }); }
         if (m === "DELETE") { const inv = await one(env, `SELECT number, billed_name, invoice_amount FROM invoices WHERE id=?`, id); if (!inv) return fail(404, "invoice_not_found"); await binSimple(env, "invoice", "invoices", id, "Invoice #" + inv.number, `${inv.billed_name} · ₹${Math.round(inv.invoice_amount).toLocaleString("en-IN")}`); await audit(env, "bin_invoice", "invoice", id, {}); return ok(); }
       } else if (b === "send" && m === "POST") return sendInvoice(env, id, body);
       else if (b === "pdf" && m === "GET") {

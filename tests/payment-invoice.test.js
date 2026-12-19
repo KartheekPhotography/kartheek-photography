@@ -34,9 +34,9 @@ const p1 = d.payments.find((p) => p.amount === 14500);
 await call("PATCH", `bookings/${bk}/payments/${p1.id}`, { amount: 15000 });
 inv = (await call("GET", "invoices/" + p1.invoice_id)).invoice;
 t("edit payment -> invoice amount + note", inv.invoice_amount === 15000 && inv.paid_amount === 15000 && /Received ₹15,000/.test(inv.notes), inv);
-// 4. delete payment -> auto invoice void; matched invoice back to open
+// 4. delete payment -> its own invoice goes to the Bin with it; an invoice of yours it was matched to goes back to unpaid
 await call("DELETE", `bookings/${bk}/payments/${p1.id}`);
-inv = (await call("GET", "invoices/" + p1.invoice_id)).invoice; t("delete payment -> its invoice is void", inv.status === "void");
+inv = (await call("GET", "invoices/" + p1.invoice_id)).invoice; t("delete payment -> its invoice moves to the Bin with it", !inv && (await call("GET", "bin")).items.some((x) => x.kind === "payment"));
 const p2 = (await call("GET", "bookings/" + bk)).payments[0];
 await call("DELETE", `bookings/${bk}/payments/${p2.id}`);
 inv = (await call("GET", "invoices/" + open.id)).invoice; t("delete payment -> your own invoice goes back to unpaid", inv.status === "draft");
