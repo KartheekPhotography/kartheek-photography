@@ -281,7 +281,7 @@ h2{font-size:clamp(24px,2.6vw,30px)}.kpi .v{font-size:clamp(28px,3vw,36px)}
 }
 #bf{display:flex;max-width:100%;overflow-x:auto;scrollbar-width:none}#bf::-webkit-scrollbar{display:none}#bf button{flex:none}
 @media (max-width:760px){
-  .hero .bh-act .btn:last-child{grid-column:1/-1}
+  .hero .bh-act .btn:last-child{grid-column:1/-1}.hero .bh-act #b-del{grid-column:auto}
   .binbar{display:grid;grid-template-columns:1fr 1fr;gap:10px}.binbar>label,.binbar>.mut{grid-column:1/-1}.binbar>span[style]{display:none}.binbar .btn{justify-content:center;width:100%}
   .binrow{grid-template-columns:24px minmax(0,1fr);}.binrow>div:last-child{grid-column:2;text-align:left!important}
 }
