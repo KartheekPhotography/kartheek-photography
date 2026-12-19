@@ -59,11 +59,11 @@ export function openViewer({ items, start = 0, title = "Payment screenshots", su
   o.box.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") { i++; show(); } if (e.key === "ArrowLeft") { i--; show(); } });
   $("#pfv-del", o.box).onclick = async (e) => {
     if (!(await confirmBox({ title: "Delete this screenshot?", message: "It moves to the Recycle bin, where you can restore it. The payment and its invoice stay.", confirm: "Move to recycle bin", danger: true }))) return;
-    await act(e.currentTarget, async () => { await api.delete("/proof?key=" + encodeURIComponent(items[i].key)); items.splice(i, 1); onChanged?.(); show(); }, "Moved to recycle bin");
+    await act(e.currentTarget, async () => { await api.delete("/proof?key=" + encodeURIComponent(items[i].key)); items.splice(i, 1); onChanged?.(); show(); }, "Moved to the Recycle bin");
   };
   const add = $("#pfv-add", o.box);
-  if (add) add.onchange = async () => { const fs = [...add.files]; add.value = ""; if (!fs.length) return; toast(`Uploading ${fs.length}…`);
-    try { await uploadProofs(addFor.bid, addFor.pid, fs); toast(`${fs.length} screenshot${fs.length > 1 ? "s" : ""} added`); o.close(); onChanged?.(true); } catch (er) { toast(er.message || "Upload failed", true); } };
+  if (add) add.onchange = async () => { const fs = [...add.files]; add.value = ""; if (!fs.length) return; toast(`Uploading ${fs.length > 1 ? fs.length + " screenshots" : "screenshot"}…`);
+    try { await uploadProofs(addFor.bid, addFor.pid, fs); toast(`${fs.length} screenshot${fs.length > 1 ? "s" : ""} added`); o.close(); onChanged?.(true); } catch (er) { toast(er.message || "Upload failed. Please try again.", true); } };
   show();
   return o;
 }

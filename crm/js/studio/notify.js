@@ -68,7 +68,7 @@ export async function notifyCardInit(root) {
     const run = (id, fn, ok) => { const b = $(id, body); if (b) b.onclick = async () => { b.disabled = true; try { await fn(); if (ok) toast(ok); } catch (e) { toast(e.message || "Failed", true); } await draw(); }; };
     run("#ne", () => enablePush(), "Notifications enabled"); run("#nd", disablePush, "Turned off on this device");
     run("#nt", async () => { const r = await api.post("/push/test", {}); if (!r.sent) throw new Error(r.note === "vapid_not_configured" ? "Server keys are missing. Check both VAPID secrets on the website, then redeploy." : r.failed ? "Phone service refused it: " + (r.errors || []).join("; ") : "This phone isn't registered. Tap Enable on this device first."); }, "Test sent");
-    run("#nrun", async () => { await api.post("/push/run-reminders", {}); }, "Digest sent (if anything is due)");
+    run("#nrun", async () => { await api.post("/push/run-reminders", {}); }, "Summary email sent (if anything is due)");
     $$("[data-p]", body).forEach((c) => (c.onchange = async () => { try { await api.put("/notify-prefs", { [c.dataset.p]: c.checked }); } catch (e) { toast(e.message, true); c.checked = !c.checked; } }));
   };
   await draw();

@@ -171,7 +171,7 @@ async function openInvoice0(id, onChange) {
   $("#isave", o.box).onclick = (e) => act(e.currentTarget, async () => { await api.patch("/invoices/" + id, { due_date: $("#idue", o.box).value, invoice_amount: +$("#iamt", o.box).value }); onChange?.(); }, "Invoice updated");   /* stays open; the screen behind refreshes */
   $("#iwa", o.box).onclick = () => waSend({ kind: "invoice", id, label: "#" + i.number, title: "Invoice on WhatsApp", after: () => onChange?.() });
   $("#isend", o.box).onclick = (e) => act(e.currentTarget, async () => { await api.post(`/invoices/${id}/send`, {}); done(); }, "Invoice emailed with PDF");
-  $("#idel", o.box).onclick = async () => { if (await confirmBox({ title: "Delete invoice?", message: `Invoice #${esc(i.number)} moves to the Recycle bin. You can restore or permanently delete it there.`, confirm: "Move to recycle bin", danger: true })) { await api.delete("/invoices/" + id); toast("Moved to recycle bin"); done(); } };
+  $("#idel", o.box).onclick = async () => { if (await confirmBox({ title: "Delete invoice?", message: `Invoice #${esc(i.number)} moves to the Recycle bin. You can restore or permanently delete it there.`, confirm: "Move to recycle bin", danger: true })) { await api.delete("/invoices/" + id); toast("Moved to the Recycle bin"); done(); } };
 }
 
 /* ---------- booking actions ---------- */
@@ -204,7 +204,7 @@ function wireBooking(page, d, redraw) {
   const pickStage = (verb) => { const open = d.milestones.filter((m) => m.due > 0); if (!open.length && d.money.due <= 0) { toast("Nothing is due on this booking.", true); return Promise.resolve(null); }
     return pickOption({ title: verb, kicker: c.name, message: "Which payment is this about?", options: [...open.map((m) => ({ id: m.id, label: m.label, hint: m.paid > 0 ? `${inr(m.due)} left of ${inr(m.amount)}` : inr(m.amount) })), { id: "__all", label: "Total balance", hint: inr(d.money.due) }] }); };
   const sendRem = (btn, id) => { if (!c.email) return toast("No email on file — add one under Edit first.", true); const ms = id === "__all" ? null : d.milestones.find((m) => m.id === id);
-    (async () => { if (await confirmBox({ title: "Send payment reminder?", message: `Emails ${esc(c.email)} a reminder: ${esc(stageText(ms))}, with your payment details.`, confirm: "Send reminder" })) act(btn, async () => { await api.post(`/bookings/${bid}/remind`, ms ? { milestone_id: ms.id } : { all: true }); reload(); }, "Reminder sent"); })(); };
+    (async () => { if (await confirmBox({ title: "Send payment reminder?", message: `Emails ${esc(c.email)} a reminder: ${esc(stageText(ms))}, with your payment details.`, confirm: "Send reminder" })) act(btn, async () => { await api.post(`/bookings/${bid}/remind`, ms ? { milestone_id: ms.id } : { all: true }); reload(); }, "Payment reminder sent"); })(); };
   const waRem = (id) => { const ms = id === "__all" ? null : d.milestones.find((m) => m.id === id); waSend({ kind: "reminder", id: bid, milestone_id: id, label: ms ? ms.label : "Total balance", title: "Payment reminder on WhatsApp", after: refresh }); };
   /* Payment reminder: pick the payment, then WhatsApp or email. With nothing due, it offers to open their WhatsApp chat. */
   $("#b-rem", page).onclick = async (e) => { const btn = e.currentTarget;
@@ -234,10 +234,13 @@ function wireBooking(page, d, redraw) {
   $("#b-del", page).onclick = () => delCouple();
 
   /* Record payment: from the button, or from a stage's tick (then it is filled with what is left on that stage and linked to it). */
-  const payForm = (st) => { let pk; formModal({ title: st ? "Payment for " + st.label : "Add payment", kicker: "Booking", fields: FP, values: { received_on: ymd(), mode: "UPI", amount: (st ? st.due : nextMs?.due) || "" }, extra: pickerHtml(), onOpen: (f, o) => { pk = wirePicker(o.box); },
-      onSubmit: async (v) => { if (st) v.milestone_id = st.id; const r = await api.post(`/bookings/${bid}/payments`, v); const fs = pk ? pk.files() : []; let up = 0, upErr = "";
-        if (fs.length && r.id) { try { up = await uploadProofs(bid, r.id, fs); } catch (er) { upErr = er.message || "upload failed"; } }
-        toast(upErr ? `Payment recorded · screenshot not saved (${upErr})` : "Payment recorded" + (r.invoice_number ? " · invoice made" : ""), !!upErr); reload(); } }); };
+  /* While saving, the Save button says what is happening ("Saving payment…", "Uploading screenshot 1 of 2…"), so the screen never looks stuck. */
+  const payForm = (st) => { let pk, sb; formModal({ title: st ? "Payment for " + st.label : "Add payment", kicker: "Booking", fields: FP, values: { received_on: ymd(), mode: "UPI", amount: (st ? st.due : nextMs?.due) || "" }, extra: pickerHtml(), onOpen: (f, o) => { pk = wirePicker(o.box); sb = $("[data-s]", o.box); },
+      onSubmit: async (v) => { const say = (t) => { if (sb) { sb.innerHTML = `<span class="bspin" aria-hidden="true"></span> ${t}`; sb.style.opacity = 1; } };
+        if (st) v.milestone_id = st.id; say("Saving payment…"); const r = await api.post(`/bookings/${bid}/payments`, v); const fs = pk ? pk.files() : []; let upErr = "";
+        if (fs.length && r.id) { say(fs.length > 1 ? `Uploading screenshot 1 of ${fs.length}…` : "Uploading screenshot…");
+          try { await uploadProofs(bid, r.id, fs, (n) => { if (n < fs.length) say(`Uploading screenshot ${n + 1} of ${fs.length}…`); }); } catch (er) { upErr = er.message || "upload failed"; } }
+        toast(upErr ? "Payment recorded. The screenshot didn't upload, please add it again from the payment." : r.invoice_number ? "Payment recorded and invoice created" : "Payment recorded", !!upErr); reload(); } }); };
   /* Payment stages in a new order: they slide into place at once, the order is saved, then the page refreshes quietly. */
   const moveStages = async (ids) => {
     const sec = $(".ms-sec", page), anchor = sec && $(".ts-act", sec); if (!anchor) return;
@@ -267,10 +270,10 @@ function wireBooking(page, d, redraw) {
     else if (q("[data-pf]")) { const pid = q("[data-pf]").dataset.pf, p = d.payments.find((x) => x.id === pid);
       openViewer({ items: (d.proofs || []).filter((x) => x.payment_id === pid), sub: () => `${inr(p.amount)} · ${fdate(p.received_on)}${p.mode ? " · " + p.mode : ""}`, onChanged: () => reload(), addFor: { bid, pid } }); }
     else if (q("[data-pfadd]")) { const pid = q("[data-pfadd]").dataset.pfadd, inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.multiple = true;
-      inp.onchange = async () => { const fs = [...inp.files]; if (!fs.length) return; toast(`Uploading ${fs.length}…`); try { const n = await uploadProofs(bid, pid, fs); toast(`${n} screenshot${n > 1 ? "s" : ""} saved`); reload(); } catch (er) { toast(er.message || "Upload failed", true); } };
+      inp.onchange = async () => { const fs = [...inp.files]; if (!fs.length) return; toast(`Uploading ${fs.length > 1 ? fs.length + " screenshots" : "screenshot"}…`); try { const n = await uploadProofs(bid, pid, fs); toast(`${n} screenshot${n > 1 ? "s" : ""} saved`); reload(); } catch (er) { toast(er.message || "Upload failed. Please try again.", true); } };
       inp.click(); }
     else if (q("#pf-all")) openAll(d, () => reload());
-    else if (q("[data-pinv]")) { const btn = q("[data-pinv]"); act(btn, async () => { const r = await api.post(`/bookings/${bid}/payments/${btn.dataset.pinv}/invoice`, {}); toast(`Invoice #${r.number} ${r.matched ? "marked paid" : "made"}`); reload(); }); }
+    else if (q("[data-pinv]")) { const btn = q("[data-pinv]"); act(btn, async () => { const r = await api.post(`/bookings/${bid}/payments/${btn.dataset.pinv}/invoice`, {}); toast(`Invoice #${r.number} ${r.matched ? "marked as paid" : "created"}`); reload(); }); }
     /* invoice download buttons ([data-ipdf]) are handled once by wireInvoiceRows on this page */
     else if (q("[data-dv-chk]")) { const x = d.deliverables.find((y) => y.id === q("[data-dv-chk]").dataset.dvChk);
       if (x.status === "delivered") { (async () => { if (await confirmBox({ title: "Reopen this deliverable?", message: "It goes back to pending.", confirm: "Reopen" })) ok(() => api.patch(`/bookings/${bid}/deliverables/${x.id}`, { status: "pending", delivered_on: null }), "Reopened"); })(); }

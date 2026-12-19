@@ -398,7 +398,7 @@ async function exportLeads(btn) {
     const csv = [F.map((f) => f[0]), ...rows.map((x) => F.map((f) => (typeof f[1] === "function" ? f[1](x) : x[f[1]])))].map((r) => r.map(cell).join(",")).join("\r\n");
     download(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }), `Kartheek-CRM-Leads-${ymd(new Date())}.csv`);
     toast(`Exported ${rows.length} lead${rows.length === 1 ? "" : "s"}`);
-  } catch (e) { toast(e.message || "Export failed", true); } finally { btn.disabled = false; }
+  } catch (e) { toast(e.message || "Export failed. Please try again.", true); } finally { btn.disabled = false; }
 }
 /* Phone cards: "All details" slides the extra rows open (and closed) instead of jumping. */
 function slideDetails(tr, btn) {
@@ -429,8 +429,8 @@ async function deleteLead(l) {
   if (!(await confirmBox({ title: `Delete ${l.customer_name || "this lead"}?`, message: "The enquiry, its website quotations and any linked couple records move to the Recycle bin. You can restore them there, or delete them permanently from the database.", confirm: "Move to recycle bin", danger: true }))) return false;
   /* The card goes away at once; the server moves it to the Recycle bin in the background. If that fails, the card comes back. */
   const sid = l.session_id, kept = L.rows; L.rows = L.rows.filter((x) => x !== l && x.session_id !== sid);
-  api.delete("/leads/" + encodeURIComponent(sid)).then(async () => { toast("Moved to recycle bin"); try { await loadLeads(); L.rows = L.rows.filter((x) => x.session_id !== sid); if ($("#lt") && !document.querySelector(".drawer, .modal")) redrawLeads(); } catch {} })
-    .catch((e) => { L.rows = kept; toast((e.message || "Could not delete") + " · the lead is back in the list", true); if ($("#lt")) redrawLeads(); });
+  api.delete("/leads/" + encodeURIComponent(sid)).then(async () => { toast("Moved to the Recycle bin"); try { await loadLeads(); L.rows = L.rows.filter((x) => x.session_id !== sid); if ($("#lt") && !document.querySelector(".drawer, .modal")) redrawLeads(); } catch {} })
+    .catch((e) => { L.rows = kept; toast((e.message || "Couldn't delete. Please try again.") + " · the lead is back in the list", true); if ($("#lt")) redrawLeads(); });
   return true;
 }
 const qDetail = (q) => { let j = {}; try { j = JSON.parse(q.quote_json || "{}"); } catch {} const lines = Array.isArray(j.lines) ? j.lines : [];
@@ -498,7 +498,7 @@ async function openLead0(sid, back = "") {
     const sp = e.target.closest("[data-sep]");
     if (sp) { e.preventDefault(); e.stopPropagation();
       if (!(await confirmBox({ title: "Not the same couple?", message: "This version moves out into its own lead. If it came from a lead you merged, that lead comes back exactly as it was before — its own quotations, status, notes and follow-ups.", confirm: "Separate" }))) return;
-      try { const r = await api.post("/leads-separate", { session_id: sid, quote_id: sp.dataset.sep }); toast(r.unmerged ? "Un-merged: both leads are back as they were" : "Moved to its own lead"); o.close(); await loadLeads(); redrawLeads(); setTimeout(() => openLead(r.session_id), 350); } catch (er) { toast(er.message || "Couldn't separate", true); } } });
+      try { const r = await api.post("/leads-separate", { session_id: sid, quote_id: sp.dataset.sep }); toast(r.unmerged ? "Leads separated. Both are back as they were." : "Moved to its own lead"); o.close(); await loadLeads(); redrawLeads(); setTimeout(() => openLead(r.session_id), 350); } catch (er) { toast(er.message || "Couldn't separate", true); } } });
   attachDates(o.box); const form = $("#lfm", o.box);
   /* Booked, Lost and Not Interested leads have no follow-ups: those fields are hidden (and a booked couple's value comes from the booking). */
   const shutFields = () => { const st = form.lead_status.value; const shut = ["Booked", "Lost", "Not Interested"].includes(st); $$("[data-open]", form).forEach((el) => (el.hidden = shut)); $$("[data-unbooked]", form).forEach((el) => (el.hidden = st === "Booked")); };
