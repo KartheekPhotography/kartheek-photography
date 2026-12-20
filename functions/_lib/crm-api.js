@@ -1088,7 +1088,7 @@ async function waCompose(env, body) {
   const ten = String(d.phone).replace(/\D/g, "").slice(-10); if (ten.length !== 10) return res;
   const rows = await all(env, `SELECT value, name FROM lead_contacts WHERE kind='phone' AND removed_at IS NULL AND name IS NOT NULL AND name<>'' ORDER BY created_at DESC`).catch(() => []);
   const hit = rows.find((r) => String(r.value).replace(/\D/g, "").slice(-10) === ten); if (!hit) return res;
-  const to = firstName(hit.name), from = firstName(d.name || ""); if (!to || to === from) return res;
+  const to = String(hit.name).trim().replace(/\s+/g, " "), from = firstName(d.name || ""); if (!to) return res;
   const text = d.text.replace(/^Hi [^\n]*?(,| 😊)/u, (m, end) => `Hi ${to}${end}`);
   return ok({ ...d, name: hit.name, text });
 }

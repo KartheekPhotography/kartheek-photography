@@ -248,8 +248,8 @@ async function loadAdv(l) {
 /* A couple you met in person: added as "Met in person", or a meeting was logged on the lead. */
 const isMet = (l) => l.channel === "inperson" || /Met in person/.test(String(l.follow_up_notes || ""));
 /* Greet whoever the messages go to: when you made another contact the main number (e.g. the groom or a parent)
-   and gave that contact a name, messages use that name; otherwise the couple's name from the enquiry. */
-function fname(l) { return firstName(l.main_name || l.customer_name); }
+   and gave that contact a name, messages use that name exactly as typed (e.g. "Rama Krishna"); otherwise the couple's name from the enquiry. */
+function fname(l) { const m = String(l.main_name || "").trim().replace(/\s+/g, " "); return m || firstName(l.customer_name); }   /* an added contact is greeted exactly as you typed the name */
 /* The main number / email (the one WhatsApp, calls, quotes and invoices use): the couple's own unless you made another one main. */
 const ph = (l) => l.main_phone || l.customer_phone || "";
 const em = (l) => l.main_email || l.customer_email || "";
