@@ -1342,7 +1342,7 @@ export async function bookFromSession(env, sessionId, { quoteId = "", title = ""
 /* ------------------------------------------------------------------ */
 /* Enquiries logged by hand, and each couple's contact numbers/emails  */
 /* ------------------------------------------------------------------ */
-const CHANNELS = { instagram: "Instagram", whatsapp: "WhatsApp", call: "Call", referral: "Referral" };
+const CHANNELS = { instagram: "Instagram", whatsapp: "WhatsApp", call: "Call", referral: "Referral", inperson: "Met in person" };
 const phoneOk = (v) => normPhone(v).length === 10;
 const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || "").trim());
 const isManual = (sid) => String(sid || "").startsWith("m-");
@@ -1361,7 +1361,11 @@ async function createEnquiry(env, body) {
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO quote_sessions (session_id, customer_name, customer_phone, customer_email, event_location, first_seen_at, last_activity_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(sid, name, phone ? normPhone(phone) : "", email || null, city, now, now, now, now),
-    env.DB.prepare(`INSERT INTO lead_crm (session_id, lead_status, channel, next_follow_up, follow_up_notes, updated_at) VALUES (?, 'New', ?, ?, ?, ?)`)
+    /* someone you met in person starts at Negotiation, contacted today, follow-up in 3 days */
+    channel === "inperson"
+      ? env.DB.prepare(`INSERT INTO lead_crm (session_id, lead_status, channel, last_contacted_date, next_follow_up, follow_up_notes, updated_at) VALUES (?, 'Negotiation', ?, ?, ?, ?, ?)`)
+          .bind(sid, channel, addDays2(0), addDays2(3), `${shortIst()}: Met in person${text(body.note, 300) ? " – " + text(body.note, 300) : ""}`, now)
+      : env.DB.prepare(`INSERT INTO lead_crm (session_id, lead_status, channel, next_follow_up, follow_up_notes, updated_at) VALUES (?, 'New', ?, ?, ?, ?)`)
       .bind(sid, channel, addDays2(0), `${shortIst()}: Enquiry – ${CHANNELS[channel]}`, now),
   ]);
   const client = await ensureClientForSession(env, sid);

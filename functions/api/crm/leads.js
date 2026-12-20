@@ -112,7 +112,7 @@ export const onRequestPatch = fresh(async function (context) {
      The "Enquiry – …" line in the notes follows the change. */
   let chNote = null;
   if ("channel" in body) {
-    const CH = { instagram: "Instagram", whatsapp: "WhatsApp", call: "Call", referral: "Referral" };
+    const CH = { instagram: "Instagram", whatsapp: "WhatsApp", call: "Call", referral: "Referral", inperson: "Met in person" };
     if (!String(sessionId).startsWith("m-") || !CH[body.channel]) return json(400, { success: false, code: "bad_channel", message: "Only leads you added yourself can change where they came from." });
     const cur = await env.DB.prepare(`SELECT channel, follow_up_notes FROM lead_crm WHERE session_id = ?`).bind(sessionId).first();
     if (cur?.follow_up_notes && CH[cur.channel]) chNote = String(cur.follow_up_notes).replace("Enquiry – " + CH[cur.channel], "Enquiry – " + CH[body.channel]);
