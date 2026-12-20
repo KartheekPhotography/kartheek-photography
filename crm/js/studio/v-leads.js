@@ -488,7 +488,7 @@ const changeBox = (qs) => {
   if (Math.round(a.quote_total || 0) !== Math.round(b.quote_total || 0)) ch.push(`Quote ${inr(a.quote_total || 0)} → ${inr(b.quote_total || 0)}`);
   return `<div class="infobox chg">${ic("edit")}<div><b>Latest build changed:</b> ${ch.length ? ch.join(" · ") : "nothing — same details as before"}</div></div>`;
 };
-const crmDetail = (q) => `<div class="li"><div class="t"><b>Quotation v${q.version} · ${inr(q.total)}</b><span>${inr(q.subtotal)} subtotal${q.discount_amount ? ` − ${inr(q.discount_amount)} discount` : ""}${q.sent_at ? " · sent " + fshort(q.sent_at) : ""}</span></div>${pill(q.status)}<a class="btn ghost s" href="#/quotes/${q.id}">Open</a></div>`;
+const crmDetail = (q) => `<div class="li"><div class="t"><b>Quotation v${q.version} · ${inr(q.total)}</b><span>${inr(q.subtotal)} subtotal${q.discount_amount ? ` − ${inr(q.discount_amount)} discount` : ""}${q.sent_at ? " · sent " + fshort(q.sent_at) : ""}</span></div>${pill(q.status)}<a class="btn ghost s" href="#/quotes/${q.id}">Open</a><button class="btn danger xs ico qdel" data-cqdel="${q.id}" aria-label="Delete quotation" title="Move to recycle bin">${ic("trash")}</button></div>`;
 
 function openLead(sid, back = "") { return openOnce("lead", () => openLead0(sid, back)); }
 async function openLead0(sid, back = "") {
@@ -515,7 +515,13 @@ async function openLead0(sid, back = "") {
   ${changeBox(qs)}${qs.length || revsHere.length ? revList(qs, sid) : `<p class="mut sm">No quotation yet.</p>`}<div id="cq"></div>
   <div class="row" style="margin-top:14px;gap:8px"><button type="button" class="btn ghost xs" data-copy="${esc(l.session_id)}">${ic("copy")} Session ID</button>${qs.length ? `<button type="button" class="btn ghost xs" data-copy="${esc(qs.map((q) => q.quote_id || q.id).join(", "))}">${ic("copy")} Quotation IDs</button>` : ""}</div><div class="mo" style="margin-top:14px">First seen ${ftime(l.first_seen_at)} · Last active ${ftime(l.last_activity_at)} · ${l.inactivity_count || 0} inactivity pings${l.latest_comments ? ` · “${esc(l.latest_comments)}”` : ""}</div>`,
     footer: `<button class="btn danger s" id="d-del" aria-label="Delete lead">${ic("trash")}</button><span style="flex:1"></span>${booked ? `<a class="btn ghost" href="#/bookings/${l.booking_id}">${ic("cam")} Open booking</a>` : `<button class="btn ghost" id="d-quote">${ic("file")} Quotation</button><button class="btn" id="d-book">${ic("check")} Book couple</button>`}<button class="btn" id="d-save">Save</button>` });
-  api.get("/quotes?session_id=" + encodeURIComponent(sid)).then((r) => { const el = $("#cq", o.box); if (el && r.quotes.length) el.innerHTML = `<div class="row sp" style="margin-top:16px"><h3>Negotiated quotations</h3><span class="mo">${r.quotes.length}</span></div>` + r.quotes.map(crmDetail).join(""); }).catch(() => {});
+  let CQ = [];
+  const loadCQ = () => api.get("/quotes?session_id=" + encodeURIComponent(sid)).then((r) => { CQ = r.quotes || []; const el = $("#cq", o.box); if (el) el.innerHTML = CQ.length ? `<div class="row sp" style="margin-top:16px"><h3>Negotiated quotations</h3><span class="mo">${CQ.length}</span></div>` + CQ.map(crmDetail).join("") : ""; }).catch(() => {});
+  loadCQ();
+  /* Delete works the same as on the Quotations page: it moves to the Recycle bin and can be restored there. */
+  o.box.addEventListener("click", async (e) => { const dq = e.target.closest("[data-cqdel]"); if (!dq) return; e.stopPropagation(); const q = CQ.find((x) => x.id === dq.dataset.cqdel);
+    if (!(await confirmBox({ title: "Delete this quotation?", message: `${esc(l.customer_name || "Client")} · v${q?.version} (${inr(q?.total || 0)}) moves to the Recycle bin. You can restore it from there.`, confirm: "Move to recycle bin", danger: true }))) return;
+    try { await api.delete("/quotes/" + dq.dataset.cqdel); toast("Moved to the Recycle bin"); loadCQ(); } catch (er) { toast(errMsg(er), true); } });
   o.box.addEventListener("click", async (e) => { const cb = e.target.closest("[data-copy]"); if (cb) copyText(cb.dataset.copy);
     const ol = e.target.closest("[data-openlead]"); if (ol) { e.preventDefault(); o.close(); setTimeout(() => openLead(ol.dataset.openlead), 350); return; }
     const mg = e.target.closest("[data-merge]");
