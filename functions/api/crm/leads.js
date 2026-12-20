@@ -155,7 +155,7 @@ export const onRequestPatch = fresh(async function (context) {
     if (body.lead_status === "Booked") {
       try { const r = await bookFromSession(env, sessionId); booking_id = r.booking_id || null; if (r.choice) choice = r; if (r.error) console.error("auto-book failed:", r.error); } catch (e) { console.error("auto-book failed:", e); }
     }
-    if (body.lead_status === "Negotiation" || body.lead_status === "Booked") syncInBackground(context, { force: true });   /* Meta ads */
+    if (body.lead_status === "Negotiation" || body.lead_status === "Booked" || body.follow_up_notes !== undefined) syncInBackground(context, { force: true });   /* also when a reply is logged in the notes */   /* Meta ads */
     return json(200, { success: true, booking_id, ...(choice ? { choice: true, existing: choice.existing } : {}) });
   } catch (error) {
     console.error("Leads PATCH error:", error);

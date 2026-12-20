@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { makeDb } from "../tools/d1-shim.js";
 import { onRequestPost as quoteApi } from "../functions/api/quote.js";
 import { onRequestPatch as patchLead } from "../functions/api/crm/leads.js";
-import { syncMetaEvents, cleanAttr, sourceFor, normPhoneIN, userData } from "../functions/_lib/meta-capi.js";
+import { syncMetaEvents, cleanAttr, sourceFor, normPhoneIN, userData, replied } from "../functions/_lib/meta-capi.js";
 
 const db = makeDb(new URL("../migrations", import.meta.url).pathname);
 const meta = [];
@@ -95,6 +95,11 @@ await patch("SES-META0003", { lead_status: "Negotiation" });
 t("Meta error -> not marked as sent", !(await setting("meta_sent:SES-META0003:QualifiedLead")));
 fail = false; await syncMetaEvents(env, { force: true });
 t("retried and sent next time", meta.some((m) => m.body.data[0].event_id === "qualifiedlead-SES-META0003"));
+
+// 8b. a quotation sent from the CRM moves the lead to Negotiation, but Meta waits for a real reply
+t("quote sent only -> not a good lead yet", replied("20 Dec: Quotation v1 sent on WhatsApp – ₹1,60,000") === false && replied("20 Dec: Quotation v2 sent by email – ₹1,60,000") === false);
+t("Spoke / replied, call or meeting after the quote -> good lead", replied("21 Dec: Note – Spoke / replied\n20 Dec: Quotation v1 sent on WhatsApp – ₹1") && replied("21 Dec: Call – Called\n20 Dec: Quotation v1 sent by email – ₹1") && replied("21 Dec: Met in person\n20 Dec: Quotation v1 sent on WhatsApp – ₹1"));
+t("moved to Negotiation by hand (no quote sent from the CRM) -> good lead, as before", replied("") && replied("18 Dec: WhatsApp – Follow-up 1"));
 
 // 9. leads without a website visit (manual enquiries) are left alone
 await db.prepare(`INSERT INTO quote_sessions (session_id, customer_name, customer_phone, first_seen_at, last_activity_at, updated_at) VALUES ('MANUAL-1','X','9111111111',datetime('now'),datetime('now'),datetime('now'))`).run().catch(() => {});

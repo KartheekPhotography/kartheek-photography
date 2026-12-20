@@ -163,13 +163,20 @@ async function sendLead(env, sid, c, rec, fetchImpl) {
 /* Looks for website leads that moved forward in the CRM and tells Meta. Cheap when there is nothing to do;
    runs at most once a minute per server instance, in the background after CRM requests. */
 let lastSync = 0;
+/* "Good lead" for Meta means the couple actually responded. Sending a quotation from the CRM moves the lead
+   to Negotiation (for your follow-ups), but on its own that isn't a reply, so Meta isn't told until you log
+   one: Spoke / replied, a call, Met in person, Confirm your date, or Booked. A lead you moved to Negotiation
+   by hand (no quotation sent from the CRM) still counts, as before. */
+const REPLY = /Spoke \/ replied|Call – Called|After a call|Met in person|Nice meeting you|Follow-up after meeting|Confirm your date/;
+const QUOTE_SENT = /Quotation( v\d+)? sent (on WhatsApp|by email)/;
+export function replied(notes) { const n = String(notes || ""); return REPLY.test(n) || !QUOTE_SENT.test(n); }
 export async function syncMetaEvents(env, { force = false, fetchImpl } = {}) {
   if (!env || !env.DB || !env.META_CAPI_TOKEN) return { sent: 0 };
   if (!force && Date.now() - lastSync < 60 * 1000) return { sent: 0 };
   lastSync = Date.now();
   let rows = [];
   try {
-    rows = (await env.DB.prepare(`SELECT cs.key, cs.value, lc.lead_status, lc.booking_value,
+    rows = (await env.DB.prepare(`SELECT cs.key, cs.value, lc.lead_status, lc.booking_value, lc.follow_up_notes AS notes,
         COALESCE(lc.main_email, qs.customer_email) AS email, COALESCE(lc.main_phone, qs.customer_phone) AS phone,
         qs.customer_name AS name, qs.event_location AS city,
         (SELECT group_concat(substr(s.key, length('meta_sent:' || substr(cs.key, 11)) + 2)) FROM crm_settings s WHERE s.key LIKE 'meta_sent:' || substr(cs.key, 11) || ':%') AS sent
@@ -179,7 +186,7 @@ export async function syncMetaEvents(env, { force = false, fetchImpl } = {}) {
   } catch (e) {
     /* main_phone / main_email (migration 0015) missing: same query without them */
     try {
-      rows = (await env.DB.prepare(`SELECT cs.key, cs.value, lc.lead_status, lc.booking_value, qs.customer_email AS email, qs.customer_phone AS phone,
+      rows = (await env.DB.prepare(`SELECT cs.key, cs.value, lc.lead_status, lc.booking_value, lc.follow_up_notes AS notes, qs.customer_email AS email, qs.customer_phone AS phone,
           qs.customer_name AS name, qs.event_location AS city,
           (SELECT group_concat(substr(s.key, length('meta_sent:' || substr(cs.key, 11)) + 2)) FROM crm_settings s WHERE s.key LIKE 'meta_sent:' || substr(cs.key, 11) || ':%') AS sent
         FROM crm_settings cs JOIN quote_sessions qs ON qs.session_id = substr(cs.key, 11)
@@ -195,7 +202,7 @@ export async function syncMetaEvents(env, { force = false, fetchImpl } = {}) {
     if (rec.metaLead && !done.has("Lead") && Date.now() - (rec.at || 0) < 6.5 * DAY) { await sendLead(env, sid, c, rec, fetchImpl); sent++; }
     const st = r.lead_status;
     const wants = [];
-    if ((st === "Negotiation" || st === "Booked") && !done.has("QualifiedLead")) wants.push("QualifiedLead");
+    if ((st === "Booked" || (st === "Negotiation" && replied(r.notes))) && !done.has("QualifiedLead")) wants.push("QualifiedLead");
     if (st === "Booked" && !done.has("Purchase")) wants.push("Purchase");
     for (const ev of wants) {
       if (!(await claim(env, sid, ev))) continue;
