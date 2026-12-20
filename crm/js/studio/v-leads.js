@@ -247,7 +247,9 @@ async function loadAdv(l) {
 }
 /* A couple you met in person: added as "Met in person", or a meeting was logged on the lead. */
 const isMet = (l) => l.channel === "inperson" || /Met in person/.test(String(l.follow_up_notes || ""));
-function fname(l) { return firstName(l.customer_name); }
+/* Greet whoever the messages go to: when you made another contact the main number (e.g. the groom or a parent)
+   and gave that contact a name, messages use that name; otherwise the couple's name from the enquiry. */
+function fname(l) { return firstName(l.main_name || l.customer_name); }
 /* The main number / email (the one WhatsApp, calls, quotes and invoices use): the couple's own unless you made another one main. */
 const ph = (l) => l.main_phone || l.customer_phone || "";
 const em = (l) => l.main_email || l.customer_email || "";
@@ -280,7 +282,10 @@ async function logContact(l, via, label, days, stage, reset) {
   const lead_status = !want || !ORDER.includes(st) ? st : want === "Follow-up" && /^Follow-up \d/.test(label) ? want : ORDER.indexOf(want) > ORDER.indexOf(st) ? want : st;
   const line = `${fshort(today)}: ${via} – ${label}`;
   const closed = ["Booked", "Lost", "Not Interested"].includes(st);
-  const patch = { last_contacted_date: today, follow_up_count: reset ? 0 : (+l.follow_up_count || 0) + (/^Follow-up \d/.test(label) ? 1 : 0),   /* only the follow-up messages count as follow-ups; "Quote built again" starts them again from 1 */ next_follow_up: closed ? null : next, follow_up_notes: (line + (l.follow_up_notes ? "\n" + l.follow_up_notes : "")).slice(0, 4000), ...(lead_status !== st ? { lead_status } : {}) };
+  /* Tapping the same message again on the same day doesn't add another line: the old line is removed,
+     the new one goes on top (so it stays the latest), and a follow-up isn't counted twice. */
+  const old = String(l.follow_up_notes || "").split("\n"), again = old.includes(line), rest = old.filter((x) => x !== line).join("\n");
+  const patch = { last_contacted_date: today, follow_up_count: reset ? 0 : (+l.follow_up_count || 0) + (/^Follow-up \d/.test(label) && !again ? 1 : 0),   /* only the follow-up messages count as follow-ups; "Quote built again" starts them again from 1 */ next_follow_up: closed ? null : next, follow_up_notes: (line + (rest ? "\n" + rest : "")).slice(0, 4000), ...(lead_status !== st ? { lead_status } : {}) };
   const pk = "kp_pending_" + l.session_id; try { localStorage.setItem(pk, JSON.stringify(patch)); } catch {}   /* if the phone switches to WhatsApp before the save lands, it is retried next time the app is open */
   try { await api.patch("/leads/" + encodeURIComponent(l.session_id), patch); try { localStorage.removeItem(pk); } catch {} Object.assign(l, patch); redrawLeads(); toast(`Logged ${via === "Note" ? label.toLowerCase() : via.toLowerCase()} · ${next ? "next follow-up " + fshort(next) : "no more follow-ups planned"}`); return true; }
   catch (e) { toast("Opened, but could not log it: " + e.message, true); return false; }
@@ -368,7 +373,7 @@ async function openContacts0(l, onChange) {
     ${C.previous.length ? `<div class="sh">Previous contacts</div>${C.previous.map((c) => `<div class="ct old"><div class="ctx"><b>${c.kind === "phone" ? fmtPh(c.value) : esc(c.value)}</b><small>${esc(c.name && c.name !== "Replaced" ? c.name + " · " : "")}Removed ${fdate(c.removed_on)} · still used to recognise them</small></div><div class="bs"><button type="button" class="btn ghost xs" data-cr="${esc(c.id)}">Restore</button><button type="button" class="ib dz" data-cd="${esc(c.id)}" aria-label="Delete for good">${ic("trash")}</button></div></div>`).join("")}` : ""}`; };
   draw();
   const all = () => [...C.phones, ...C.emails];
-  const apply = (r) => { C = r.contacts; changed = true; l.main_phone = C.main_phone; l.main_email = C.main_email; if (C.manual) { l.customer_phone = (C.phones.find((x) => x.origin === "enquiry") || {}).value || ""; l.customer_email = (C.emails.find((x) => x.origin === "enquiry") || {}).value || ""; } l.extra_contacts = all().filter((x) => x.origin === "added").length; draw(); };
+  const apply = (r) => { C = r.contacts; changed = true; l.main_phone = C.main_phone; l.main_email = C.main_email; l.main_name = ((C.phones || []).find((x) => x.value === C.main_phone && x.origin === "added") || {}).name || ""; if (C.manual) { l.customer_phone = (C.phones.find((x) => x.origin === "enquiry") || {}).value || ""; l.customer_email = (C.emails.find((x) => x.origin === "enquiry") || {}).value || ""; } l.extra_contacts = all().filter((x) => x.origin === "added").length; draw(); };
   const base = (kind) => C.manual && !(kind === "phone" ? C.phones : C.emails).some((x) => x.origin === "enquiry");
   const addForm = (kind) => formModal({ title: kind === "phone" ? "Add a number" : "Add an email", kicker: "Contacts", submit: "Add",
     fields: [{ name: "value", label: kind === "phone" ? "Phone number" : "Email", type: kind === "phone" ? "tel" : "email", required: true, full: true }, ...(base(kind) ? [] : [{ name: "who", label: "Whose", type: "select", options: [["family", "Family"], ["couple", "Couple (bride or groom)"]] }, { name: "name", label: "Name or relation", placeholder: "e.g. Father, Mother, Groom" }])],

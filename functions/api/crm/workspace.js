@@ -60,7 +60,7 @@ export const onRequestGet = fresh(async function (context) {
       env.DB.prepare(`SELECT id, session_id, status, event_date, lines_json, discount_amount, total, sent_at, created_at, updated_at
         FROM crm_quotes WHERE session_id IS NOT NULL AND status <> 'superseded' ORDER BY created_at ASC LIMIT 5000`).all().catch(() => ({ results: [] })),
       /* Where each enquiry came from and the number / email to use (migration 0015; empty until it is applied). */
-      env.DB.prepare(`SELECT lc.session_id, lc.channel, lc.main_phone, lc.main_email, (SELECT COUNT(*) FROM lead_contacts x WHERE x.session_id=lc.session_id AND x.removed_at IS NULL) AS extra_contacts, (SELECT GROUP_CONCAT(x.value || ' ' || COALESCE(x.name,''), ' ') FROM lead_contacts x WHERE x.session_id=lc.session_id) AS contact_search FROM lead_crm lc`).all().catch(() => ({ results: [] })),
+      env.DB.prepare(`SELECT lc.session_id, lc.channel, lc.main_phone, lc.main_email, (SELECT COUNT(*) FROM lead_contacts x WHERE x.session_id=lc.session_id AND x.removed_at IS NULL) AS extra_contacts, (SELECT GROUP_CONCAT(x.value || ' ' || COALESCE(x.name,''), ' ') FROM lead_contacts x WHERE x.session_id=lc.session_id) AS contact_search, (SELECT x.name FROM lead_contacts x WHERE x.session_id=lc.session_id AND x.kind='phone' AND x.removed_at IS NULL AND lc.main_phone IS NOT NULL AND REPLACE(x.value,' ','') = REPLACE(lc.main_phone,' ','') ORDER BY x.created_at DESC LIMIT 1) AS main_name FROM lead_crm lc`).all().catch(() => ({ results: [] })),
       /* Deleted leads still in the Bin: a new lead with the same phone / email gets a note about it. */
       env.DB.prepare(`SELECT id, kind, label, data, deleted_at FROM recycle_bin WHERE kind IN ('lead','couple') ORDER BY deleted_at DESC LIMIT 500`).all().catch(() => ({ results: [] }))
     ]);
@@ -112,7 +112,7 @@ export const onRequestGet = fresh(async function (context) {
     const ci = Object.fromEntries((contactInfo.results || []).map((r) => [r.session_id, r]));
     for (const l of (sessions.results || [])) { const c = ci[l.session_id] || {};
       l.channel = c.channel || (String(l.session_id).startsWith("m-") ? "instagram" : "website");
-      l.main_phone = c.main_phone || l.customer_phone || ""; l.main_email = c.main_email || l.customer_email || ""; l.extra_contacts = +c.extra_contacts || 0; l.contact_search = c.contact_search || ""; }   /* every number / email ever added (even removed ones) so search finds the lead by any of them */
+      l.main_phone = c.main_phone || l.customer_phone || ""; l.main_email = c.main_email || l.customer_email || ""; l.extra_contacts = +c.extra_contacts || 0; l.contact_search = c.contact_search || ""; l.main_name = c.main_name || ""; }   /* every number / email ever added (even removed ones) so search finds the lead by any of them */
     /* Returning: an older lead (not joined to this one) has the same phone or email. In the Bin: a deleted lead has it. */
     const leadsAll = sessions.results || [];
     const keyOf = (l) => [normPhone(l.customer_phone) && "p" + normPhone(l.customer_phone), normEmail(l.customer_email) && "e" + normEmail(l.customer_email)].filter(Boolean);

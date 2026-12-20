@@ -11,7 +11,7 @@ import { buildCatalog, termsFor } from "./catalog.js";
 import { notify, getPrefs, setPrefs, runReminders } from "./notify.js";
 import { normPhone, normEmail } from "./lead-match.js";
 import { runWordingUpdate } from "./wording-v2.js";
-import { signDoc, quoteText, invoiceText, reminderText, termText, driveText, eventsLabel } from "./wa.js";
+import { signDoc, quoteText, invoiceText, reminderText, termText, driveText, eventsLabel, firstName } from "./wa.js";
 import { syncInBackground } from "./meta-capi.js";
 import { freshEnv } from "./fresh-db.js";
 
@@ -1080,7 +1080,19 @@ export async function docBytes(env, kind, id) {
 const quoteEvent = (lines) => { const n = (lines || []).map((l) => String(l.name || "").toLowerCase());
   return n.some((x) => /^wedding/.test(x)) ? "wedding" : n.some((x) => /engagement/.test(x)) ? "engagement" : n.some((x) => /reception/.test(x)) ? "reception" : "wedding"; };
 const WA_LABEL = { quote: "Quotation", invoice: "Invoice", term: "Term sheet", qterm: "Term sheet", reminder: "Payment reminder", drive: "Drive link" };
+/* Greet whoever the WhatsApp goes to. When the number is a contact you added with a name (the groom,
+   a parent…), the message says "Hi <that name>" instead of the couple's enquiry name. */
 async function waCompose(env, body) {
+  const res = await waComposeRaw(env, body); if (res.status !== 200) return res;
+  const d = await res.clone().json().catch(() => null); if (!d || !d.phone || !d.text) return res;
+  const ten = String(d.phone).replace(/\D/g, "").slice(-10); if (ten.length !== 10) return res;
+  const rows = await all(env, `SELECT value, name FROM lead_contacts WHERE kind='phone' AND removed_at IS NULL AND name IS NOT NULL AND name<>'' ORDER BY created_at DESC`).catch(() => []);
+  const hit = rows.find((r) => String(r.value).replace(/\D/g, "").slice(-10) === ten); if (!hit) return res;
+  const to = firstName(hit.name), from = firstName(d.name || ""); if (!to || to === from) return res;
+  const text = d.text.replace(/^Hi [^\n]*?(,| 😊)/u, (m, end) => `Hi ${to}${end}`);
+  return ok({ ...d, name: hit.name, text });
+}
+async function waComposeRaw(env, body) {
   const kind = String(body.kind || ""), id = text(body.id, 64);
   if (kind === "quote" || kind === "qterm") {
     const q = await getQuote(env, id); if (!q) return fail(404, "quote_not_found"); const c = q.client || {};
