@@ -168,7 +168,8 @@ let lastSync = 0;
    to Negotiation (for your follow-ups), but on its own that isn't a reply, so Meta isn't told until you log
    one: Spoke / replied, a call, Met in person, Confirm your date, or Booked. A lead you moved to Negotiation
    by hand (no quotation sent from the CRM) still counts, as before. */
-const REPLY = /Spoke \/ replied|Spoke on call|Call – Called|After a call|Met in person|Nice meeting you|Follow-up after meeting|Confirm your date/;
+/* "Call – Called" is not a reply (Dec 2026): tapping the number only opens the dialer, the call may not be answered. */
+const REPLY = /Spoke \/ replied|Spoke on call|After a call|Met in person|Nice meeting you|Follow-up after meeting|Confirm your date/;
 const QUOTE_SENT = /Quotation( v\d+)? sent (on WhatsApp|by email)/;
 export function replied(notes) { const n = String(notes || ""); return REPLY.test(n) || !QUOTE_SENT.test(n); }
 export async function syncMetaEvents(env, { force = false, fetchImpl } = {}) {

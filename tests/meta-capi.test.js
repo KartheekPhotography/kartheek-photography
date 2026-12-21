@@ -98,8 +98,10 @@ t("retried and sent next time", meta.some((m) => m.body.data[0].event_id === "qu
 
 // 8b. a quotation sent from the CRM moves the lead to Negotiation, but Meta waits for a real reply
 t("quote sent only -> not a good lead yet", replied("20 Dec: Quotation v1 sent on WhatsApp – ₹1,60,000") === false && replied("20 Dec: Quotation v2 sent by email – ₹1,60,000") === false);
-t("Spoke / replied, call or meeting after the quote -> good lead", replied("21 Dec: Note – Spoke / replied\n20 Dec: Quotation v1 sent on WhatsApp – ₹1") && replied("21 Dec: Call – Called\n20 Dec: Quotation v1 sent by email – ₹1") && replied("21 Dec: Met in person\n20 Dec: Quotation v1 sent on WhatsApp – ₹1"));
+t("Spoke / replied, call or meeting after the quote -> good lead", replied("21 Dec: Note – Spoke / replied\n20 Dec: Quotation v1 sent on WhatsApp – ₹1") && replied("21 Dec: Note – Spoke on call\n20 Dec: Quotation v1 sent by email – ₹1") && replied("21 Dec: Met in person\n20 Dec: Quotation v1 sent on WhatsApp – ₹1"));
 t("moved to Negotiation by hand (no quote sent from the CRM) -> good lead, as before", replied("") && replied("18 Dec: WhatsApp – Follow-up 1"));
+
+t("a tap on the number (Call – Called) after a quote is not a reply", replied("21 Dec: Call – Called\n20 Dec: Quotation v1 sent by email – ₹1") === false);
 
 // 8c. check page: Meta's reply is kept for each event
 { const st = await metaStatus(env); const one = st.leads.find((x) => x.session_id === "SES-META0001");
