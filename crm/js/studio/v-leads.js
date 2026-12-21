@@ -32,7 +32,6 @@ const callRow = (c, i) => { const l = c.lead, h = "#/leads?from=overview&open=" 
 function callBox(plan) {
   const { call } = plan;   /* "Close these?" was removed from the dashboard (Dec 2026): those leads stay in the Leads list */
   return `<section class="gl pad rv" id="callbox" style="margin-top:18px"><div class="row sp"><h2>Call today</h2><span class="mo">${call.length} strong lead${call.length === 1 ? "" : "s"}</span></div>
-  <p class="mut sm" style="margin:4px 0 6px">Phone these. Only couples you have spoken to on a call or met. When you talk, tap “Spoke on call” on the lead. If they don't pick up, do nothing: they show again tomorrow.</p>
   ${call.length ? call.slice(0, CALL_SHOW).map(callRow).join("") + (call.length > CALL_SHOW ? `<div class="cp-more" hidden>${call.slice(CALL_SHOW).map((c, i) => callRow(c, i + CALL_SHOW)).join("")}</div><button type="button" class="btn ghost s" data-cpmore style="margin-top:8px">Show all ${call.length}</button>` : "") : `<div class="empty">No strong leads to call today. The rest get the usual WhatsApp follow-ups.</div>`}
 </section>`;
 }
