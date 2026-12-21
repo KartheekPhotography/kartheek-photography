@@ -29,9 +29,9 @@ ok("3 unanswered follow-ups -> close; a reply in between resets", () => {
   assert.equal(scoreLead({ ...base, follow_up_notes: "18 Dec: WhatsApp – Follow-up 3 (final)\n16 Dec: WhatsApp – Follow-up 2\n14 Dec: WhatsApp – Follow-up 1" }, T).close, "No reply to 3 messages");
   assert.equal(scoreLead({ ...base, follow_up_notes: "18 Dec: WhatsApp – Follow-up 3 (final)\n16 Dec: WhatsApp – Follow-up 2\n15 Dec: Note – Spoke / replied\n14 Dec: WhatsApp – Follow-up 1" }, T).close, null);
 });
-ok("a new enquiry with a wedding in 10 days is not closed", () => {
-  const r = scoreLead({ ...base, first_seen_at: "2026-12-20 10:00:00", event_date: "2027-01-01", download_count: 1, budget_range: "1-1.5", latest_quotation_value: 140000 }, T);
-  assert.equal(r.close, null); assert.equal(r.call, true);
+ok("a new enquiry with a wedding in 10 days is not closed, but no call until they respond", () => {
+  const r = scoreLead({ ...base, first_seen_at: "2026-12-20 10:00:00", event_date: "2027-01-01", download_count: 1, budget_range: "3+", latest_quotation_value: 340000, interest: "Hot" }, T);
+  assert.equal(r.close, null); assert.ok(r.score >= 5); assert.equal(r.call, false);
 });
 ok("booked / lost leads are skipped", () => {
   assert.equal(scoreLead({ ...base, lead_status: "Booked" }, T), null);

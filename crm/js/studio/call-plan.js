@@ -2,7 +2,7 @@
    Scores every open lead from what is already in the CRM and splits them into:
      call  – strong leads to phone (all of them, strongest first)
      close – leads whose wedding date has passed / is too close, or who never replied to 3 messages
-   Only real conversations count (Spoke / replied, After a call, Met in person, ...). Tapping Call is ignored,
+   Only couples who have responded can be on the call list. Only real conversations count (Spoke / replied, After a call, Met in person, ...). Tapping Call is ignored,
    so a call nobody picked up changes nothing and the lead simply shows again the next day.
    Pure functions, no DOM, so they can be tested in Node. */
 
@@ -73,14 +73,15 @@ export function scoreLead(l, todayYmd) {
   if (toEv != null && toEv >= 0 && toEv < 14) { s += 2; why.push(`Wedding in ${toEv} day${toEv === 1 ? "" : "s"}`); }
   else if (toEv != null && toEv >= 14 && toEv <= 120) { s += 2; why.push("Wedding " + new Date(ev * 864e5).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })); }
   else if (toEv != null && toEv > 120 && toEv <= 180) s += 1;
-  if (first != null && today - first <= 3) { s += 2; why.push("New enquiry"); }
   if (l.interest === "Hot") { s += 2; why.push("Marked Hot"); } else if (l.interest === "Cold") s -= 2;
   if (unanswered) { s -= unanswered; why.push(`${unanswered} message${unanswered === 1 ? "" : "s"} unanswered`); }
 
   const anchor = lastTalk ?? first;
   const resting = lastTalk != null && today - lastTalk < CALL_REST_DAYS;
   const inWindow = anchor != null && today - anchor <= CALL_WINDOW_DAYS;
-  const call = !close && s >= CALL_MIN_SCORE && inWindow && !resting;
+  if (first != null) why.unshift("Enquired " + new Date(first * 864e5).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }));
+  /* Only couples who have replied / spoken / met: a lead that never responded stays on WhatsApp follow-ups. */
+  const call = talked && !close && s >= CALL_MIN_SCORE && inWindow && !resting;
   return { score: s, why, close, call, resting, lastTalk, value: q };
 }
 
