@@ -32,7 +32,12 @@ export async function listReminders(env, { sid = null } = {}) {
   const today = istDay();
   const rs = (await all(env)).filter((r) => (!sid || r.sid === sid) && (r.status === "open" || (r.done_at && istDay(new Date(r.done_at)) === today)));
   const out = [];
-  for (const r of rs) { const l = await leadInfo(env, r.sid); out.push({ ...r, name: l?.name || "Lead", city: l?.city || "", phone: l?.main_phone || l?.phone || "", when: istTime(r.due) }); }
+  for (const r of rs) { const l = await leadInfo(env, r.sid), phone = l?.main_phone || l?.phone || "";
+    /* WhatsApp greeting: the main number's saved name (e.g. the groom), else the couple's first name (worked out on screen) */
+    let greet = ""; const ten = String(phone).replace(/\D/g, "").slice(-10);
+    if (ten && l?.main_phone) { const cs = (await env.DB.prepare(`SELECT value, name FROM lead_contacts WHERE session_id=? AND kind='phone' AND removed_at IS NULL AND name IS NOT NULL AND name<>''`).bind(r.sid).all().catch(() => ({ results: [] }))).results || [];
+      greet = (cs.find((c) => String(c.value).replace(/\D/g, "").slice(-10) === ten) || {}).name || ""; }
+    out.push({ ...r, name: l?.name || "Lead", city: l?.city || "", phone, greet: greet.trim(), when: istTime(r.due) }); }
   return out.sort((a, b) => String(a.due).localeCompare(String(b.due)));
 }
 

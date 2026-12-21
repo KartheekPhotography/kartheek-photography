@@ -625,3 +625,13 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
    round outline = icon-only buttons; round soft badge = numbers and status icons (not buttons). */
 .dot-ic{border-radius:50%}
 .remdone{color:var(--amber,#e0a96d);border-color:rgba(224,169,109,.45)}
+
+/* Reminder time picker in the CRM style */
+.tbtn{display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer;width:100%}
+.tbtn .ic{width:18px;height:18px;color:var(--amber,#e0a96d)}
+.tp-now{font:400 40px var(--disp,serif);text-align:center;margin:2px 0 14px;color:var(--fg)}
+.tp-l{display:block;font:500 11px var(--mono,monospace);letter-spacing:.12em;text-transform:uppercase;color:rgba(239,234,226,.55);margin:6px 0 8px}
+.tp-g{display:grid;gap:8px;margin-bottom:12px}.tp-g.h{grid-template-columns:repeat(6,1fr)}.tp-g.m{grid-template-columns:repeat(4,1fr)}
+.tp-g .chip{justify-content:center;padding:0}
+.tp-g .chip.on{border-color:var(--amber,#e0a96d);color:#17130e;background:var(--amber,#e0a96d)}
+.tp-ap{width:max-content;margin:4px auto 0}.tp-ap button{min-width:72px}
