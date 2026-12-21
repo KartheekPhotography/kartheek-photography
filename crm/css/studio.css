@@ -590,3 +590,6 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 .actr:last-of-type{border-bottom:0}
 .actd{font:500 11px var(--mono,monospace);letter-spacing:.06em;text-transform:uppercase;color:var(--amber,#e0a96d);min-width:50px;padding-top:2px;white-space:nowrap}
 .actmore{display:block;background:none;border:0;color:var(--amber,#e0a96d);font:inherit;font-size:13px;padding:10px 0 8px;cursor:pointer;border-top:1px solid rgba(255,255,255,.06);width:100%;text-align:left}
+
+/* Call today box: the reasons wrap instead of being cut off */
+#callbox .li .t span.why{white-space:normal;overflow:visible}
