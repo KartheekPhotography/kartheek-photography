@@ -246,6 +246,14 @@ async function loadAdv(l) {
   return (ADV[l.session_id] = { total, adv, pay });
 }
 /* A couple you met in person: added as "Met in person", or a meeting was logged on the lead. */
+/* Follow-up notes hold two kinds of lines in one field: dated lines the CRM adds ("21 Dec: WhatsApp – …")
+   and your own notes. The popup shows them apart: Activity (read-only) and My notes (editable). */
+const ACT_RE = /^\d{1,2} [A-Z][a-z]{2}( \d{4})?: /;
+const splitNotes = (t) => { const ls = String(t || "").split("\n"); return { act: ls.filter((x) => ACT_RE.test(x)), mine: ls.filter((x) => !ACT_RE.test(x)).join("\n").trim() }; };
+const joinNotes = (act, mine) => [...act, ...(String(mine || "").trim() ? [String(mine).trim()] : [])].join("\n").slice(0, 4000);
+const actHtml = (l, all) => { const a = splitNotes(l.follow_up_notes).act; if (!a.length) return `<div class="mut sm" style="padding:10px 0">Nothing yet.</div>`;
+  const rows = (all ? a : a.slice(0, 3)).map((x) => { const i = x.indexOf(": "); return `<div class="actr"><span class="actd">${esc(x.slice(0, i))}</span><span>${esc(x.slice(i + 2))}</span></div>`; }).join("");
+  return rows + (a.length > 3 ? `<button type="button" class="actmore" data-actall="${all ? 0 : 1}">${all ? "Show less ‹" : `Show all ${a.length} ›`}</button>` : ""); };
 const isMet = (l) => l.channel === "inperson" || /Met in person/.test(String(l.follow_up_notes || ""));
 /* Greet whoever the messages go to: when you made another contact the main number (e.g. the groom or a parent)
    and gave that contact a name, messages use that name exactly as typed (e.g. "Rama Krishna"); otherwise the couple's name from the enquiry. */
@@ -509,7 +517,8 @@ async function openLead0(sid, back = "") {
   <div class="fld" data-open><label>Follow-ups made</label><input class="in" name="follow_up_count" type="number" min="0" value="${l.follow_up_count || 0}"></div>
   <div class="fld" data-lost><label>Reason</label><select class="in" name="lost_reason"><option value="">Choose a reason</option>${LOST_REASONS.map((r) => `<option ${l.lost_reason === r ? "selected" : ""}>${esc(r)}</option>`).join("")}${l.lost_reason && !LOST_REASONS.includes(l.lost_reason) ? `<option selected>${esc(l.lost_reason)}</option>` : ""}</select></div>
   <div class="fld"><label>Lead source</label><select class="in" name="lead_source"><option value="">Not set</option>${SOURCES.map((x) => `<option ${l.lead_source === x ? "selected" : ""}>${x}</option>`).join("")}${l.lead_source && !SOURCES.includes(l.lead_source) ? `<option selected>${esc(l.lead_source)}</option>` : ""}</select></div></div>
-  <div class="fld"><label>Follow-up notes</label><textarea class="in" name="follow_up_notes">${esc(l.follow_up_notes || "")}</textarea></div></form>
+  <div class="fld" style="grid-column:1/-1"><label>Activity</label><div class="actbox" id="d-act">${actHtml(l)}</div></div>
+  <div class="fld" style="grid-column:1/-1"><label>My notes</label><textarea class="in" name="my_notes" placeholder="Anything to remember about this couple">${esc(splitNotes(l.follow_up_notes).mine)}</textarea></div></form>
   <div class="divider"></div><div class="row sp"><h3>Quotations</h3><span class="mo">${nVer} version${nVer === 1 ? "" : "s"}${qs.length ? " on website" : ""}</span></div>
   ${changeBox(qs)}${qs.length || revsHere.length ? revList(qs, sid) : `<p class="mut sm">No quotation yet.</p>`}<div id="cq"></div>
   <div class="row" style="margin-top:14px;gap:8px"><button type="button" class="btn ghost xs" data-copy="${esc(l.session_id)}">${ic("copy")} Session ID</button>${qs.length ? `<button type="button" class="btn ghost xs" data-copy="${esc(qs.map((q) => q.quote_id || q.id).join(", "))}">${ic("copy")} Quotation IDs</button>` : ""}</div><div class="mo" style="margin-top:14px">First seen ${ftime(l.first_seen_at)} · Last active ${ftime(l.last_activity_at)} · ${l.inactivity_count || 0} inactivity pings${l.latest_comments ? ` · “${esc(l.latest_comments)}”` : ""}</div>`,
@@ -528,6 +537,7 @@ async function openLead0(sid, back = "") {
       if (!(await confirmBox({ title: "Merge into one lead?", message: `<b>${esc(l.customer_name || "This lead")}</b> and <b>${esc(other.name || "the earlier lead")}</b> become one lead with all their quotations, notes and follow-ups. Use this only when it is the same couple.`, confirm: "Merge" }))) return;
       try { await api.post("/leads-merge", { from: sid, into }); toast("Merged into one lead"); o.close(); await loadLeads(); redrawLeads(); setTimeout(() => openLead(into), 350); } catch (er) { toast(er.message || "Couldn't merge", true); } return; }
     /* Delete a version: same as other deletes – it moves to the Recycle bin and can be restored there. */
+    const am = e.target.closest("[data-actall]"); if (am) { e.preventDefault(); $("#d-act", o.box).innerHTML = actHtml(l, am.dataset.actall === "1"); return; }
     const vd = e.target.closest("[data-vdel]");
     if (vd) { e.preventDefault(); e.stopPropagation();
       if (!(await confirmBox({ title: `Delete Rev ${vd.dataset.rn}?`, message: `<b>Rev ${esc(vd.dataset.rn)} · ${inr(+vd.dataset.tot || 0)}</b> moves to the Recycle bin. You can restore it from there.`, confirm: "Move to recycle bin", danger: true }))) return;
@@ -544,7 +554,7 @@ async function openLead0(sid, back = "") {
   /* Booked, Lost and Not Interested leads have no follow-ups: those fields are hidden (and a booked couple's value comes from the booking). */
   const shutFields = () => { const st = form.lead_status.value; const shut = ["Booked", "Lost", "Not Interested"].includes(st); $$("[data-open]", form).forEach((el) => (el.hidden = shut)); $$("[data-unbooked]", form).forEach((el) => (el.hidden = st === "Booked")); $$("[data-lost]", form).forEach((el) => (el.hidden = !["Lost", "Not Interested"].includes(st))); };
   form.lead_status.addEventListener("change", shutFields); shutFields();
-  const refill = () => { const f = $("#lfm", o.box); if (!f) return; f.lead_status.value = l.lead_status || "New"; f.last_contacted_date.value = (l.last_contacted_date || "").slice(0, 10); f.follow_up_count.value = l.follow_up_count || 0; f.next_follow_up.value = (l.next_follow_up || "").slice(0, 10); f.follow_up_notes.value = l.follow_up_notes || ""; shutFields(); };
+  const refill = () => { const f = $("#lfm", o.box); if (!f) return; f.lead_status.value = l.lead_status || "New"; f.last_contacted_date.value = (l.last_contacted_date || "").slice(0, 10); f.follow_up_count.value = l.follow_up_count || 0; f.next_follow_up.value = (l.next_follow_up || "").slice(0, 10); f.my_notes.value = splitNotes(l.follow_up_notes).mine; const ab = $("#d-act", o.box); if (ab) ab.innerHTML = actHtml(l); shutFields(); };
   /* Opened from the dashboard: once the WhatsApp follow-up is sent, go back to the dashboard for the next one (a call or "Spoke / replied" keeps the lead open). */
   const doneContact = () => { if (back) { o.close(); go(back); } else refill(); };
   $("#d-met", o.box)?.addEventListener("click", () => metInPerson(l, refill));
@@ -552,12 +562,12 @@ async function openLead0(sid, back = "") {
     const v = await pickOption({ title: "Came from", kicker: l.customer_name || "Lead", message: "How they contacted you.", options: Object.entries(CH).filter(([k]) => k !== "website").map(([k, t]) => ({ id: k, label: t + (k === l.channel ? " · now" : "") })) });
     if (!v || v === l.channel) return;
     try { await api.patch("/leads/" + encodeURIComponent(sid), { channel: v }); const was = CH[l.channel]; l.channel = v; if (was) l.follow_up_notes = String(l.follow_up_notes || "").replace("Enquiry – " + was, "Enquiry – " + CH[v]);
-      $("#d-ch", o.box).innerHTML = chTag(l); const nt = o.box.querySelector('[name="follow_up_notes"], #d-notes'); if (nt) nt.value = l.follow_up_notes; redrawLeads(); toast("Now shown as " + CH[v]); } catch (er) { toast(errMsg(er), true); } });
+      $("#d-ch", o.box).innerHTML = chTag(l); const ab = $("#d-act", o.box); if (ab) ab.innerHTML = actHtml(l); redrawLeads(); toast("Now shown as " + CH[v]); } catch (er) { toast(errMsg(er), true); } });
   $("#d-wa", o.box)?.addEventListener("click", () => quickWhatsApp(l, doneContact));
   $("#d-ct", o.box)?.addEventListener("click", () => openContacts(l, () => { o.close(); redrawLeads(); setTimeout(() => openLead(sid), 320); }));
   $("#d-call", o.box)?.addEventListener("click", () => quickCall(l, refill));
   $("#d-spoke", o.box)?.addEventListener("click", () => quickSpoke(l, refill));
-  const toPatch = () => { const d = readForm(form); const shut = ["Booked", "Lost", "Not Interested"].includes(d.lead_status); return { lead_status: d.lead_status, next_follow_up: shut ? null : (d.next_follow_up || null), last_contacted_date: d.last_contacted_date || null, follow_up_count: +d.follow_up_count || 0, lost_reason: ["Lost", "Not Interested"].includes(d.lead_status) ? (d.lost_reason || null) : (l.lost_reason || null), follow_up_notes: d.follow_up_notes, ...((d.interest || null) !== (l.interest || null) ? { interest: d.interest || null } : {}), ...((d.lead_source || null) !== (l.lead_source || null) ? { lead_source: d.lead_source || null } : {}) }; };
+  const toPatch = () => { const d = readForm(form); const shut = ["Booked", "Lost", "Not Interested"].includes(d.lead_status); return { lead_status: d.lead_status, next_follow_up: shut ? null : (d.next_follow_up || null), last_contacted_date: d.last_contacted_date || null, follow_up_count: +d.follow_up_count || 0, lost_reason: ["Lost", "Not Interested"].includes(d.lead_status) ? (d.lost_reason || null) : (l.lost_reason || null), follow_up_notes: joinNotes(splitNotes(l.follow_up_notes).act, d.my_notes), ...((d.interest || null) !== (l.interest || null) ? { interest: d.interest || null } : {}), ...((d.lead_source || null) !== (l.lead_source || null) ? { lead_source: d.lead_source || null } : {}) }; };
   const bookIt = (btn) => act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); const bid = await bookLead(sid); if (!bid) return; o.close(); go("/bookings/" + bid); }, "Couple booked");
   $("#d-save", o.box).onclick = async (e) => { const btn = e.currentTarget, from = l.lead_status || "New", to = toPatch().lead_status;
     if (to === "Booked" && !l.booking_id) { if (await confirmBox({ title: "Book this couple?", message: `Marking <b>${esc(l.customer_name || "this lead")}</b> as Booked also creates the booking: client, event timeline, cost sheet and payment schedule from the latest quotation, so they appear in Bookings and Deliverables.`, confirm: "Book couple" })) bookIt(btn); return; }
