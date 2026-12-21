@@ -1,4 +1,5 @@
-import { api, register, setHead, go, act, S, errMsg } from "./core.js";
+import { api, register, setHead, go, act, S, errMsg, route } from "./core.js";
+import { leadReminders, remRow, bindRows, isLate } from "./reminders.js";
 import { firstName } from "./names.js";
 import { callPlan } from "./call-plan.js";
 import { formModal } from "./v-book.js";
@@ -37,7 +38,10 @@ function callBox(plan) {
   ${close.length ? `<details class="qd" style="margin-top:14px"><summary><span><b>Close these?</b> <span class="mut sm">wedding date passed or no reply to 3 messages</span></span><span class="mo">${close.length}</span></summary>${close.map(closeRow).join("")}</details>` : ""}</section>`;
 }
 register("overview", async () => {
-  const [o, bk, ws] = await Promise.all([api.get("/overview?range=" + RANGE), api.get("/bookings"), api.get("/workspace").catch(() => ({ leads: [] }))]);
+  const [o, bk, ws, rm] = await Promise.all([api.get("/overview?range=" + RANGE), api.get("/bookings"), api.get("/workspace").catch(() => ({ leads: [] })), api.get("/reminders").catch(() => ({ reminders: [] }))]);
+  /* Reminders today: open ones due before tonight midnight (India), missed ones first in red */
+  const eod = new Date(new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10) + "T23:59:59+05:30");
+  const remToday = (rm.reminders || []).filter((r) => r.status === "open" && new Date(r.due) <= eod);
   const plan = callPlan(ws.leads || [], o.today || ymd(new Date())), onCall = new Set(plan.call.map((c) => c.lead.session_id));
   const k = o.kpis, r = o.range, hr = new Date(Date.now() + 330 * 60000).getUTCHours();
   const dAdd = (d, n) => new Date(new Date(d + "T00:00:00Z").getTime() + n * 864e5).toISOString().slice(0, 10);
@@ -63,6 +67,7 @@ register("overview", async () => {
   return { html: `
   <section class="gl orbit hero cmdc rv"><div><span class="mo">Command centre</span><h1 style="margin-top:6px">${k.bookings ? `<em>${k.bookings}</em> couple${k.bookings === 1 ? "" : "s"} booked, ${inrK(k.pending)} to collect.` : "Your studio, <em>in focus.</em>"}</h1><p class="mut" style="margin-top:8px">${k.events_30d} shoot${k.events_30d === 1 ? "" : "s"} in 30 days · ${att.length} item${att.length === 1 ? "" : "s"} need${att.length === 1 ? "s" : ""} attention</p>
     <div class="row" style="margin-top:14px"><a class="btn s" href="#/leads">${ic("users")} Open leads</a><a class="btn ghost s" href="#/bookings">${ic("cam")} Booked couples</a><a class="btn ghost s" href="#/deliverables">${ic("book")} Deliverables</a></div></div><div class="hide-s">${tripleRing([{ label: "Collected", pct: k.booked_value ? k.received / k.booked_value * 100 : 0 }, { label: "Delivered", pct: o.dv_stats.total ? o.dv_stats.done / o.dv_stats.total * 100 : 0 }, { label: "Lead → booked", pct: conv }])}</div></section>
+  ${remToday.length ? `<section class="gl pad rv" id="rembox" style="margin-top:18px"><div class="row sp"><h2>Reminders today</h2><span class="mo">${remToday.length}${remToday.some(isLate) ? ` · <span style="color:var(--bad)">${remToday.filter(isLate).length} missed</span>` : ""}</span></div>${remToday.map((r) => remRow(r)).join("")}</section>` : ""}
   ${callBox(plan)}
   <div class="split" style="margin-top:18px"><section class="gl pad rv"><div class="row sp"><h2>Needs attention</h2><span class="mo">${att.length} open</span></div>${att.length ? att.slice(0, 8).map((a) => `<a class="li" href="#${a.h}" style="text-decoration:none"><span class="dot-ic" ${a.bad ? 'style="color:var(--bad);border-color:rgba(229,138,124,.45);background:rgba(229,138,124,.08)"' : ""}>${ic(a.ic)}</span><div class="t"><b>${esc(a.t)}</b><span ${a.bad ? 'style="color:var(--bad)"' : ""}>${esc(a.s)}</span></div>${ic("chev")}</a>`).join("") : `<div class="empty"><h3>All clear</h3>No overdue payments, follow-ups or deliverables.</div>`}</section>
     <section class="gl pad rv"><div class="row sp"><h2>Coming up</h2><span class="mo">next shoots</span></div>${o.upcoming.length ? o.upcoming.slice(0, 6).map((e) => `<a class="li" href="#/bookings/${e.booking_id}" style="text-decoration:none"><div class="datebox"><b>${+e.event_date.slice(8, 10)}</b><span>${fshort(e.event_date).split(" ")[1]}</span></div><div class="t"><b>${esc(e.client_name)} · ${esc(e.title)}</b><span>${esc([e.venue, e.city].filter(Boolean).join(", ") || "Venue to be added")}</span></div><span class="cd">${rel(e.event_date)}</span></a>`).join("") : `<div class="empty">No upcoming events.</div>`}</section></div>
@@ -85,7 +90,8 @@ register("overview", async () => {
     <section class="gl pad rv"><div class="row sp"><h2>Recent activity</h2><a class="mo amb" href="#/emails">All</a></div>${o.recent.length ? o.recent.slice(0, 6).map((a) => `<div class="li"><span class="dot-ic">${ic("pulse")}</span><div class="t"><b>${esc(ACT[a.action] || a.action.replace(/_/g, " "))}</b><span>${ftime(a.at)}</span></div></div>`).join("") : `<div class="empty">Nothing yet.</div>`}</section>
   </div>`,
     after(page) { const rg = $("#rg"); rg.onclick = (e) => { const b = e.target.closest("[data-r]"); if (b) { RANGE = b.dataset.r; window.dispatchEvent(new HashChangeEvent("hashchange")); } }; $("#rf").onclick = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
-      const mb = $("[data-cpmore]", page); if (mb) mb.onclick = () => { const m = $(".cp-more", page); m.hidden = false; $$(".rv", m).forEach((e) => e.classList.add("shown")); mb.remove(); }; } };
+      const mb = $("[data-cpmore]", page); if (mb) mb.onclick = () => { const m = $(".cp-more", page); m.hidden = false; $$(".rv", m).forEach((e) => e.classList.add("shown")); mb.remove(); };
+      const rb = $("#rembox", page); if (rb) bindRows(rb, () => remToday, () => route(true)); } };
 });
 /* Turn a lead into a booking. If the same phone number already has a booking, ask: add to it, replace it, or create a new one. */
 async function bookLead(sid) {
@@ -169,7 +175,7 @@ register("leads", async ({ q }) => {
         if (e.target.closest("[data-clrf]")) { L.f = {}; saveView(); draw(); } };
       $$("[data-lnew]").forEach((b) => (b.onclick = () => newEnquiry()));
       $("#lt", page).onclick = async (e) => { const wb = e.target.closest("[data-wa]"); if (wb) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === wb.dataset.wa); if (l) quickWhatsApp(l); return; } const cl = e.target.closest("[data-call]"); if (cl) { e.stopPropagation(); return; }   /* only opens the dialer: nothing is logged (tap Spoke on call after a real talk) */ const mb = e.target.closest("[data-more]"); if (mb) { e.stopPropagation(); slideDetails(mb.closest("tr"), mb); return; } const cb = e.target.closest("[data-copy]"); if (cb) { e.stopPropagation(); copyText(cb.dataset.copy); return; } const d = e.target.closest("[data-del]"); if (d) { e.stopPropagation(); const l = L.rows.find((x) => x.session_id === d.dataset.del); if (l && await deleteLead(l)) draw(); return; } const r = e.target.closest("[data-sid]"); if (r) openLead(r.dataset.sid); };
-      if (q.get("open")) { const sid = q.get("open"), back = q.get("from") === "overview" ? "/overview" : ""; history.replaceState(null, "", "#/leads"); openLead(sid, back); } } };   /* open it once, then drop ?open= so a refresh (or the auto-refresh) never re-opens it */
+      if (q.get("open")) { const sid = q.get("open"), back = q.get("from") === "overview" ? "/overview" : "", rem = q.get("rem") || ""; history.replaceState(null, "", "#/leads"); openLead(sid, back, rem); } } };   /* open it once, then drop ?open= so a refresh (or the auto-refresh) never re-opens it */
 });
 const isClosed = (x) => ["Booked", "Lost", "Not Interested"].includes(x.lead_status);
 function leadTable() {
@@ -515,15 +521,15 @@ const changeBox = (qs) => {
 };
 const crmDetail = (q) => `<div class="li"><div class="t"><b>Quotation v${q.version} · ${inr(q.total)}</b><span>${inr(q.subtotal)} subtotal${q.discount_amount ? ` − ${inr(q.discount_amount)} discount` : ""}${q.sent_at ? " · sent " + fshort(q.sent_at) : ""}</span></div>${pill(q.status)}<a class="btn ghost s" href="#/quotes/${q.id}">Open</a><button class="btn danger xs ico qdel" data-cqdel="${q.id}" aria-label="Delete quotation" title="Move to recycle bin">${ic("trash")}</button></div>`;
 
-function openLead(sid, back = "") { return openOnce("lead", () => openLead0(sid, back)); }
-async function openLead0(sid, back = "") {
+function openLead(sid, back = "", rem = "") { return openOnce("lead", () => openLead0(sid, back, rem)); }
+async function openLead0(sid, back = "", remId = "") {
   const l = L.rows.find((x) => x.session_id === sid); if (!l) return toast("Lead not found", true);
   const qs = (L.quotes || []).filter((q) => q.session_id === sid);
   /* quotations of this lead: website versions and the ones you made in the CRM (an Instagram / WhatsApp / call lead has only the latter) */
   const revsHere = (L.revisions || []).filter((r) => r.session_id === sid), nVer = revsHere.length || qs.length;
   const booked = !!l.booking_id;
   const nCt = (l.customer_phone ? 1 : 0) + (l.customer_email ? 1 : 0) + (+l.extra_contacts || 0);
-  const o = overlay({ key: "lead", kind: "drawer", kicker: l.lead_status || "New", title: esc(l.customer_name || "Unnamed lead") + " " + (manualLead(l) ? `<button type="button" class="srcbtn" id="d-ch" title="Change where they came from">${chTag(l)}</button>` : chTag(l)), body: `
+  const o = overlay({ key: "lead", kind: "drawer", kicker: l.lead_status || "New", title: esc(l.customer_name || "Unnamed lead") + " " + (manualLead(l) ? `<button type="button" class="srcbtn" id="d-ch" title="Change where they came from">${chTag(l)}</button>` : chTag(l)) + `<button type="button" class="remic" id="d-rem" title="Remind me to call" aria-label="Reminders">${ic("alarm")}<i id="d-remn" hidden></i></button>`, body: `<div id="d-remtop"></div>
   <div class="row" style="margin-bottom:14px">${ph(l) ? `<a class="chip" id="d-call" href="tel:${esc(ph(l))}">${ic("phone")} ${esc(ph(l))}</a><button type="button" class="chip" id="d-wa">${ic("wa")} WhatsApp</button><button type="button" class="chip" id="d-spoke" title="Tap only when you actually talked on the phone. A WhatsApp reply does not count.">${ic("check")} Spoke on call</button>` : ""}<button type="button" class="chip" id="d-met" title="You met them in person">${ic("users")} Met in person</button><button type="button" class="chip" id="d-ct">${ic("users")} Contacts${l.extra_contacts ? " · " + nCt : ""}</button>${em(l) ? `<a class="chip" href="mailto:${esc(em(l))}">${ic("mail")} ${esc(em(l))}</a>` : ""}</div>
   <div class="mini" style="margin-bottom:16px;grid-template-columns:repeat(2,1fr)"><div><span class="mo">Quote</span><b>${l.latest_quotation_value ? inrK(l.latest_quotation_value) : "—"}</b></div><div><span class="mo">Budget</span><b style="font-size:15px">${budgetTag(l)}</b></div><div><span class="mo">Event</span><b style="font-size:15px">${fdate(l.event_date)}</b></div><div><span class="mo">Location</span><b style="font-size:15px">${esc(l.event_location || "—")}</b></div></div>
   ${isActive(l) ? `<div class="warnbox" style="border-color:rgba(224,169,109,.5)">${ic("pulse")} <b>${esc(l.customer_name || "This lead")}</b> was back on the website <b>${ago(l.last_activity_at)}</b>, after your last contact. A good time to call.</div>` : ""}${l.returning_of ? `<div class="infobox">${ic("users")}<div><b>Returning</b> · same ${l.returning_of.by} as <a href="#" data-openlead="${esc(l.returning_of.session_id)}">${esc(l.returning_of.name || "an earlier lead")}</a> (${esc(l.returning_of.status)}, ${monthYear(l.returning_of.first_seen_at)}).<div class="mut sm">A past couple, a friend of theirs, or the same couple coming back. If it is the same couple, merge them into one lead.</div></div><button type="button" class="btn ghost xs" data-merge="${esc(l.returning_of.session_id)}">Same couple – merge</button></div>` : ""}${l.bin_note ? `<div class="infobox">${ic("trash")}<div>This ${l.customer_phone ? "number" : "email"} is in the <a href="#/bin">Recycle bin</a> (lead “${esc(l.bin_note.name || "")}”, deleted ${fdate(l.bin_note.deleted_at)}).</div></div>` : ""}${(l.lead_status === "Booked" && !booked) ? `<div class="warnbox">This lead is marked <b>Booked</b> but has no booking yet, so it is missing from Bookings and Deliverables. Tap <b>Book couple</b> below to create it.</div>` : ""}<form id="lfm" class="stack"><div class="fgrid"><div class="fld"><label>Status</label><select class="in" name="lead_status">${STATUSES.map((s) => `<option ${s === (l.lead_status || "New") ? "selected" : ""}>${s}</option>`).join("")}</select></div>
@@ -582,6 +588,16 @@ async function openLead0(sid, back = "") {
   $("#d-wa", o.box)?.addEventListener("click", () => quickWhatsApp(l, doneContact));
   $("#d-ct", o.box)?.addEventListener("click", () => openContacts(l, () => { o.close(); redrawLeads(); setTimeout(() => openLead(sid), 320); }));
   /* The number only opens the phone's dialer; nothing is logged or sent to Meta. */
+  /* ⏰ beside the name: this lead's call reminders. The icon glows while one is open; opened from a reminder notification, its note shows on top. */
+  let rems = [];
+  const remLoad = async () => { try { rems = (await api.get("/reminders?session_id=" + encodeURIComponent(sid))).reminders || []; } catch { rems = []; }
+    const open = rems.filter((r) => r.status === "open"), btn = $("#d-rem", o.box), n = $("#d-remn", o.box); if (!btn) return;
+    btn.classList.toggle("on", open.length > 0); n.hidden = !open.length; n.textContent = open.length;
+    const top = rems.find((r) => r.id === remId && r.status === "open") || (remId ? null : open.find(isLate));
+    $("#d-remtop", o.box).innerHTML = top ? `<div class="remtop"><span class="mo amb">⏰ Reminder</span>${remRow(top, { lead: false })}</div>` : ""; };
+  remLoad(); bindRows($("#d-remtop", o.box), () => rems, () => { remLoad(); loadLeads().catch(() => {}); refillSoon(); });
+  const refillSoon = () => setTimeout(async () => { try { await loadLeads(); const fresh = L.rows.find((x) => x.session_id === sid); if (fresh) { Object.assign(l, fresh); refill(); } } catch {} }, 300);
+  $("#d-rem", o.box).onclick = (e) => { e.stopPropagation(); leadReminders(l, remLoad); };
   $("#d-spoke", o.box)?.addEventListener("click", () => quickSpoke(l, refill));
   const toPatch = () => { const d = readForm(form); const shut = ["Booked", "Lost", "Not Interested"].includes(d.lead_status); return { lead_status: d.lead_status, next_follow_up: shut ? null : (d.next_follow_up || null), last_contacted_date: d.last_contacted_date || null, follow_up_count: +d.follow_up_count || 0, lost_reason: ["Lost", "Not Interested"].includes(d.lead_status) ? (d.lost_reason || null) : (l.lost_reason || null), follow_up_notes: joinNotes(splitNotes(l.follow_up_notes).act, d.my_notes), ...((d.interest || null) !== (l.interest || null) ? { interest: d.interest || null } : {}), ...((d.lead_source || null) !== (l.lead_source || null) ? { lead_source: d.lead_source || null } : {}) }; };
   const bookIt = (btn) => act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); const bid = await bookLead(sid); if (!bid) return; o.close(); go("/bookings/" + bid); }, "Couple booked");

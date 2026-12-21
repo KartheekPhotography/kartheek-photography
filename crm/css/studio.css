@@ -593,3 +593,19 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 
 /* Call today box: the reasons wrap instead of being cut off */
 #callbox .li .t span.why{white-space:normal;overflow:visible}
+
+/* Call reminders: ⏰ beside the lead's name, rows on the dashboard / lead */
+.remic{position:relative;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;margin-left:6px;vertical-align:4px;border-radius:50%;border:1px solid rgba(224,169,109,.3);background:none;color:rgba(239,234,226,.7);cursor:pointer;padding:0}
+.remic .ic{width:16px;height:16px}
+.remic.on{color:var(--amber,#e0a96d);border-color:var(--amber,#e0a96d);background:rgba(224,169,109,.1)}
+.remic i{position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;border-radius:9px;background:var(--amber,#e0a96d);color:#151518;font:600 10px/16px var(--mono,monospace);font-style:normal;text-align:center;padding:0 3px}
+.remr{align-items:flex-start;gap:12px;flex-wrap:wrap}
+.remr .remt{font:500 11px var(--mono,monospace);letter-spacing:.05em;text-transform:uppercase;color:var(--amber,#e0a96d);min-width:76px;padding-top:3px;display:flex;flex-direction:column;gap:3px}
+.remr .remt i{font-style:normal;color:var(--bad,#e58a7c)}
+.remr.late .remt{color:var(--bad,#e58a7c)}
+.remr .t{flex:1;min-width:150px}
+.remr .rema{display:flex;gap:6px;margin-left:auto}
+.remr.done{opacity:.55}
+.remtop{border:1px solid rgba(224,169,109,.45);border-radius:16px;padding:10px 14px 6px;margin-bottom:14px;background:rgba(224,169,109,.05)}
+.remtop .remr{border:0;padding:6px 0}
+.remq{gap:8px;flex-wrap:wrap}.remq .chip.on{border-color:var(--amber,#e0a96d);color:var(--amber,#e0a96d)}

@@ -13,6 +13,7 @@ import { normPhone, normEmail } from "./lead-match.js";
 import { runWordingUpdate } from "./wording-v2.js";
 import { signDoc, quoteText, invoiceText, reminderText, termText, driveText, eventsLabel, firstName } from "./wa.js";
 import { syncInBackground, syncMetaEvents, metaStatus } from "./meta-capi.js";
+import { listReminders, addReminder, moveReminder, doneReminder, deleteReminder } from "./lead-reminders.js";
 import { freshEnv } from "./fresh-db.js";
 
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store, private" } });
@@ -1556,6 +1557,15 @@ export async function handle(context) {
     if (a === "contacts" && id) return contactsRoute(env, m, id, b, cid, body);
     if (a === "leads-merge" && m === "POST") return mergeLeads(env, text(body.from, 80), text(body.into, 80));
     if (a === "leads-separate" && m === "POST") return separateQuote(env, text(body.session_id, 80), text(body.quote_id, 80));
+    /* Call reminders on leads: GET ?session_id= · POST {session_id, due_at, note} · PATCH /:id {due_at} or {done:true} · DELETE /:id */
+    if (a === "reminders") {
+      try {
+        if (!id && m === "GET") return ok({ reminders: await listReminders(env, { sid: new URL(request.url).searchParams.get("session_id") || null }) });
+        if (!id && m === "POST") return ok({ reminder: await addReminder(env, body) });
+        if (id && m === "PATCH") return ok({ reminder: body.done ? await doneReminder(env, id) : await moveReminder(env, id, body.due_at) });
+        if (id && m === "DELETE") return ok(await deleteReminder(env, id));
+      } catch (e) { if (e.status) return fail(e.status, "reminder_error", e.message); throw e; }
+    }
     /* Website quotation versions (Rev 1, 2 …): delete hides the version and puts it in the Recycle bin.
        The website's own quote data is never changed; restore shows it again; delete-forever hides it for good. */
     if (a === "version-delete" && m === "POST") {
