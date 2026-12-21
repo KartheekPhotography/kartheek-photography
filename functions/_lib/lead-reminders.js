@@ -3,13 +3,14 @@
    Stored in crm_settings as rem:<id> (JSON), so no database migration is needed.
    The every-minute cron (cleanup-worker.js → runReminders) sends the phone notification when it is due. */
 import { notify } from "./notify.js";
+import { REPLY } from "./meta-capi.js";
 
 const KEY = "rem:";
 const now = () => new Date().toISOString();
 const uid = () => crypto.randomUUID();
 
 /* Words that tell Meta "the couple replied" (meta-capi.js REPLY) must not appear by accident in a reminder line. */
-const REPLY_WORDS = /Spoke \/ replied|Spoke on call|After a call|Met in person|Nice meeting you|Follow-up after meeting|Confirm your date/g;
+const REPLY_WORDS = new RegExp(REPLY.source, "g");   /* the same words Meta counts (meta-capi.js), so the two never drift apart */
 const neutral = (t) => String(t || "").replace(REPLY_WORDS, (m) => m.toLowerCase());
 
 const IST = 330 * 60000;
