@@ -33,7 +33,7 @@ export const onRequestGet = fresh(async function (context) {
   syncInBackground(context);   /* Meta ads: leads that reached Negotiation / Booked (background) */
   try {
     await runWordingUpdate(env).catch((e) => console.error("wording update", e));   /* one-time: old quotations get the new wording */
-    const [sessions, quotes, events, revisions, crmQuotes, contactInfo, binned] = await Promise.all([
+    const [sessions, quotes, events, revisions, crmQuotes, contactInfo, contactRows, binned] = await Promise.all([
       env.DB.prepare(LEADS_SQL).all().catch(async (e) => {
         /* Migration 0014 (lead_source) or 0012 (interest columns) not applied yet: still return the leads, just without those fields. */
         if (/lead_source/i.test(String(e && e.message))) {
@@ -60,7 +60,10 @@ export const onRequestGet = fresh(async function (context) {
       env.DB.prepare(`SELECT id, session_id, status, event_date, lines_json, discount_amount, total, sent_at, created_at, updated_at
         FROM crm_quotes WHERE session_id IS NOT NULL AND status <> 'superseded' ORDER BY created_at ASC LIMIT 5000`).all().catch(() => ({ results: [] })),
       /* Where each enquiry came from and the number / email to use (migration 0015; empty until it is applied). */
-      env.DB.prepare(`SELECT lc.session_id, lc.channel, lc.main_phone, lc.main_email, (SELECT COUNT(*) FROM lead_contacts x WHERE x.session_id=lc.session_id AND x.removed_at IS NULL) AS extra_contacts, (SELECT GROUP_CONCAT(x.value || ' ' || COALESCE(x.name,''), ' ') FROM lead_contacts x WHERE x.session_id=lc.session_id) AS contact_search, (SELECT x.name FROM lead_contacts x WHERE x.session_id=lc.session_id AND x.kind='phone' AND x.removed_at IS NULL AND lc.main_phone IS NOT NULL AND REPLACE(x.value,' ','') = REPLACE(lc.main_phone,' ','') ORDER BY x.created_at DESC LIMIT 1) AS main_name FROM lead_crm lc`).all().catch(() => ({ results: [] })),
+      env.DB.prepare(`SELECT session_id, channel, main_phone, main_email FROM lead_crm`).all().catch((e) => { console.error("workspace contacts", e); return { results: [] }; }),
+      /* Added numbers / emails, read plainly and matched in code (Dec 2026): the earlier version with sub-queries
+         could fail as a whole on the live database, and then every lead fell back to its first number. */
+      env.DB.prepare(`SELECT session_id, kind, value, name, removed_at, created_at FROM lead_contacts`).all().catch((e) => { console.error("workspace lead_contacts", e); return { results: [] }; }),
       /* Deleted leads still in the Bin: a new lead with the same phone / email gets a note about it. */
       env.DB.prepare(`SELECT id, kind, label, data, deleted_at FROM recycle_bin WHERE kind IN ('lead','couple') ORDER BY deleted_at DESC LIMIT 500`).all().catch(() => ({ results: [] }))
     ]);
@@ -109,7 +112,18 @@ export const onRequestGet = fresh(async function (context) {
       if (l.booked_total != null) { l.latest_quotation_value = l.booked_total; if (l.booked_date) l.event_date = l.booked_date; }
     }
     /* Channel (Website unless logged by hand) and the main number / email WhatsApp and calls use. */
-    const ci = Object.fromEntries((contactInfo.results || []).map((r) => [r.session_id, r]));
+    const ci = Object.fromEntries((contactInfo.results || []).map((r) => [r.session_id, { ...r }]));
+    const d10 = (v) => String(v || "").replace(/\D/g, "").slice(-10);
+    const byS = {};
+    for (const x of (contactRows.results || [])) (byS[x.session_id] = byS[x.session_id] || []).push(x);
+    for (const [sid, xs] of Object.entries(byS)) {
+      const c = (ci[sid] = ci[sid] || { session_id: sid });
+      c.extra_contacts = xs.filter((x) => !x.removed_at).length;
+      c.contact_search = xs.map((x) => `${x.value} ${x.name || ""}`).join(" ");   /* removed ones too, so old numbers still find the lead */
+      const m = d10(c.main_phone);
+      const hit = m && xs.filter((x) => x.kind === "phone" && !x.removed_at && x.name && d10(x.value) === m).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+      c.main_name = hit ? hit.name : "";
+    }
     for (const l of (sessions.results || [])) { const c = ci[l.session_id] || {};
       l.channel = c.channel || (String(l.session_id).startsWith("m-") ? "instagram" : "website");
       l.main_phone = c.main_phone || l.customer_phone || ""; l.main_email = c.main_email || l.customer_email || ""; l.extra_contacts = +c.extra_contacts || 0; l.contact_search = c.contact_search || ""; l.main_name = c.main_name || ""; }   /* every number / email ever added (even removed ones) so search finds the lead by any of them */
