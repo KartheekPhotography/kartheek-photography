@@ -172,6 +172,13 @@ let lastSync = 0;
 const REPLY = /Spoke \/ replied|Spoke on call|After a call|Met in person|Nice meeting you|Follow-up after meeting|Confirm your date/;
 const QUOTE_SENT = /Quotation( v\d+)? sent (on WhatsApp|by email)/;
 export function replied(notes) { const n = String(notes || ""); return REPLY.test(n) || !QUOTE_SENT.test(n); }
+/* Good lead for Meta (Dec 2026): Booked; or in Negotiation with a reply (above); or you spoke on a call / met them,
+   whatever the status now (a follow-up can move a lead back to Follow-up after you spoke), unless Lost / Not Interested. */
+export function qualifies(st, notes) {
+  if (st === "Booked") return true;
+  if (st === "Lost" || st === "Not Interested") return false;
+  return (st === "Negotiation" && replied(notes)) || REPLY.test(String(notes || ""));
+}
 export async function syncMetaEvents(env, { force = false, fetchImpl } = {}) {
   if (!env || !env.DB || !env.META_CAPI_TOKEN) return { sent: 0 };
   if (!force && Date.now() - lastSync < 60 * 1000) return { sent: 0 };
@@ -211,7 +218,7 @@ export async function syncMetaEvents(env, { force = false, fetchImpl } = {}) {
     if (rec.metaLead && !done.has("Lead") && Date.now() - (rec.at || 0) < 6.5 * DAY) { await sendLead(env, sid, c, rec, fetchImpl); sent++; }
     const st = r.lead_status;
     const wants = [];
-    if ((st === "Booked" || (st === "Negotiation" && replied(r.notes))) && !done.has("QualifiedLead")) wants.push("QualifiedLead");
+    if (qualifies(st, r.notes) && !done.has("QualifiedLead")) wants.push("QualifiedLead");
     /* Purchase waits for the booking value (it is filled in when the booking is made), so Meta never gets a ₹0 sale. */
     if (st === "Booked" && !done.has("Purchase") && Number(r.booking_value) > 0) wants.push("Purchase");
     for (const ev of wants) {
@@ -254,7 +261,7 @@ export async function metaStatus(env) {
     if (!l) continue;
     const st = l.status || "New";
     leads.push({ session_id: sid, name: l.name, status: st, recorded: by[sid].at ? new Date(by[sid].at).toISOString().slice(0, 16) : null, from_ad: by[sid].from_ad, campaign: by[sid].utm,
-      should_send: [...((st === "Booked" || (st === "Negotiation" && replied(l.notes))) ? ["QualifiedLead"] : []), ...(st === "Booked" && Number(l.booking_value) > 0 ? ["Purchase"] : [])],
+      should_send: [...(qualifies(st, l.notes) ? ["QualifiedLead"] : []), ...(st === "Booked" && Number(l.booking_value) > 0 ? ["Purchase"] : [])],
       sent: by[sid].sent, meta_reply: by[sid].reply });
   }
   leads.sort((a, b) => String(b.recorded || "").localeCompare(String(a.recorded || "")));

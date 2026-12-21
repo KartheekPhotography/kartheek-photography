@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { makeDb } from "../tools/d1-shim.js";
 import { onRequestPost as quoteApi } from "../functions/api/quote.js";
 import { onRequestPatch as patchLead } from "../functions/api/crm/leads.js";
-import { syncMetaEvents, cleanAttr, sourceFor, normPhoneIN, userData, replied, metaStatus } from "../functions/_lib/meta-capi.js";
+import { syncMetaEvents, cleanAttr, sourceFor, normPhoneIN, userData, replied, qualifies, metaStatus } from "../functions/_lib/meta-capi.js";
 
 const db = makeDb(new URL("../migrations", import.meta.url).pathname);
 const meta = [];
@@ -118,6 +118,20 @@ const pb = meta.length; await syncMetaEvents(env, { force: true });
 t("no value -> no Purchase (no ₹0 sale)", !meta.slice(pb).some((m) => m.body.data[0].event_name === "Purchase"));
 await db.prepare(`UPDATE lead_crm SET booking_value=120000 WHERE session_id='SES-META0002'`).run(); await syncMetaEvents(env, { force: true });
 t("value back -> Purchase sent", meta.slice(pb).some((m) => m.body.data[0].event_id === "purchase-SES-META0002" && m.body.data[0].custom_data.value === 120000));
+
+// 8e. spoke on a call / met, then moved back to Follow-up: still a good lead; Lost / Not Interested never
+t("spoke on call, now Follow-up -> qualifies", qualifies("Follow-up", "21 Dec: WhatsApp – Follow-up 1\n19 Dec: Note – Spoke on call") === true);
+t("met in person, now Contacted -> qualifies", qualifies("Contacted", "20 Dec: Met in person") === true);
+t("old Spoke / replied, now Follow-up -> qualifies", qualifies("Follow-up", "19 Dec: Note – Spoke / replied") === true);
+t("only WhatsApp follow-ups -> not yet", qualifies("Follow-up", "19 Dec: WhatsApp – Follow-up 1\n18 Dec: WhatsApp – Quote received") === false);
+t("number tapped only (Call – Called) -> not yet", qualifies("Follow-up", "19 Dec: Call – Called") === false);
+t("done reminder with lowercased words -> not yet", qualifies("Follow-up", "21 Dec: Reminder done – 6 pm call · she said spoke on call") === false);
+t("spoke but Lost / Not Interested -> no", qualifies("Lost", "19 Dec: Note – Spoke on call") === false && qualifies("Not Interested", "19 Dec: Met in person") === false);
+t("Booked -> yes", qualifies("Booked", "") === true);
+await build("SES-META0005", { ...ad, eventId: "lead-mno00000" }, { phone: "9000000005", email: "e5@x.com" });
+await patch("SES-META0005", { lead_status: "Follow-up", follow_up_notes: "21 Dec: WhatsApp – Follow-up 1\n19 Dec: Note – Spoke on call" });
+await syncMetaEvents(env, { force: true });
+t("Follow-up lead you spoke to -> QualifiedLead sent", meta.some((m) => m.body.data[0].event_id === "qualifiedlead-SES-META0005"));
 
 // 9. leads without a website visit (manual enquiries) are left alone
 await db.prepare(`INSERT INTO quote_sessions (session_id, customer_name, customer_phone, first_seen_at, last_activity_at, updated_at) VALUES ('MANUAL-1','X','9111111111',datetime('now'),datetime('now'),datetime('now'))`).run().catch(() => {});
