@@ -66,7 +66,7 @@ export async function markDone(r, onDone) { await api.patch("/reminders/" + r.id
 /* One reminder row (dashboard and lead): time · name · note · call · Done · Snooze. */
 export const remRow = (r, { lead = true } = {}) => { const late = isLate(r), p = String(r.phone || "").replace(/[^\d+]/g, "");
   return `<div class="li remr ${late ? "late" : ""} ${r.status === "done" ? "done" : ""}" data-rid="${esc(r.id)}"><span class="remt">${esc(remWhen(r.due))}${late ? "<i>missed</i>" : ""}</span>
-  <div class="t">${lead ? `<a href="#/leads?from=overview&open=${encodeURIComponent(r.sid)}" style="color:inherit;text-decoration:none"><b>${esc(r.name)}${r.city ? ` <span class="mut sm">· ${esc(r.city)}</span>` : ""}</b></a>` : ""}<span>${r.note ? esc(r.note) : '<span class="mut">No note</span>'}</span></div>
+  <div class="t">${lead ? `<a href="#/leads?from=overview&open=${encodeURIComponent(r.sid)}" style="color:inherit;text-decoration:none"><b class="remn">${esc(r.name)}${r.city ? `<em> · ${esc(r.city)}</em>` : ""}</b></a>` : ""}<span class="remnote">${r.note ? esc(r.note) : "No note"}</span></div>
   ${r.status === "done" ? `<span class="mo ok">Done</span>` : `<div class="rema">${p && lead ? `<a class="btn ghost s ico" href="tel:${esc(p)}" aria-label="Call">${ic("phone")}</a>` : ""}<button type="button" class="btn ghost s" data-rsn>Snooze</button><button type="button" class="btn s" data-rdone>✓ Done</button></div>`}</div>`; };
 
 /* Clicks for Done / Snooze / delete inside any container that shows remRow()s. */
