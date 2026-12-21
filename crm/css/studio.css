@@ -595,7 +595,8 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 #callbox .li .t span.why{white-space:normal;overflow:visible}
 
 /* Call reminders: ⏰ beside the lead's name, rows on the dashboard / lead */
-.remic{position:relative;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;margin-left:6px;vertical-align:4px;border-radius:50%;border:1px solid rgba(224,169,109,.3);background:none;color:rgba(239,234,226,.7);cursor:pointer;padding:0}
+/* ⏰ is a normal round outline icon button (.btn.ghost.s.ico, same hover as the others); only placement, glow when set and the count are extra */
+.remic{position:relative;overflow:visible;margin-left:8px;vertical-align:4px}
 .remic .ic{width:16px;height:16px}
 .remic.on{color:var(--amber,#e0a96d);border-color:var(--amber,#e0a96d);background:rgba(224,169,109,.1)}
 .remic i{position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;border-radius:9px;background:var(--amber,#e0a96d);color:#151518;font:600 10px/16px var(--mono,monospace);font-style:normal;text-align:center;padding:0 3px}
