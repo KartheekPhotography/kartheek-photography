@@ -156,6 +156,7 @@ async function sendLead(env, sid, c, rec, fetchImpl) {
       custom_data: { content_name: "Quote builder" },
     };
     const r = await postEvents(env, [ev], fetchImpl);
+    await noteReply(env, sid, "Lead", r);
     if (r.ok) await markSent(env, sid, "Lead"); else await unclaim(env, sid, "Lead");
   } catch (e) { console.error("Meta Lead", e); await unclaim(env, sid, "Lead"); }
 }
@@ -213,11 +214,43 @@ export async function syncMetaEvents(env, { force = false, fetchImpl } = {}) {
           custom_data: ev === "Purchase" ? { currency: "INR", value: Math.max(0, Math.round(Number(r.booking_value) || 0)) } : { lead_event_source: "Kartheek Photography CRM", event_source: "crm" },
         };
         const res = await postEvents(env, [event], fetchImpl);
+        await noteReply(env, sid, ev, res);
         if (res.ok) { await markSent(env, sid, ev); sent++; } else await unclaim(env, sid, ev);
-      } catch (e) { console.error("Meta", ev, e); await unclaim(env, sid, ev); }
+      } catch (e) { console.error("Meta", ev, e); await noteReply(env, sid, ev, { ok: false, status: 0, out: { error: String(e && e.message || e) } }); await unclaim(env, sid, ev); }
     }
   }
+  await putSetting(env, "meta_sync_last", JSON.stringify({ at: nowText(), force, leads: rows.length, sent })).catch(() => {});
   return { sent };
+}
+
+/* Check page (Dec 2026): Meta's exact reply to the last try of each event, so a refused event can be seen and fixed.
+   Kept in crm_settings as meta_res:<session_id>:<event>; no migration needed. */
+async function noteReply(env, sid, ev, res) {
+  try { await putSetting(env, `meta_res:${sid}:${ev}`, JSON.stringify({ at: nowText(), ok: !!res.ok, status: res.status || 0, reply: JSON.stringify(res.out || {}).slice(0, 700) })); } catch {}
+}
+export async function metaStatus(env) {
+  const all = (await env.DB.prepare(`SELECT key, value, updated_at FROM crm_settings WHERE key LIKE 'meta_%'`).all().catch(() => ({ results: [] }))).results || [];
+  const by = {};
+  for (const r of all) {
+    const m = r.key.match(/^meta_(lead|sent|res):([^:]+)(?::(.+))?$/); if (!m) continue;
+    const o = (by[m[2]] = by[m[2]] || { sent: {}, reply: {} });
+    if (m[1] === "lead") { try { const v = JSON.parse(r.value); o.at = v.at; o.from_ad = !!v.metaLead; o.utm = v.utm_campaign || ""; } catch {} }
+    if (m[1] === "sent") o.sent[m[3]] = r.value + " " + (r.updated_at || "");
+    if (m[1] === "res") { try { o.reply[m[3]] = JSON.parse(r.value); } catch {} }
+  }
+  const ids = Object.keys(by);
+  const leads = [];
+  for (const sid of ids) {
+    const l = await env.DB.prepare(`SELECT qs.customer_name AS name, lc.lead_status AS status, lc.follow_up_notes AS notes FROM quote_sessions qs LEFT JOIN lead_crm lc ON lc.session_id=qs.session_id WHERE qs.session_id=?`).bind(sid).first().catch(() => null);
+    if (!l) continue;
+    const st = l.status || "New";
+    leads.push({ session_id: sid, name: l.name, status: st, recorded: by[sid].at ? new Date(by[sid].at).toISOString().slice(0, 16) : null, from_ad: by[sid].from_ad, campaign: by[sid].utm,
+      should_send: [...((st === "Booked" || (st === "Negotiation" && replied(l.notes))) ? ["QualifiedLead"] : []), ...(st === "Booked" ? ["Purchase"] : [])],
+      sent: by[sid].sent, meta_reply: by[sid].reply });
+  }
+  leads.sort((a, b) => String(b.recorded || "").localeCompare(String(a.recorded || "")));
+  return { token: !!env.META_CAPI_TOKEN, pixel: env.META_PIXEL_ID || DEFAULT_PIXEL, test_code_set: !!env.META_TEST_EVENT_CODE,
+    last_sync: (all.find((r) => r.key === "meta_sync_last") || {}).value || null, leads };
 }
 
 /* For CRM request handlers: run the sync after the response, never slowing or breaking the CRM. */

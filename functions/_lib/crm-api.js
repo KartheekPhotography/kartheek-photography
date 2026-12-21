@@ -12,7 +12,7 @@ import { notify, getPrefs, setPrefs, runReminders } from "./notify.js";
 import { normPhone, normEmail } from "./lead-match.js";
 import { runWordingUpdate } from "./wording-v2.js";
 import { signDoc, quoteText, invoiceText, reminderText, termText, driveText, eventsLabel, firstName } from "./wa.js";
-import { syncInBackground } from "./meta-capi.js";
+import { syncInBackground, syncMetaEvents, metaStatus } from "./meta-capi.js";
 import { freshEnv } from "./fresh-db.js";
 
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store, private" } });
@@ -1524,6 +1524,9 @@ export async function handle(context) {
   const [a, id, b, cid] = seg;
   try {
     if (a === "overview" && m === "GET") return overview(env, new URL(request.url).searchParams.get("range") || "all");
+    /* Meta check page (not in the menu): what each website lead sent to Meta and Meta's reply; POST runs a sync now */
+    if (a === "meta-status" && m === "GET") return ok(await metaStatus(context.env));
+    if (a === "meta-status" && m === "POST") { const r = await syncMetaEvents(context.env, { force: true }); return ok({ ran: r, ...(await metaStatus(context.env)) }); }
     if (a === "wa" && m === "POST") return waCompose(env, body);
     if (a === "wa-log" && m === "POST") return waLog(env, body);
     if (a === "settings") {
