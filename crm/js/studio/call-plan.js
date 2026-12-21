@@ -2,7 +2,7 @@
    Scores every open lead from what is already in the CRM and splits them into:
      call  – strong leads to phone (all of them, strongest first)
      close – leads whose wedding date has passed / is too close, or who never replied to 3 messages
-   Only couples who have responded can be on the call list. Only real conversations count (Spoke / replied, After a call, Met in person, ...). Tapping Call is ignored,
+   Only couples who have responded can be on the call list. Only real conversations count: Spoke on call (older notes: Spoke / replied), After a call, Met in person. Tapping Call is ignored,
    so a call nobody picked up changes nothing and the lead simply shows again the next day.
    Pure functions, no DOM, so they can be tested in Node. */
 
@@ -11,7 +11,7 @@ export const CALL_WINDOW_DAYS = 10;   // days after the last real conversation (
 export const CALL_REST_DAYS = 2;      // after a logged conversation, wait this long before it shows again
 
 const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
-const TALK = /Spoke \/ replied|After a call|Met in person|Call – Spoke/i;   // you spoke on the phone or met (a WhatsApp enquiry alone does not count)
+const TALK = /Spoke on call|Spoke \/ replied|After a call|Met in person/i;   // you spoke on the phone or met (a WhatsApp enquiry alone does not count)
 const MET = /Met in person/i;
 const FOLLOW = /Follow-up \d/;
 const REACT = /Built again|Quote built again/i;   // they came back and changed the quote: not a talk, but not silence either

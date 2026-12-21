@@ -24,7 +24,7 @@ const retTag = (l) => (l.returning_of ? `<span class="itag h-ret" title="Same ${
 const monthYear = (ts) => { const d = new Date(String(ts || "").replace(" ", "T") + "Z"); return isNaN(d) ? "" : d.toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "Asia/Kolkata" }); };
 const activeTag = (l) => (isActive(l) ? `<span class="itag h-act" title="Opened the website after your last contact">${ic("pulse")} Back ${ago(l.last_activity_at)}</span>` : "");
 /* "Call today": strong leads to phone, strongest first; plus leads worth closing. Logic in call-plan.js.
-   The phone button here only dials; it logs nothing (log "Spoke / replied" on the lead when you actually talk). */
+   The phone button here only dials; it logs nothing (tap "Spoke on call" on the lead when you actually talk). */
 const CALL_SHOW = 6;
 const callRow = (c, i) => { const l = c.lead, h = "#/leads?from=overview&open=" + encodeURIComponent(l.session_id), p = String(l.customer_phone || "").replace(/[^\d+]/g, "");
   return `<div class="li cpr"><span class="dot-ic num" title="Rank">${i + 1}</span><a class="t" href="${h}" style="text-decoration:none;color:inherit"><b>${esc(l.customer_name || "Lead")}</b><span class="why">${esc(c.why.join(" · "))}</span></a>${p ? `<a class="btn ghost s ico" href="tel:${esc(p)}" aria-label="Call ${esc(l.customer_name || "")}" title="Call (does not log anything)">${ic("phone")}</a>` : ""}</div>`; };
@@ -32,7 +32,7 @@ const closeRow = (c) => `<a class="li" href="#/leads?from=overview&open=${encode
 function callBox(plan) {
   const { call, close } = plan;
   return `<section class="gl pad rv" id="callbox" style="margin-top:18px"><div class="row sp"><h2>Call today</h2><span class="mo">${call.length} strong lead${call.length === 1 ? "" : "s"}</span></div>
-  <p class="mut sm" style="margin:4px 0 6px">Phone these. When you talk, log “Spoke / replied” on the lead. If they don't pick up, do nothing: they show again tomorrow.</p>
+  <p class="mut sm" style="margin:4px 0 6px">Phone these. Only couples you have spoken to on a call or met. When you talk, tap “Spoke on call” on the lead. If they don't pick up, do nothing: they show again tomorrow.</p>
   ${call.length ? call.slice(0, CALL_SHOW).map(callRow).join("") + (call.length > CALL_SHOW ? `<div class="cp-more" hidden>${call.slice(CALL_SHOW).map((c, i) => callRow(c, i + CALL_SHOW)).join("")}</div><button type="button" class="btn ghost s" data-cpmore style="margin-top:8px">Show all ${call.length}</button>` : "") : `<div class="empty">No strong leads to call today. The rest get the usual WhatsApp follow-ups.</div>`}
   ${close.length ? `<details class="qd" style="margin-top:14px"><summary><span><b>Close these?</b> <span class="mut sm">wedding date passed or no reply to 3 messages</span></span><span class="mo">${close.length}</span></summary>${close.map(closeRow).join("")}</details>` : ""}</section>`;
 }
@@ -321,7 +321,7 @@ async function logContact(l, via, label, days, stage, reset) {
 function nextMsg(l) {
   const st = l.lead_status || "New", lines = String(l.follow_up_notes || "").split("\n").filter(Boolean);
   /* The status the newest logged action leaves a lead in. If the status was changed by hand since (it no longer matches), suggest from the status instead. */
-  const stageOf = (line) => /Spoke \/ replied|After a call|Confirm your date|Met in person|Nice meeting you|Follow-up after meeting/.test(line) ? "Negotiation" : /Follow-up \d/.test(line) ? "Follow-up" : /Quote received|Call – Called|Open chat only/.test(line) ? "Contacted" : null;
+  const stageOf = (line) => /Spoke \/ replied|Spoke on call|After a call|Confirm your date|Met in person|Nice meeting you|Follow-up after meeting/.test(line) ? "Negotiation" : /Follow-up \d/.test(line) ? "Follow-up" : /Quote received|Call – Called|Open chat only/.test(line) ? "Contacted" : null;
   const last = lines.length ? stageOf(lines[0]) : null;
   if (!lines.length || (last && last !== st)) {
     if (st === "New") return "first";
@@ -332,7 +332,7 @@ function nextMsg(l) {
   }
   let spoke = false;
   for (const line of lines) {
-    if (/Spoke \/ replied/.test(line)) { spoke = true; continue; }   // a chat or call only delays the sequence, it never resets it
+    if (/Spoke \/ replied|Spoke on call/.test(line)) { spoke = true; continue; }   // a chat or call only delays the sequence, it never resets it
     if (/Call – Called/.test(line)) return "call";
     if (/Built again from another browser/.test(line)) return spoke ? "call" : "again";
     if (/: Met in person/.test(line)) return "met";   // met them: the thank-you comes first   // came back and built the quote again, not contacted since
@@ -341,10 +341,10 @@ function nextMsg(l) {
   }
   return "first";
 }
-/* Spoke / replied: you talked on the phone, or they answered on WhatsApp. Moves the lead to
+/* Spoke on call: you actually talked on the phone (older notes say "Spoke / replied"). Moves the lead to
    Negotiation, records today as last contacted and pushes the next reminder 3 days out,
    so no follow-up message is suggested while the conversation is going on. */
-function quickSpoke(l, after) { logContact(l, "Note", "Spoke / replied", 2, "Negotiation").then((ok) => ok && after && after()); }
+function quickSpoke(l, after) { logContact(l, "Note", "Spoke on call", 2, "Negotiation").then((ok) => ok && after && after()); }
 function quickWhatsApp(l, after) {
   if (!ph(l)) return toast("No phone number for this lead yet. Add one under Contacts.", true);
   const o = overlay({ kicker: "WhatsApp " + fmtPh(ph(l)), title: esc(l.customer_name || "Lead"),
@@ -525,7 +525,7 @@ async function openLead0(sid, back = "") {
   const booked = !!l.booking_id;
   const nCt = (l.customer_phone ? 1 : 0) + (l.customer_email ? 1 : 0) + (+l.extra_contacts || 0);
   const o = overlay({ key: "lead", kind: "drawer", kicker: l.lead_status || "New", title: esc(l.customer_name || "Unnamed lead") + " " + (manualLead(l) ? `<button type="button" class="srcbtn" id="d-ch" title="Change where they came from">${chTag(l)}</button>` : chTag(l)), body: `
-  <div class="row" style="margin-bottom:14px">${ph(l) ? `<a class="chip" id="d-call" href="tel:${esc(ph(l))}">${ic("phone")} ${esc(ph(l))}</a><button type="button" class="chip" id="d-wa">${ic("wa")} WhatsApp</button><button type="button" class="chip" id="d-spoke" title="You spoke on the phone or they replied on WhatsApp">${ic("check")} Spoke / replied</button>` : ""}<button type="button" class="chip" id="d-met" title="You met them in person">${ic("users")} Met in person</button><button type="button" class="chip" id="d-ct">${ic("users")} Contacts${l.extra_contacts ? " · " + nCt : ""}</button>${em(l) ? `<a class="chip" href="mailto:${esc(em(l))}">${ic("mail")} ${esc(em(l))}</a>` : ""}</div>
+  <div class="row" style="margin-bottom:14px">${ph(l) ? `<a class="chip" id="d-call" href="tel:${esc(ph(l))}">${ic("phone")} ${esc(ph(l))}</a><button type="button" class="chip" id="d-wa">${ic("wa")} WhatsApp</button><button type="button" class="chip" id="d-spoke" title="Tap only when you actually talked on the phone. A WhatsApp reply does not count.">${ic("check")} Spoke on call</button>` : ""}<button type="button" class="chip" id="d-met" title="You met them in person">${ic("users")} Met in person</button><button type="button" class="chip" id="d-ct">${ic("users")} Contacts${l.extra_contacts ? " · " + nCt : ""}</button>${em(l) ? `<a class="chip" href="mailto:${esc(em(l))}">${ic("mail")} ${esc(em(l))}</a>` : ""}</div>
   <div class="mini" style="margin-bottom:16px;grid-template-columns:repeat(2,1fr)"><div><span class="mo">Quote</span><b>${l.latest_quotation_value ? inrK(l.latest_quotation_value) : "—"}</b></div><div><span class="mo">Budget</span><b style="font-size:15px">${budgetTag(l)}</b></div><div><span class="mo">Event</span><b style="font-size:15px">${fdate(l.event_date)}</b></div><div><span class="mo">Location</span><b style="font-size:15px">${esc(l.event_location || "—")}</b></div></div>
   ${isActive(l) ? `<div class="warnbox" style="border-color:rgba(224,169,109,.5)">${ic("pulse")} <b>${esc(l.customer_name || "This lead")}</b> was back on the website <b>${ago(l.last_activity_at)}</b>, after your last contact. A good time to call.</div>` : ""}${l.returning_of ? `<div class="infobox">${ic("users")}<div><b>Returning</b> · same ${l.returning_of.by} as <a href="#" data-openlead="${esc(l.returning_of.session_id)}">${esc(l.returning_of.name || "an earlier lead")}</a> (${esc(l.returning_of.status)}, ${monthYear(l.returning_of.first_seen_at)}).<div class="mut sm">A past couple, a friend of theirs, or the same couple coming back. If it is the same couple, merge them into one lead.</div></div><button type="button" class="btn ghost xs" data-merge="${esc(l.returning_of.session_id)}">Same couple – merge</button></div>` : ""}${l.bin_note ? `<div class="infobox">${ic("trash")}<div>This ${l.customer_phone ? "number" : "email"} is in the <a href="#/bin">Recycle bin</a> (lead “${esc(l.bin_note.name || "")}”, deleted ${fdate(l.bin_note.deleted_at)}).</div></div>` : ""}${(l.lead_status === "Booked" && !booked) ? `<div class="warnbox">This lead is marked <b>Booked</b> but has no booking yet, so it is missing from Bookings and Deliverables. Tap <b>Book couple</b> below to create it.</div>` : ""}<form id="lfm" class="stack"><div class="fgrid"><div class="fld"><label>Status</label><select class="in" name="lead_status">${STATUSES.map((s) => `<option ${s === (l.lead_status || "New") ? "selected" : ""}>${s}</option>`).join("")}</select></div>
   <div class="fld" data-open><label>Interest</label><select class="in" name="interest"><option value="">Not set</option>${INTERESTS.map((i) => `<option ${l.interest === i ? "selected" : ""}>${i}</option>`).join("")}</select></div>
@@ -572,7 +572,7 @@ async function openLead0(sid, back = "") {
   const shutFields = () => { const st = form.lead_status.value; const shut = ["Booked", "Lost", "Not Interested"].includes(st); $$("[data-open]", form).forEach((el) => (el.hidden = shut)); $$("[data-unbooked]", form).forEach((el) => (el.hidden = st === "Booked")); $$("[data-lost]", form).forEach((el) => (el.hidden = !["Lost", "Not Interested"].includes(st))); };
   form.lead_status.addEventListener("change", shutFields); shutFields();
   const refill = () => { const f = $("#lfm", o.box); if (!f) return; f.lead_status.value = l.lead_status || "New"; f.last_contacted_date.value = (l.last_contacted_date || "").slice(0, 10); f.follow_up_count.value = l.follow_up_count || 0; f.next_follow_up.value = (l.next_follow_up || "").slice(0, 10); f.my_notes.value = splitNotes(l.follow_up_notes).mine; const ab = $("#d-act", o.box); if (ab) ab.innerHTML = actHtml(l); shutFields(); };
-  /* Opened from the dashboard: once the WhatsApp follow-up is sent, go back to the dashboard for the next one (a call or "Spoke / replied" keeps the lead open). */
+  /* Opened from the dashboard: once the WhatsApp follow-up is sent, go back to the dashboard for the next one (a call or "Spoke on call" keeps the lead open). */
   const doneContact = () => { if (back) { o.close(); go(back); } else refill(); };
   $("#d-met", o.box)?.addEventListener("click", () => metInPerson(l, refill));
   $("#d-ch", o.box)?.addEventListener("click", async () => {

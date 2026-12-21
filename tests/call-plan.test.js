@@ -33,6 +33,11 @@ ok("a new enquiry with a wedding in 10 days is not closed, but no call until the
   const r = scoreLead({ ...base, first_seen_at: "2026-12-20 10:00:00", event_date: "2027-01-01", download_count: 1, budget_range: "3+", latest_quotation_value: 340000, interest: "Hot" }, T);
   assert.equal(r.close, null); assert.ok(r.score >= 5); assert.equal(r.call, false);
 });
+ok("the new Spoke on call note counts; a WhatsApp enquiry alone does not", () => {
+  const l = { ...base, lead_status: "Negotiation", download_count: 1 };
+  assert.equal(scoreLead({ ...l, follow_up_notes: "19 Dec: Note – Spoke on call" }, T).call, true);
+  assert.equal(scoreLead({ ...l, follow_up_notes: "19 Dec: Enquiry – WhatsApp" }, T).call, false);
+});
 ok("booked / lost leads are skipped", () => {
   assert.equal(scoreLead({ ...base, lead_status: "Booked" }, T), null);
   assert.equal(scoreLead({ ...base, booking_id: 5 }, T), null);
