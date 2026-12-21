@@ -596,10 +596,11 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 
 /* Call reminders: ⏰ beside the lead's name, rows on the dashboard / lead */
 /* ⏰ is a normal round outline icon button (.btn.ghost.s.ico, same hover as the others); only placement, glow when set and the count are extra */
-.remic{position:relative;overflow:visible;margin-left:8px;vertical-align:4px}
+.remwrap{position:relative;display:inline-block;margin-left:8px;vertical-align:4px}
+.remic{vertical-align:middle}
 .remic .ic{width:16px;height:16px}
 .remic.on{color:var(--amber,#e0a96d);border-color:var(--amber,#e0a96d);background:rgba(224,169,109,.1)}
-.remic i{position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;border-radius:9px;background:var(--amber,#e0a96d);color:#151518;font:600 10px/16px var(--mono,monospace);font-style:normal;text-align:center;padding:0 3px}
+.remwrap>i{position:absolute;z-index:2;pointer-events:none;top:-5px;right:-5px;min-width:16px;height:16px;border-radius:9px;background:var(--amber,#e0a96d);color:#151518;font:600 10px/16px var(--mono,monospace);font-style:normal;text-align:center;padding:0 3px}
 .remr{align-items:flex-start;gap:12px;flex-wrap:wrap}
 .remr .remt{font:500 11px var(--mono,monospace);letter-spacing:.05em;text-transform:uppercase;color:var(--amber,#e0a96d);min-width:76px;padding-top:3px;display:flex;flex-direction:column;gap:3px}
 .remr .remt i{font-style:normal;color:var(--bad,#e58a7c)}
