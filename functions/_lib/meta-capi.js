@@ -175,24 +175,31 @@ export async function syncMetaEvents(env, { force = false, fetchImpl } = {}) {
   if (!env || !env.DB || !env.META_CAPI_TOKEN) return { sent: 0 };
   if (!force && Date.now() - lastSync < 60 * 1000) return { sent: 0 };
   lastSync = Date.now();
+  /* Plain lookups joined here (Dec 2026): the earlier single query with a correlated LIKE sub-query failed on the
+     live database, so the sync stopped before sending anything. Errors are now kept for the check page. */
   let rows = [];
   try {
-    rows = (await env.DB.prepare(`SELECT cs.key, cs.value, lc.lead_status, lc.booking_value, lc.follow_up_notes AS notes,
-        COALESCE(lc.main_email, qs.customer_email) AS email, COALESCE(lc.main_phone, qs.customer_phone) AS phone,
-        qs.customer_name AS name, qs.event_location AS city,
-        (SELECT group_concat(substr(s.key, length('meta_sent:' || substr(cs.key, 11)) + 2)) FROM crm_settings s WHERE s.key LIKE 'meta_sent:' || substr(cs.key, 11) || ':%') AS sent
-      FROM crm_settings cs JOIN quote_sessions qs ON qs.session_id = substr(cs.key, 11)
-      LEFT JOIN lead_crm lc ON lc.session_id = qs.session_id
-      WHERE cs.key LIKE 'meta_lead:%' LIMIT 2000`).all()).results || [];
+    const st = (await env.DB.prepare(`SELECT key, value FROM crm_settings WHERE key LIKE 'meta_lead:%' OR key LIKE 'meta_sent:%'`).all()).results || [];
+    const sentBy = {};
+    for (const x of st) if (x.key.startsWith("meta_sent:")) { const [, sid, ev] = x.key.split(":"); (sentBy[sid] = sentBy[sid] || []).push(ev); }
+    for (const x of st) {
+      if (!x.key.startsWith("meta_lead:")) continue;
+      const sid = x.key.slice(10);
+      let l = null;
+      try { l = await env.DB.prepare(`SELECT qs.customer_name AS name, qs.event_location AS city, qs.customer_email AS q_email, qs.customer_phone AS q_phone,
+          lc.lead_status, lc.booking_value, lc.follow_up_notes AS notes, lc.main_email, lc.main_phone
+        FROM quote_sessions qs LEFT JOIN lead_crm lc ON lc.session_id = qs.session_id WHERE qs.session_id = ?`).bind(sid).first(); }
+      catch { l = await env.DB.prepare(`SELECT qs.customer_name AS name, qs.event_location AS city, qs.customer_email AS q_email, qs.customer_phone AS q_phone,
+          lc.lead_status, lc.booking_value, lc.follow_up_notes AS notes
+        FROM quote_sessions qs LEFT JOIN lead_crm lc ON lc.session_id = qs.session_id WHERE qs.session_id = ?`).bind(sid).first(); }   /* migration 0015 missing */
+      if (!l) continue;
+      rows.push({ key: x.key, value: x.value, lead_status: l.lead_status, booking_value: l.booking_value, notes: l.notes,
+        email: l.main_email || l.q_email, phone: l.main_phone || l.q_phone, name: l.name, city: l.city, sent: (sentBy[sid] || []).join(",") });
+    }
   } catch (e) {
-    /* main_phone / main_email (migration 0015) missing: same query without them */
-    try {
-      rows = (await env.DB.prepare(`SELECT cs.key, cs.value, lc.lead_status, lc.booking_value, lc.follow_up_notes AS notes, qs.customer_email AS email, qs.customer_phone AS phone,
-          qs.customer_name AS name, qs.event_location AS city,
-          (SELECT group_concat(substr(s.key, length('meta_sent:' || substr(cs.key, 11)) + 2)) FROM crm_settings s WHERE s.key LIKE 'meta_sent:' || substr(cs.key, 11) || ':%') AS sent
-        FROM crm_settings cs JOIN quote_sessions qs ON qs.session_id = substr(cs.key, 11)
-        LEFT JOIN lead_crm lc ON lc.session_id = qs.session_id WHERE cs.key LIKE 'meta_lead:%' LIMIT 2000`).all()).results || [];
-    } catch (e2) { console.error("Meta sync", e2); return { sent: 0 }; }
+    console.error("Meta sync", e);
+    await putSetting(env, "meta_sync_last", JSON.stringify({ at: nowText(), force, error: String(e && e.message || e).slice(0, 300) })).catch(() => {});
+    return { sent: 0, error: String(e && e.message || e) };
   }
   let sent = 0;
   for (const r of rows) {
