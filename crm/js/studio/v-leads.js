@@ -461,18 +461,19 @@ async function deleteLead(l) {
   return true;
 }
 const qDetail = (q) => { let j = {}; try { j = JSON.parse(q.quote_json || "{}"); } catch {} const lines = Array.isArray(j.lines) ? j.lines : [];
-  return `<details class="qd"><summary><div class="t"><b>Rev ${q.rev_no || q.revision} · ${inr(q.quote_total)}</b><span class="mut">${q.event_location ? esc(q.event_location) + " · " : ""}${q.event_date ? fdate(q.event_date) : "No date"} · ${ftime(q.updated_at || q.created_at)}</span></div><span class="qd-r">${pill(q.status)}${q.sep ? `<button type="button" class="btn ghost xs" data-sep="${esc(q.sep)}" title="This version is from a different couple: move it to its own lead">Not the same couple – separate</button>` : ""}</span></summary>
+  return `<details class="qd"><summary><div class="t"><b>Rev ${q.rev_no || q.revision} · ${inr(q.quote_total)}</b><span class="mut">${q.event_location ? esc(q.event_location) + " · " : ""}${q.event_date ? fdate(q.event_date) : "No date"} · ${ftime(q.updated_at || q.created_at)}</span></div><span class="qd-r">${pill(q.status)}${q.del ? `<button type="button" class="btn danger xs ico qdel" ${q.del} aria-label="Delete this version" title="Move to recycle bin">${ic("trash")}</button>` : ""}${q.sep ? `<button type="button" class="btn ghost xs" data-sep="${esc(q.sep)}" title="This version is from a different couple: move it to its own lead">Not the same couple – separate</button>` : ""}</span></summary>
   ${lines.map((x) => `<div class="ql"><div><b>${esc(x.name || x.key || "Item")}</b>${Array.isArray(x.services) && x.services.length ? `<ul class="mut sm" style="margin:4px 0 0;padding-left:18px">${x.services.map((v) => `<li>${esc(v)}</li>`).join("")}</ul>` : ""}</div><span class="mo">${x.amount != null ? inr(x.amount) : x.total != null ? inr(x.total) : ""}</span></div>`).join("") || `<div class="mut sm" style="padding-top:8px">${esc(q.selected_services || "No line items saved.")}</div>`}
   ${BUDGETS[j.budget] ? `<div class="ql"><span>Planned budget</span><span class="mo">${BUDGETS[j.budget].label}</span></div>` : ""}${j.discount ? `<div class="ql"><span>Discount</span><span class="mo">− ${inr(j.discount)}</span></div>` : ""}<div class="ql"><b>Total</b><b class="amb">${inr(q.quote_total)}</b></div>${q.comments ? `<div class="mut sm" style="margin-top:6px">“${esc(q.comments)}”</div>` : ""}</details>`; };
 /* One row per saved version, newest first: Rev 1 is the "New Quotation" the mail showed, later revisions are the edits that followed. */
 const revList = (qs, sid) => {
   const revs = (L.revisions || []).filter((r) => r.session_id === sid);
-  if (!revs.length) return qs.map(qDetail).join("");
+  if (!revs.length) return (L.rows || []).some((x) => x.session_id === sid && x.versions_hidden) ? "" : qs.map(qDetail).join("");   /* all deleted: show none */
   const byId = Object.fromEntries(qs.map((q) => [q.id || q.quote_id, q]));
   const many = qs.length > 1;   /* versions from more than one browser: each one can be taken out into its own lead */
-  return revs.map((r) => { if (r.source === "crm") return qDetail({ revision: r.revision, rev_no: r.rev_no, quote_json: r.quote_json, quote_total: r.quote_total, event_date: r.event_date, updated_at: r.created_at, status: r.crm_status });
+  return revs.map((r) => { if (r.source === "crm") return qDetail({ revision: r.revision, rev_no: r.rev_no, quote_json: r.quote_json, quote_total: r.quote_total, event_date: r.event_date, updated_at: r.created_at, status: r.crm_status,
+      del: `data-vdel="crm" data-qid="${esc(r.quote_id)}" data-rn="${r.rev_no}" data-tot="${r.quote_total || 0}"` });
     const q = byId[r.quote_id] || {}; const latest = q.revision === r.revision;
-    return qDetail({ ...q, revision: r.revision, rev_no: r.rev_no, sep: many && latest ? r.quote_id : "", quote_json: r.quote_json, quote_total: r.quote_total, updated_at: r.created_at, created_at: r.created_at,
+    return qDetail({ ...q, revision: r.revision, rev_no: r.rev_no, sep: many && latest ? r.quote_id : "", del: `data-vdel="web" data-qid="${esc(r.quote_id)}" data-rev="${r.revision}" data-rn="${r.rev_no}" data-tot="${r.quote_total || 0}"`, quote_json: r.quote_json, quote_total: r.quote_total, updated_at: r.created_at, created_at: r.created_at,
       status: latest && q.status === "submitted" ? "Submitted" : r.revision === 1 ? "New quotation" : "Updated", selected_services: "" }); }).join(""); };
 /* Built again from another browser: what changed between the last two website quotations. */
 const changeBox = (qs) => {
@@ -528,6 +529,15 @@ async function openLead0(sid, back = "") {
     if (mg) { const into = mg.dataset.merge, other = l.returning_of || {};
       if (!(await confirmBox({ title: "Merge into one lead?", message: `<b>${esc(l.customer_name || "This lead")}</b> and <b>${esc(other.name || "the earlier lead")}</b> become one lead with all their quotations, notes and follow-ups. Use this only when it is the same couple.`, confirm: "Merge" }))) return;
       try { await api.post("/leads-merge", { from: sid, into }); toast("Merged into one lead"); o.close(); await loadLeads(); redrawLeads(); setTimeout(() => openLead(into), 350); } catch (er) { toast(er.message || "Couldn't merge", true); } return; }
+    /* Delete a version: same as other deletes – it moves to the Recycle bin and can be restored there. */
+    const vd = e.target.closest("[data-vdel]");
+    if (vd) { e.preventDefault(); e.stopPropagation();
+      if (!(await confirmBox({ title: `Delete Rev ${vd.dataset.rn}?`, message: `<b>Rev ${esc(vd.dataset.rn)} · ${inr(+vd.dataset.tot || 0)}</b> moves to the Recycle bin. You can restore it from there.`, confirm: "Move to recycle bin", danger: true }))) return;
+      try {
+        if (vd.dataset.vdel === "crm") await api.delete("/quotes/" + vd.dataset.qid);
+        else await api.post("/version-delete", { session_id: sid, quote_id: vd.dataset.qid, revision: +vd.dataset.rev, rev_no: +vd.dataset.rn, total: +vd.dataset.tot });
+        vd.closest("details")?.remove(); toast("Moved to the Recycle bin"); loadLeads().catch(() => {});
+      } catch (er) { toast(er.message || "Couldn't delete", true); } return; }
     const sp = e.target.closest("[data-sep]");
     if (sp) { e.preventDefault(); e.stopPropagation();
       if (!(await confirmBox({ title: "Not the same couple?", message: "This version moves out into its own lead. If it came from a lead you merged, that lead comes back exactly as it was before — its own quotations, status, notes and follow-ups.", confirm: "Separate" }))) return;

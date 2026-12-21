@@ -1556,6 +1556,18 @@ export async function handle(context) {
     if (a === "contacts" && id) return contactsRoute(env, m, id, b, cid, body);
     if (a === "leads-merge" && m === "POST") return mergeLeads(env, text(body.from, 80), text(body.into, 80));
     if (a === "leads-separate" && m === "POST") return separateQuote(env, text(body.session_id, 80), text(body.quote_id, 80));
+    /* Website quotation versions (Rev 1, 2 …): delete hides the version and puts it in the Recycle bin.
+       The website's own quote data is never changed; restore shows it again; delete-forever hides it for good. */
+    if (a === "version-delete" && m === "POST") {
+      const qid = text(body.quote_id, 80), rev = int(body.revision), sid = text(body.session_id, 120);
+      if (!qid || !rev || !sid) return fail(400, "missing_version");
+      const q = await one(env, `SELECT customer_name FROM quotes WHERE id=? AND session_id=?`, qid, sid); if (!q) return fail(404, "version_not_found");
+      const id = uid(), total = Number(body.total) || 0;
+      await run(env, `INSERT INTO recycle_bin (id, kind, label, sub, item_count, data, deleted_at) VALUES (?,?,?,?,?,?,?)`, id, "version",
+        `${q.customer_name || "Lead"} · Rev ${int(body.rev_no) || rev}`, `₹${Math.round(total).toLocaleString("en-IN")} · website version`, 1, JSON.stringify({ versions: [{ quote_id: qid, revision: rev, session_id: sid }] }), nowText());
+      await audit(env, "version_to_bin", "quote", qid, { revision: rev });
+      return ok({ bin_id: id });
+    }
     if (a === "bin") {
       try {
         if (!id && m === "GET") return ok({ items: (await all(env, `SELECT id, kind, label, sub, item_count, deleted_at, CASE WHEN kind='screenshot' THEN data END AS data FROM recycle_bin ORDER BY deleted_at DESC, rowid DESC LIMIT 1000`))
@@ -1564,7 +1576,8 @@ export async function handle(context) {
         if (id === "restore" && m === "POST") { let n = 0; for (const x of ids) { const it = await one(env, `SELECT kind, data FROM recycle_bin WHERE id=?`, x); if (await restoreBin(env, x)) n++; if (it && R2(env) && (parse(it.data, {}) || {}).proofs?.length) await untrashProofs(env, it); } await audit(env, "restore_bin", "bin", "", { n }); return ok({ restored: n }); }
         if ((id === "purge" && m === "POST") || (id && id !== "purge" && id !== "restore" && m === "DELETE")) {
           if (!ids.length) return fail(400, "nothing_selected");
-          for (const x of ids) { const it = await one(env, `SELECT data FROM recycle_bin WHERE id=?`, x); if (it) try { await purgeFilesFor(env, it); } catch (e) { console.error("purge files", e); } }
+          for (const x of ids) { const it = await one(env, `SELECT kind, data FROM recycle_bin WHERE id=?`, x); if (it) try { await purgeFilesFor(env, it); } catch (e) { console.error("purge files", e); }
+            if (it && it.kind === "version") for (const v of (parse(it.data, {}) || {}).versions || []) await run(env, `INSERT OR REPLACE INTO crm_settings (key, value) VALUES (?, '1')`, `rev_gone:${v.quote_id}:${v.revision}`); }
           await env.DB.batch(ids.map((x) => env.DB.prepare(`DELETE FROM recycle_bin WHERE id=?`).bind(x))); await audit(env, "purge_bin", "bin", "", { n: ids.length }); return ok({ deleted: ids.length });
         }
       } catch (e) { if (/no such table/i.test(String(e.message))) return fail(500, "bin_not_ready", "Recycle bin is not set up yet. Run: npx wrangler d1 migrations apply kartheek-quotes --remote"); throw e; }

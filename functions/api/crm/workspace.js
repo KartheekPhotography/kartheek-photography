@@ -65,7 +65,7 @@ export const onRequestGet = fresh(async function (context) {
          could fail as a whole on the live database, and then every lead fell back to its first number. */
       env.DB.prepare(`SELECT session_id, kind, value, name, removed_at, created_at FROM lead_contacts`).all().catch((e) => { console.error("workspace lead_contacts", e); return { results: [] }; }),
       /* Deleted leads still in the Bin: a new lead with the same phone / email gets a note about it. */
-      env.DB.prepare(`SELECT id, kind, label, data, deleted_at FROM recycle_bin WHERE kind IN ('lead','couple') ORDER BY deleted_at DESC LIMIT 500`).all().catch(() => ({ results: [] }))
+      env.DB.prepare(`SELECT id, kind, label, data, deleted_at FROM recycle_bin WHERE kind IN ('lead','couple','version') ORDER BY deleted_at DESC LIMIT 2000`).all().catch(() => ({ results: [] }))
     ]);
 
     const quoteRows = (quotes.results || []).map(q => {
@@ -84,7 +84,13 @@ export const onRequestGet = fresh(async function (context) {
     const all = [...(revisions.results || [])];
     /* Older leads may have no saved history row for their newest revision: rebuild it from the quotation itself. */
     for (const q of quoteRows) if (!have.has(q.quote_id + ":" + q.revision)) all.push({ quote_id: q.quote_id, session_id: q.session_id, revision: q.revision, quote_json: q.quote_json, created_at: q.updated_at });
-    const revs = all.filter(r => r.revision === 1 || mailed.has(r.quote_id + ":" + r.revision))
+    /* Versions you deleted (in the Recycle bin, or deleted for good) are left out. */
+    const hidden = new Set();
+    for (const b of (binned.results || [])) if (b.kind === "version") { try { for (const v of JSON.parse(b.data || "{}").versions || []) hidden.add(v.quote_id + ":" + v.revision); } catch {} }
+    try { for (const r of ((await env.DB.prepare(`SELECT key FROM crm_settings WHERE key LIKE 'rev_gone:%'`).all()).results || [])) hidden.add(r.key.slice(9)); } catch {}
+    const hidSess = new Set(all.filter((r) => hidden.has(r.quote_id + ":" + r.revision)).map((r) => r.session_id));
+    for (const l of (sessions.results || [])) if (hidSess.has(l.session_id)) l.versions_hidden = 1;
+    const revs = all.filter(r => !hidden.has(r.quote_id + ":" + r.revision) && (r.revision === 1 || mailed.has(r.quote_id + ":" + r.revision)))
       .map(r => { let t = 0; try { t = Number(JSON.parse(r.quote_json || "{}").total) || 0; } catch {} return { ...r, quote_total: t }; })
       .sort((x, y) => (String(y.created_at).localeCompare(String(x.created_at))) || (y.revision - x.revision));
     /* CRM versions: counted only once you have saved a change or sent them, numbered after the website revisions of that lead. */
