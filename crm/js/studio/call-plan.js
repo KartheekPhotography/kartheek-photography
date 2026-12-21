@@ -11,7 +11,7 @@ export const CALL_WINDOW_DAYS = 10;   // days after the last real conversation (
 export const CALL_REST_DAYS = 2;      // after a logged conversation, wait this long before it shows again
 
 const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
-const TALK = /Spoke \/ replied|After a call|Met in person|Call – Spoke|Enquiry – /i;   // they replied, you spoke, you met, or they messaged you first
+const TALK = /Spoke \/ replied|After a call|Met in person|Call – Spoke/i;   // you spoke on the phone or met (a WhatsApp enquiry alone does not count)
 const MET = /Met in person/i;
 const FOLLOW = /Follow-up \d/;
 const REACT = /Built again|Quote built again/i;   // they came back and changed the quote: not a talk, but not silence either
@@ -19,7 +19,7 @@ const BUD = { "1-1.5": 150000, "1.5-2": 200000, "2-2.5": 250000, "2.5-3": 300000
 const BUDL = { "1-1.5": "₹1–1.5L", "1.5-2": "₹1.5–2L", "2-2.5": "₹2–2.5L", "2.5-3": "₹2.5–3L", "3+": "Above ₹3L" };
 
 const dayNum = (ymd) => { const t = Date.parse(String(ymd || "").slice(0, 10) + "T00:00:00Z"); return isNaN(t) ? null : Math.round(t / 864e5); };
-const lakh = (v) => "₹" + (v >= 100000 ? (Math.round(v / 10000) / 10) + "L" : Math.round(v / 1000) + "k");
+const lakh = (v) => "₹" + (v >= 100000 ? (Math.round(v / 1000) / 100) + "L" : Math.round(v / 1000) + "k");
 
 /* "21 Dec: Note – Spoke / replied" -> day number. The notes have no year: a date later than today belongs to last year. */
 function noteDay(line, today) {
