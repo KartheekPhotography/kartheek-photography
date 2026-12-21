@@ -56,7 +56,12 @@ export function quoteText({ name, event, date, total, discount, link }) {
     `*Total: ${inr(total)}*${discount > 0 ? ` (includes a special discount of ${inr(discount)})` : ""}`,
     "If you'd like to change anything or have any questions, just reply here. I'd be happy to help.", SIGN);
 }
-export function invoiceText({ name, event, stage, number, amount, due, balance, paid, settings, link }) {
+export function invoiceText({ name, event, stage, number, amount, due, balance, paid, settings, link, first, stageName }) {
+  /* First payment on a booking (usually the advance): the couple has just confirmed, so a warmer thank-you. */
+  if (paid && first) return join(`Hi ${firstName(name)},`,
+    `Thank you so much for confirming your ${ev(event)} with Kartheek Photography! 🎉 We've received your ${/advance/i.test(stageName || "") ? "advance payment" : "first payment"} of *${inr(amount)}*, and your date is now reserved with us.`,
+    `Here is your invoice #${number}:\n📄 ${link}` + (stage ? `\nFor: ${stage}` : "") + (balance > 0 ? `\nBalance remaining: ${inr(balance)}` : ""),
+    "We're truly excited to be part of your special day. We'll stay in touch as the dates come closer, and you can message me here anytime.", SIGN);
   if (paid) return join(`Hi ${firstName(name)},`,
     `Thank you! We've received your payment of *${inr(amount)}* for your ${ev(event)}. Here is your invoice #${number}:`,
     `📄 ${link}`, stage ? `For: ${stage}` : "", balance > 0 ? `Balance remaining: ${inr(balance)}` : "Your payment is now complete. Thank you so much!", SIGN);

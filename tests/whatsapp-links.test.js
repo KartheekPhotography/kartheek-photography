@@ -28,6 +28,10 @@ r = await call("POST", "wa", { kind: "reminder", id: bk, milestone_id: d.milesto
 r = await call("POST", "wa", { kind: "term", id: bk }); assert.ok(r.success, JSON.stringify(r)); res = await open(r.text.match(/doc\/(\S+)/)[1]); assert.equal(res.status, 200);
 const pay = await call("POST", `bookings/${bk}/payments`, { received_on: "2026-12-15", amount: 15000, mode: "UPI", milestone_id: d.milestones[0].id });
 r = await call("POST", "wa", { kind: "invoice", id: pay.invoice_id }); console.log(r.text); res = await open(r.text.match(/doc\/(\S+)/)[1]); assert.equal(res.status, 200);
+assert.match(r.text, /Thank you so much for confirming/); assert.match(r.text, /date is now reserved/);
+{ const pay2 = await call("POST", `bookings/${bk}/payments`, { received_on: "2026-12-20", amount: 5000, mode: "UPI" });
+  const r2 = await call("POST", "wa", { kind: "invoice", id: pay2.invoice_id }); console.log(r2.text);
+  assert.doesNotMatch(r2.text, /confirming/); assert.match(r2.text, /We've received your payment of/); }
 r = await call("POST", "wa", { kind: "drive", id: bk, links: ["https://drive.google.com/x"], note: "Album soon." }); console.log(r.text);
 await call("POST", "wa-log", { kind: "drive", id: bk, phone: "9014475877" });
 d = await call("GET", "bookings/" + bk); assert.ok(d.emails.some((e) => e.kind === "wa_drive"), "history"); assert.ok(d.emails.some((e) => e.kind === "wa_quote"), "quote history");

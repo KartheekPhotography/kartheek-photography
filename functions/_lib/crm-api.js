@@ -1104,7 +1104,10 @@ async function waComposeRaw(env, body) {
   if (kind === "invoice") {
     const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); if (!inv) return fail(404, "invoice_not_found");
     const b = await one(env, `SELECT event_type FROM bookings WHERE id=?`, inv.booking_id);
-    return ok({ phone: inv.billed_phone || "", name: inv.billed_name || "", text: invoiceText({ name: inv.billed_name, event: b?.event_type, stage: stageNote(await invoiceStage(env, inv)), number: inv.number, amount: inv.invoice_amount, due: inv.due_date, balance: inv.amount_due, paid: inv.status === "paid", settings: await getSettings(env), link: await signDoc(env, "i", id) }) });
+    const st = await invoiceStage(env, inv);
+    /* First payment recorded on this booking? (nothing received before it) */
+    const first = !!st && !(await one(env, `SELECT 1 AS x FROM payments WHERE booking_id=? AND id<>? AND (received_on < ? OR (received_on = ? AND COALESCE(created_at,'') < COALESCE(?,''))) LIMIT 1`, inv.booking_id, st.id, st.received_on, st.received_on, st.created_at));
+    return ok({ phone: inv.billed_phone || "", name: inv.billed_name || "", text: invoiceText({ first, stageName: st?.stage || "", name: inv.billed_name, event: b?.event_type, stage: stageNote(st), number: inv.number, amount: inv.invoice_amount, due: inv.due_date, balance: inv.amount_due, paid: inv.status === "paid", settings: await getSettings(env), link: await signDoc(env, "i", id) }) });
   }
   const d = await bookingDetail(env, id); if (!d) return fail(404, "booking_not_found");
   const c = d.client, event = d.booking.event_type;
