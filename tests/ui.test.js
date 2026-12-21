@@ -27,10 +27,10 @@ let pass = 0, fail = 0; const t = (n, ok, x = '') => { ok ? pass++ : fail++; con
   await page.waitForTimeout(50);
   t('back-to-top hides for photo lightbox', !(await topButton.evaluate(el => el.classList.contains('is-visible'))));
   await page.evaluate(() => document.querySelector('#lb').classList.remove('open'));
-  await page.waitForTimeout(50);
+  await page.waitForTimeout(700);   // the lightbox fades out first
   t('back-to-top returns after photo lightbox closes', await topButton.evaluate(el => el.classList.contains('is-visible')));
   await page.evaluate(() => document.querySelector('#vb').classList.add('open'));
-  await page.waitForTimeout(50);
+  await page.waitForTimeout(400);
   t('back-to-top hides for video popup', !(await topButton.evaluate(el => el.classList.contains('is-visible'))));
   await page.evaluate(() => document.querySelector('#vb').classList.remove('open'));
   await page.waitForTimeout(50);
@@ -45,18 +45,18 @@ let pass = 0, fail = 0; const t = (n, ok, x = '') => { ok ? pass++ : fail++; con
 
   // validation
   await page.click('#send');
-  t('inline errors, no popup', (await page.locator('#err li').count()) >= 4 && !(await page.locator('#qb.open').count()) && posts.length === 0);
+  t('inline errors, no popup', (await page.locator('#enqForm .field-error').count()) >= 4 && !(await page.locator('#qb.open').count()) && posts.length === 0);
 
   // fill
-  await page.fill('#name', 'Raghavi Reddy'); await page.fill('#phone', '9876543210'); await page.fill('#city', 'Hyderabad'); await page.check('#consent');
+  await page.fill('#name', 'Raghavi Reddy'); await page.fill('#phone', '9876543210'); await page.fill('#city', 'Hyderabad'); await page.fill('#email', 'raghavi@example.com'); await page.check('#consent');   // email is required now
   // Engagement: nothing preselected, message, compare
   await tick('engagement');
   t('engagement: nothing preselected', (await panel('engagement').locator('input:checked').count()) === 0);
   await page.click('#send');
-  t('engagement needs a choice', /coverage option for Engagement/.test(await page.locator('#err').innerText()));
-  await panel('engagement').locator('label:has-text("2 Persons")').click();
+  t('engagement needs a choice', /coverage option for Engagement/.test(await page.locator('#enqForm').innerText()));
+  await panel('engagement').locator('label:has-text("Essential")').click();
   t('2p message', /signature hybrid style by a 2-person team/.test(await panel('engagement').locator('[data-msg]').innerText()));
-  await panel('engagement').locator('label:has-text("4 Persons")').click();
+  await panel('engagement').locator('label:has-text("Signature")').click();
   t('4p message', /complimentary Drone coverage/.test(await panel('engagement').locator('[data-msg]').innerText()));
   await panel('engagement').locator('[data-compare]').click();
   t('4 compare opens', await page.locator('#cb.open').count() === 1 && /Highlights Video/.test(await page.locator('#cbody').innerText()));
@@ -81,8 +81,8 @@ let pass = 0, fail = 0; const t = (n, ok, x = '') => { ok ? pass++ : fail++; con
   await hc('groom');
   // prewedding both, reception 4, albums 100
   await tick('prewedding'); await panel('prewedding').locator('label:has(input[value=both])').click();
-  await tick('reception'); await panel('reception').locator('label:has-text("4 Persons")').click();
-  await tick('albums'); await panel('albums').locator('label:has-text("100 sheets")').click();
+  await tick('reception'); await panel('reception').locator('label:has-text("Signature")').click();
+  await tick('albums'); await panel('albums').locator('label:has-text("2 albums")').click();
   t('21 still no prices (all panels open)', !/₹|\d{2},\d{3}/.test(await page.locator('#enqForm').innerText()));
   await page.screenshot({ path: OUT + '/ui_form.png', fullPage: false });
 
@@ -141,7 +141,7 @@ let pass = 0, fail = 0; const t = (n, ok, x = '') => { ok ? pass++ : fail++; con
   await mp.goto(base); await mp.waitForSelector('#evBox .opt');
   await mp.fill('#name', 'Sai Kiran'); await mp.fill('#phone', '+91 98765 43210'); await mp.fill('#city', 'Vizag'); await mp.check('#consent');
   await mp.locator('#evBox label:has(input[data-ev=wedding])').click(); await mp.locator('#evBox label:has(input[data-ev=engagement])').click();
-  await mp.locator('.panel[data-ev=engagement] label:has-text("2 Persons")').click();
+  await mp.locator('.panel[data-ev=engagement] label:has-text("Essential")').click();
   await mp.locator('.panel[data-ev=engagement] [data-compare]').click(); await mp.waitForTimeout(200); await mp.screenshot({ path: OUT + '/ui_mobile_compare.png' }); await mp.click('#cbclose');
   await mp.click('#dateBtn'); await mp.waitForSelector('#dpop:not([hidden])'); await mp.screenshot({ path: OUT + '/ui_mobile_calendar.png' }); await mp.keyboard.press('Escape');
   await mp.locator('#send').scrollIntoViewIfNeeded(); await mp.screenshot({ path: OUT + '/ui_mobile_form.png' });
