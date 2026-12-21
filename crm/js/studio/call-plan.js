@@ -11,8 +11,8 @@ export const CALL_WINDOW_DAYS = 10;   // days after the last real conversation (
 export const CALL_REST_DAYS = 2;      // after a logged conversation, wait this long before it shows again
 
 const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
-const TALK = /Spoke on call|Spoke \/ replied|After a call|Met in person/i;   // you spoke on the phone or met (a WhatsApp enquiry alone does not count)
-const MET = /Met in person/i;
+const TALK = /Spoke on call|Spoke \/ replied|After a call|Met in person/;   // a call or a meeting (case-sensitive: done reminders write these words in lowercase on purpose)
+const MET = /Met in person/;
 const FOLLOW = /Follow-up \d/;
 const REACT = /Built again|Quote built again/i;   // they came back and changed the quote: not a talk, but not silence either
 const BUD = { "1-1.5": 150000, "1.5-2": 200000, "2-2.5": 250000, "2.5-3": 300000, "3+": Infinity };

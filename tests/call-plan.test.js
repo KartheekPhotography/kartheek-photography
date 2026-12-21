@@ -38,6 +38,10 @@ ok("the new Spoke on call note counts; a WhatsApp enquiry alone does not", () =>
   assert.equal(scoreLead({ ...l, follow_up_notes: "19 Dec: Note – Spoke on call" }, T).call, true);
   assert.equal(scoreLead({ ...l, follow_up_notes: "19 Dec: Enquiry – WhatsApp" }, T).call, false);
 });
+ok("a done reminder that mentions 'spoke on call' (lowercased) is not a conversation", () => {
+  const r = scoreLead({ ...base, lead_status: "Negotiation", download_count: 1, follow_up_notes: "21 Dec: Reminder done – 6 pm call · she said spoke on call with dad" }, T);
+  assert.equal(r.call, false);
+});
 ok("booked / lost leads are skipped", () => {
   assert.equal(scoreLead({ ...base, lead_status: "Booked" }, T), null);
   assert.equal(scoreLead({ ...base, booking_id: 5 }, T), null);

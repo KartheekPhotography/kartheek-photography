@@ -107,6 +107,18 @@ t("a tap on the number (Call – Called) after a quote is not a reply", replied(
 { const st = await metaStatus(env); const one = st.leads.find((x) => x.session_id === "SES-META0001");
   t("check page shows token, sent events and Meta's reply", st.token === true && one && one.sent.QualifiedLead && one.meta_reply.QualifiedLead && one.meta_reply.QualifiedLead.ok === true, one); }
 
+// 8d. Booked from the status list: the booking is made automatically and Purchase carries its value (never ₹0)
+await patch("SES-META0003", { lead_status: "Booked" });
+{ const pu = meta.filter((m) => m.body.data[0].event_id === "purchase-SES-META0003");
+  t("Booked from the list -> one Purchase with a value above 0", pu.length === 1 && pu[0].body.data[0].custom_data.value > 0, pu.map((x) => x.body.data[0].custom_data)); }
+// a Booked lead whose value is missing waits (the guard), then sends once the value is there
+await db.prepare(`UPDATE lead_crm SET lead_status='Booked', booking_value=NULL WHERE session_id='SES-META0002'`).run();
+await db.prepare(`DELETE FROM crm_settings WHERE key='meta_sent:SES-META0002:Purchase'`).run();
+const pb = meta.length; await syncMetaEvents(env, { force: true });
+t("no value -> no Purchase (no ₹0 sale)", !meta.slice(pb).some((m) => m.body.data[0].event_name === "Purchase"));
+await db.prepare(`UPDATE lead_crm SET booking_value=120000 WHERE session_id='SES-META0002'`).run(); await syncMetaEvents(env, { force: true });
+t("value back -> Purchase sent", meta.slice(pb).some((m) => m.body.data[0].event_id === "purchase-SES-META0002" && m.body.data[0].custom_data.value === 120000));
+
 // 9. leads without a website visit (manual enquiries) are left alone
 await db.prepare(`INSERT INTO quote_sessions (session_id, customer_name, customer_phone, first_seen_at, last_activity_at, updated_at) VALUES ('MANUAL-1','X','9111111111',datetime('now'),datetime('now'),datetime('now'))`).run().catch(() => {});
 await db.prepare(`INSERT INTO lead_crm (session_id, lead_status) VALUES ('MANUAL-1','Booked')`).run().catch(() => {});

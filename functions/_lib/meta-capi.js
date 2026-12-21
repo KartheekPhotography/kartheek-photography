@@ -212,7 +212,8 @@ export async function syncMetaEvents(env, { force = false, fetchImpl } = {}) {
     const st = r.lead_status;
     const wants = [];
     if ((st === "Booked" || (st === "Negotiation" && replied(r.notes))) && !done.has("QualifiedLead")) wants.push("QualifiedLead");
-    if (st === "Booked" && !done.has("Purchase")) wants.push("Purchase");
+    /* Purchase waits for the booking value (it is filled in when the booking is made), so Meta never gets a ₹0 sale. */
+    if (st === "Booked" && !done.has("Purchase") && Number(r.booking_value) > 0) wants.push("Purchase");
     for (const ev of wants) {
       if (!(await claim(env, sid, ev))) continue;
       try {
@@ -249,11 +250,11 @@ export async function metaStatus(env) {
   const ids = Object.keys(by);
   const leads = [];
   for (const sid of ids) {
-    const l = await env.DB.prepare(`SELECT qs.customer_name AS name, lc.lead_status AS status, lc.follow_up_notes AS notes FROM quote_sessions qs LEFT JOIN lead_crm lc ON lc.session_id=qs.session_id WHERE qs.session_id=?`).bind(sid).first().catch(() => null);
+    const l = await env.DB.prepare(`SELECT qs.customer_name AS name, lc.lead_status AS status, lc.follow_up_notes AS notes, lc.booking_value FROM quote_sessions qs LEFT JOIN lead_crm lc ON lc.session_id=qs.session_id WHERE qs.session_id=?`).bind(sid).first().catch(() => null);
     if (!l) continue;
     const st = l.status || "New";
     leads.push({ session_id: sid, name: l.name, status: st, recorded: by[sid].at ? new Date(by[sid].at).toISOString().slice(0, 16) : null, from_ad: by[sid].from_ad, campaign: by[sid].utm,
-      should_send: [...((st === "Booked" || (st === "Negotiation" && replied(l.notes))) ? ["QualifiedLead"] : []), ...(st === "Booked" ? ["Purchase"] : [])],
+      should_send: [...((st === "Booked" || (st === "Negotiation" && replied(l.notes))) ? ["QualifiedLead"] : []), ...(st === "Booked" && Number(l.booking_value) > 0 ? ["Purchase"] : [])],
       sent: by[sid].sent, meta_reply: by[sid].reply });
   }
   leads.sort((a, b) => String(b.recorded || "").localeCompare(String(a.recorded || "")));
