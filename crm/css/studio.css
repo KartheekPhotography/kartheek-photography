@@ -618,3 +618,8 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 .remr .remt{flex-direction:row;align-items:baseline;gap:8px;min-width:0;padding-top:0}
 @media (max-width:640px){.remr{align-items:flex-start}.remr .remt{flex-basis:100%}.remr .rema{width:100%;justify-content:flex-end}}
 @media (min-width:641px){.remr .remt{width:170px;flex:none}}
+
+/* One button language (Dec 2026): solid cream = the one main action of a popup or form; outlined pill = every other text button;
+   round outline = icon-only buttons; round soft badge = numbers and status icons (not buttons). */
+.dot-ic{border-radius:50%}
+.remdone{color:var(--amber,#e0a96d);border-color:rgba(224,169,109,.45)}
