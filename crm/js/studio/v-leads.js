@@ -291,8 +291,10 @@ const srcOf = (x) => (x.channel && x.channel !== "website" ? [x.channel, CH[x.ch
 /* Leads you added yourself (New enquiry): where they came from can be changed by tapping the tag. */
 const manualLead = (x) => String(x.session_id || "").startsWith("m-") && x.channel && x.channel !== "website";
 const chTag = (x) => { const [k, t] = srcOf(x); return `<span class="srctag ch-${esc(k)}">${esc(t)}</span>`; };
-function waLink(l, text, num) { const n = String(num || ph(l)).replace(/\D/g, "").slice(-10); return `https://wa.me/91${n}${text ? "?text=" + encodeURIComponent(text) : ""}`; }
-const fmtPh = (v) => { const d = String(v || "").replace(/\D/g, "").slice(-10); return d.length === 10 ? d.slice(0, 5) + " " + d.slice(5) : String(v || ""); };
+/* WhatsApp number: Indian → 91 + 10 digits; a number saved with another country code (+1…) is used as it is (Dec 2026). */
+export const waDigits = (p) => { const s = String(p || "").trim(), d = s.replace(/\D/g, ""); return s.startsWith("+") && !d.startsWith("91") ? d : "91" + d.slice(-10); };
+function waLink(l, text, num) { return `https://wa.me/${waDigits(num || ph(l))}${text ? "?text=" + encodeURIComponent(text) : ""}`; }
+const fmtPh = (v) => { const s = String(v || "").trim(); if (s.startsWith("+") && !s.startsWith("+91")) return s; const d = s.replace(/\D/g, "").slice(-10); return d.length === 10 ? d.slice(0, 5) + " " + d.slice(5) : s; };
 const who = (c) => c.name || (c.who === "couple" ? "Couple" : "Family");
 /* Retry any contact log that did not reach the server (the phone left the app for WhatsApp before it finished). */
 async function flushPending() {

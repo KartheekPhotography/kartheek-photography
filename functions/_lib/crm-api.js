@@ -9,7 +9,8 @@ import { standardStages, splitByPct, termStages, detectCase, STAGES } from "./te
 import pdf from "./pdf.js";
 import { buildCatalog, termsFor } from "./catalog.js";
 import { notify, getPrefs, setPrefs, runReminders } from "./notify.js";
-import { normPhone, normEmail } from "./lead-match.js";
+import { normEmail } from "./lead-match.js";
+import { cleanPhone, phoneValid } from "./phone.js";
 import { runWordingUpdate } from "./wording-v2.js";
 import { signDoc, quoteText, invoiceText, reminderText, termText, driveText, eventsLabel, firstName } from "./wa.js";
 import { syncInBackground, syncMetaEvents, metaStatus } from "./meta-capi.js";
@@ -1359,7 +1360,8 @@ export async function bookFromSession(env, sessionId, { quoteId = "", title = ""
 /* Enquiries logged by hand, and each couple's contact numbers/emails  */
 /* ------------------------------------------------------------------ */
 const CHANNELS = { instagram: "Instagram", whatsapp: "WhatsApp", call: "Call", referral: "Referral", inperson: "Met in person" };
-const phoneOk = (v) => normPhone(v).length === 10;
+const phoneOk = (v) => phoneValid(v);   /* Indian 10 digits, or + and a country code (Dec 2026) */
+const PHONE_MSG = "Enter a 10-digit number, or + and the country code for other countries.";
 const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || "").trim());
 const isManual = (sid) => String(sid || "").startsWith("m-");
 const addDays2 = (n) => new Date(Date.now() + 5.5 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
@@ -1371,12 +1373,12 @@ async function createEnquiry(env, body) {
   if (!name) return fail(400, "name_required", "Enter the couple's name.");
   if (!channel) return fail(400, "channel_required", "Choose where they contacted you.");
   const phone = text(body.phone, 30), email = text(body.email, 160).toLowerCase(), city = text(body.location, 160), eventDate = isoDate(body.event_date);
-  if (phone && !phoneOk(phone)) return fail(400, "bad_phone", "Phone number needs 10 digits.");
+  if (phone && !phoneOk(phone)) return fail(400, "bad_phone", PHONE_MSG);
   if (email && !emailOk(email)) return fail(400, "bad_email", "Enter a valid email.");
   const sid = "m-" + uid(), now = nowText();
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO quote_sessions (session_id, customer_name, customer_phone, customer_email, event_location, first_seen_at, last_activity_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(sid, name, phone ? normPhone(phone) : "", email || null, city, now, now, now, now),
+      .bind(sid, name, phone ? cleanPhone(phone) : "", email || null, city, now, now, now, now),
     /* someone you met in person starts at Negotiation, contacted today, follow-up in 3 days */
     channel === "inperson"
       ? env.DB.prepare(`INSERT INTO lead_crm (session_id, lead_status, channel, last_contacted_date, next_follow_up, follow_up_notes, updated_at) VALUES (?, 'Negotiation', ?, ?, ?, ?, ?)`)
@@ -1402,15 +1404,15 @@ async function contactsOf(env, sid) {
   const lc = await one(env, `SELECT channel, main_phone, main_email FROM lead_crm WHERE session_id=?`, sid).catch(() => null);
   const manual = isManual(sid);
   const web = { phone: new Set(), email: new Set() };
-  if (normPhone(s.customer_phone)) web.phone.add(normPhone(s.customer_phone));
+  if (cleanPhone(s.customer_phone)) web.phone.add(cleanPhone(s.customer_phone));
   if (normEmail(s.customer_email)) web.email.add(normEmail(s.customer_email));
   for (const q of await all(env, `SELECT customer_phone, customer_email FROM quotes WHERE session_id=? ORDER BY updated_at DESC`, sid)) {
-    if (normPhone(q.customer_phone)) web.phone.add(normPhone(q.customer_phone)); if (normEmail(q.customer_email)) web.email.add(normEmail(q.customer_email)); }
+    if (cleanPhone(q.customer_phone)) web.phone.add(cleanPhone(q.customer_phone)); if (normEmail(q.customer_email)) web.email.add(normEmail(q.customer_email)); }
   const extra = await all(env, `SELECT * FROM lead_contacts WHERE session_id=? ORDER BY created_at`, sid).catch(() => []);
   const out = { session_id: sid, name: s.customer_name, channel: lc?.channel || null, manual, phones: [], emails: [], previous: [] };
-  const mainP = normPhone(lc?.main_phone) || normPhone(s.customer_phone), mainE = normEmail(lc?.main_email) || normEmail(s.customer_email);
+  const mainP = cleanPhone(lc?.main_phone) || cleanPhone(s.customer_phone), mainE = normEmail(lc?.main_email) || normEmail(s.customer_email);
   const base = (kind, v, first) => ({ id: `base-${kind}-${v}`, kind, value: v, who: "couple", name: s.customer_name, locked: !manual, origin: manual ? "enquiry" : "website", first });
-  [...web.phone].forEach((v, i) => out.phones.push(base("phone", v, i === 0 && normPhone(s.customer_phone) === v)));
+  [...web.phone].forEach((v, i) => out.phones.push(base("phone", v, i === 0 && cleanPhone(s.customer_phone) === v)));
   [...web.email].forEach((v, i) => out.emails.push(base("email", v, i === 0 && normEmail(s.customer_email) === v)));
   for (const c of extra) {
     const row = { id: c.id, kind: c.kind, value: c.value, who: c.who || "family", name: c.name || "", locked: false, origin: "added", added_on: String(c.created_at || "").slice(0, 10), removed_on: c.removed_at ? String(c.removed_at).slice(0, 10) : null };
@@ -1435,8 +1437,8 @@ async function contactsRoute(env, m, sid, cid, action, body) {
   const now = nowText();
   if (m === "POST" && !cid) {   // add a number or email
     const kind = body.kind === "email" ? "email" : "phone";
-    const v = kind === "phone" ? normPhone(body.value) : normEmail(body.value);
-    if (kind === "phone" ? !phoneOk(v) : !emailOk(v)) return fail(400, kind === "phone" ? "bad_phone" : "bad_email", kind === "phone" ? "Phone number needs 10 digits." : "Enter a valid email.");
+    const v = kind === "phone" ? cleanPhone(body.value) : normEmail(body.value);
+    if (kind === "phone" ? !phoneOk(v) : !emailOk(v)) return fail(400, kind === "phone" ? "bad_phone" : "bad_email", kind === "phone" ? PHONE_MSG : "Enter a valid email.");
     const cur = await contactsOf(env, sid);
     if ([...cur.phones, ...cur.emails].some((r) => r.value === v)) return fail(409, "already_there", "That one is already saved for this couple.");
     const old = cur.previous.find((r) => r.value === v);
@@ -1448,7 +1450,7 @@ async function contactsRoute(env, m, sid, cid, action, body) {
     return ok({ contacts: await contactsOf(env, sid) });
   }
   if (m === "POST" && cid === "main") {   // make this the main number / email
-    const kind = body.kind === "email" ? "email" : "phone", v = kind === "phone" ? normPhone(body.value) : normEmail(body.value);
+    const kind = body.kind === "email" ? "email" : "phone", v = kind === "phone" ? cleanPhone(body.value) : normEmail(body.value);
     const cur = await contactsOf(env, sid);
     if (!(kind === "phone" ? cur.phones : cur.emails).some((r) => r.value === v)) return fail(404, "contact_not_found");
     await run(env, `UPDATE lead_crm SET ${kind === "phone" ? "main_phone" : "main_email"}=?, updated_at=? WHERE session_id=?`, v, now, sid);
@@ -1458,9 +1460,9 @@ async function contactsRoute(env, m, sid, cid, action, body) {
   }
   if (m === "PATCH" && cid === "base") {   // an enquiry you logged: change its own number / email (the old one is kept under Previous)
     if (!isManual(sid)) return fail(403, "locked", "The number and email the couple typed on the website can't be changed. Add another one instead.");
-    const kind = body.kind === "email" ? "email" : "phone", v = kind === "phone" ? normPhone(body.value) : normEmail(body.value);
-    if (v && (kind === "phone" ? !phoneOk(v) : !emailOk(v))) return fail(400, kind === "phone" ? "bad_phone" : "bad_email", kind === "phone" ? "Phone number needs 10 digits." : "Enter a valid email.");
-    const oldV = kind === "phone" ? normPhone(s.customer_phone) : normEmail(s.customer_email);
+    const kind = body.kind === "email" ? "email" : "phone", v = kind === "phone" ? cleanPhone(body.value) : normEmail(body.value);
+    if (v && (kind === "phone" ? !phoneOk(v) : !emailOk(v))) return fail(400, kind === "phone" ? "bad_phone" : "bad_email", kind === "phone" ? PHONE_MSG : "Enter a valid email.");
+    const oldV = kind === "phone" ? cleanPhone(s.customer_phone) : normEmail(s.customer_email);
     if (oldV === v) return ok({ contacts: await contactsOf(env, sid) });
     const st = [env.DB.prepare(`UPDATE quote_sessions SET ${kind === "phone" ? "customer_phone" : "customer_email"}=?, updated_at=? WHERE session_id=?`).bind(kind === "phone" ? v : (v || null), now, sid)];
     if (oldV) st.push(env.DB.prepare(`INSERT INTO lead_contacts (id, session_id, kind, value, who, name, removed_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'couple', 'Replaced', ?, ?, ?)`).bind(uid(), sid, kind, oldV, now, now, now));

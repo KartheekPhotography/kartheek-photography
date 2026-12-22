@@ -1,6 +1,6 @@
 import { api, register, setHead, go, act, pdf, S, errMsg, route } from "./core.js";
 import { openOnce, mvBtns, flip, $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, donutSvg, ringSvg, toast, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, inRange, dvShut } from "./ui.js";
-import { bookCard } from "./v-leads.js";
+import { bookCard, waDigits } from "./v-leads.js";
 import { wordingFor, fillTerms, inr as tinr, pctText } from "./term-words.js";
 import { firstName } from "./names.js";
 import { pickerHtml, wirePicker, uploadProofs, openViewer, openAll, proofUrl } from "./proofs.js";
@@ -42,21 +42,21 @@ register("bookings", async ({ parts }) => {
 /* ================= BOOKING DETAIL ================= */
 /* WhatsApp: opens a pre-filled chat (wa.me can't attach files, so PDFs are downloaded and attached by hand). */
 export function waCompose({ phone, name, text, title = "WhatsApp" }) {
-  const n = String(phone || "").replace(/\D/g, "").slice(-10);
-  if (n.length < 10) return toast("No valid phone number on file — add one under Edit first.", true);
+  const n = waDigits(phone);
+  if (n.startsWith("91") ? n.length !== 12 : n.length < 8) return toast("No valid phone number on file — add one under Edit first.", true);
   formModal({ title, kicker: name || "Client", submit: "Open WhatsApp", fields: [{ name: "text", label: "Message", type: "textarea", full: true, required: true }], values: { text },
-    onSubmit: async (v) => { window.open(`https://wa.me/91${n}?text=${encodeURIComponent(v.text)}`, "_blank", "noopener"); } });
+    onSubmit: async (v) => { window.open(`https://wa.me/${n}?text=${encodeURIComponent(v.text)}`, "_blank", "noopener"); } });
 }
 /* WhatsApp with the CRM's ready message: the couple's name, the details and a secure link to the PDF.
    You can edit the text; "Open WhatsApp" opens their chat with it filled in, you press Send.
    It is then listed with the emails (and a quotation / invoice counts as sent). */
 export async function waSend({ kind, id, label = "", milestone_id, links, note, events, content, deliverable_ids, title, after }) {
   let r; try { r = await api.post("/wa", { kind, id, milestone_id, links, note, events, content }); } catch (e) { return toast(errMsg(e), true); }
-  const n = String(r.phone || "").replace(/\D/g, "").slice(-10);
-  if (n.length < 10) return toast("No valid phone number on file — add one under Edit first.", true);
+  const n = waDigits(r.phone);
+  if (n.startsWith("91") ? n.length !== 12 : n.length < 8) return toast("No valid phone number on file — add one under Edit first.", true);
   formModal({ title: title || "WhatsApp", kicker: r.name || "Client", submit: "Open WhatsApp", fields: [{ name: "text", label: "Message (you can edit it)", type: "textarea", full: true, required: true }], values: { text: r.text },
     onOpen: (form) => { const t = form.elements.text; t.style.minHeight = "300px"; },
-    onSubmit: async (v) => { window.open(`https://wa.me/91${n}?text=${encodeURIComponent(v.text)}`, "_blank", "noopener");
+    onSubmit: async (v) => { window.open(`https://wa.me/${n}?text=${encodeURIComponent(v.text)}`, "_blank", "noopener");
       api.post("/wa-log", { kind, id, phone: n, label, deliverable_ids }).then(() => after?.()).catch(() => {}); } });
 }
 /* Stage popups: the term sheet sentence is shown finished, with the real ₹ and %, under "On the term sheet".

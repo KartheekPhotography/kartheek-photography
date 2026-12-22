@@ -104,7 +104,12 @@
      10 digits → as typed · 11 starting 0 → drop the 0 · 12 starting 91 → drop the country code ·
      13 starting 091 / 14 starting 0091 → drop those. Anything else is returned as typed and fails validation. */
   function normalizeMobile(v) {
-    const d = String(v || '').replace(/\D/g, '');
+    const raw = String(v || '').trim(), d = raw.replace(/\D/g, '');
+    /* Another country (Dec 2026): starts with + (or 00) and a country code other than 91 → saved as +<code><number>, e.g. +16175136465 */
+    if (/^(\+|00)/.test(raw)) {
+      const intl = raw.startsWith('+') ? d : d.slice(2);
+      if (!intl.startsWith('91') && /^[1-9]\d{7,14}$/.test(intl)) return '+' + intl;
+    }
     if (d.length === 10) return d;
     if (d.length === 11 && d.startsWith('0')) return d.slice(1);
     if (d.length === 12 && d.startsWith('91')) return d.slice(2);
@@ -112,7 +117,8 @@
     if (d.length === 14 && d.startsWith('0091')) return d.slice(4);
     return d;
   }
-  const isMobile = (v) => /^[6-9]\d{9}$/.test(normalizeMobile(v));
+  const isMobile = (v) => { const n = normalizeMobile(v); return /^[6-9]\d{9}$/.test(n) || /^\+[1-9]\d{7,14}$/.test(n); };
+  const looksForeign = (v) => /^\s*(\+|00)/.test(String(v || '')) && !/^\s*(\+|00)\s*9\s*1/.test(String(v || ''));
 
   /* Validation (spec 3.4). Returns a list of messages; empty = valid. */
   function validate(client, sel) {
@@ -120,7 +126,7 @@
     if (!String(client.name || '').trim()) errs.push({ field: 'name', msg: 'Please tell us your name.' });
     else if (!/^[\p{L}\p{M}][\p{L}\p{M} .’'-]*$/u.test(String(client.name).trim())) errs.push({ field: 'name', msg: 'Please enter your name using letters only.' });
     if (!String(client.phone || '').trim()) errs.push({ field: 'phone', msg: 'Please enter your contact number so we can reach you.' });
-    else if (!isMobile(client.phone)) errs.push({ field: 'phone', msg: 'Please check your mobile number (an Indian number, 10 digits). Living abroad? Share a family member\'s Indian number, or WhatsApp us on 83749 67795.' });
+    else if (!isMobile(client.phone)) errs.push({ field: 'phone', msg: looksForeign(client.phone) ? 'Please check the number, including the country code (for example +1 617 513 6465).' : 'Please check your mobile number: 10 digits for India. Outside India? Start with + and your country code.' });
     if (!String(client.city || '').trim()) errs.push({ field: 'city', msg: 'Please enter your city or venue.' });
     else if (!/^[\p{L}\p{M}][\p{L}\p{M} .,’'-]*$/u.test(String(client.city).trim())) errs.push({ field: 'city', msg: 'Please enter the city or venue using letters only.' });
     if (!String(client.email || '').trim()) errs.push({ field: 'email', msg: 'Please enter your email address.' });

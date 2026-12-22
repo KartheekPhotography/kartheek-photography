@@ -60,6 +60,8 @@ const pickBudget = async (page) => { const b = page.locator('#budget label:has(i
   t('email is required', /email address/i.test(await page.locator('#enqForm').innerText()));
   await page.fill('#phone', '0 12345 67890'); await page.click('#send');
   t('wrong number: clear message, nothing sent', /check your mobile number/i.test(await page.locator('#enqForm').innerText()) && api.quote.length === 0);
+  await page.fill('#phone', '+1 (617) 513-6465'); await page.locator('#phone').blur();
+  t('US number typed with brackets and dashes becomes +16175136465', (await page.inputValue('#phone')) === '+16175136465', await page.inputValue('#phone'));
 
   await page.fill('#name', 'Raghavi Reddy'); await page.fill('#phone', '9876543210'); await page.fill('#city', 'Hyderabad'); await page.fill('#email', 'raghavi@example.com'); await page.check('#consent');
 

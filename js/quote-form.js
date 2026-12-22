@@ -110,9 +110,9 @@
   const cleanName = value => value.replace(/[^\p{L}\p{M} .’'-]/gu, '').replace(/\s{2,}/g, ' ');
   nameInput.addEventListener('input', () => { const v=cleanName(nameInput.value); if(v!==nameInput.value) nameInput.value=v; });
   cityInput.addEventListener('input', () => { const v=cleanName(cityInput.value).replace(/[^\p{L}\p{M} .,’'-]/gu, ''); if(v!==cityInput.value) cityInput.value=v; });
-  /* Typing / autofill like +91 98765 43210 or 0 98765 43210 is allowed (up to 14 digits); it becomes the 10-digit number when they leave the box. */
-  phoneInput.addEventListener('input', () => { let v = phoneInput.value.replace(/[^\d+ ()-]/g, ''); while (v.replace(/\D/g, '').length > 14) v = v.slice(0, -1); phoneInput.value = v; });
-  phoneInput.addEventListener('blur', () => { const n = Pricing.normalizeMobile(phoneInput.value); if (/^[6-9]\d{9}$/.test(n)) phoneInput.value = n; });
+  /* Typing / autofill like +91 98765 43210 or 0 98765 43210 is allowed; it becomes the 10-digit number when they leave the box. Other countries: + and the code (up to 15 digits). */
+  phoneInput.addEventListener('input', () => { let v = phoneInput.value.replace(/[^\d+ ()-]/g, ''); while (v.replace(/\D/g, '').length > 15) v = v.slice(0, -1); phoneInput.value = v; });
+  phoneInput.addEventListener('blur', () => { const n = Pricing.normalizeMobile(phoneInput.value); if (Pricing.isMobile(n)) phoneInput.value = n; });
   emailInput.addEventListener('input', () => { emailInput.value=emailInput.value.trim().toLowerCase(); });
   // Expand the Instagram QR in a matching site modal.
   const qrModal=$('#qrModal'), qrOpen=$('#qrOpen'), qrClose=$('#qrClose');
