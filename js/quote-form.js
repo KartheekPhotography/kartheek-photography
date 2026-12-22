@@ -104,13 +104,15 @@
   }
   /* "raghavi reddy" -> "Raghavi Reddy" (first letter of each word; the rest is left as typed) */
   const titleCase = s => s.trim().replace(/\s+/g, ' ').replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase());
-  const getClient = () => ({ name: titleCase($('#name').value), phone: $('#phone').value.trim(), email: $('#email').value.trim().toLowerCase(), city: titleCase($('#city').value) });
+  const getClient = () => ({ name: titleCase($('#name').value), phone: Pricing.normalizeMobile($('#phone').value), email: $('#email').value.trim().toLowerCase(), city: titleCase($('#city').value) });
   // Restrict personal details at input time, and validate again before building.
   const nameInput = $('#name'), cityInput = $('#city'), phoneInput = $('#phone'), emailInput = $('#email');
   const cleanName = value => value.replace(/[^\p{L}\p{M} .’'-]/gu, '').replace(/\s{2,}/g, ' ');
   nameInput.addEventListener('input', () => { const v=cleanName(nameInput.value); if(v!==nameInput.value) nameInput.value=v; });
   cityInput.addEventListener('input', () => { const v=cleanName(cityInput.value).replace(/[^\p{L}\p{M} .,’'-]/gu, ''); if(v!==cityInput.value) cityInput.value=v; });
-  phoneInput.addEventListener('input', () => { phoneInput.value=phoneInput.value.replace(/\D/g, '').slice(0,10); });
+  /* Typing / autofill like +91 98765 43210 or 0 98765 43210 is allowed (up to 14 digits); it becomes the 10-digit number when they leave the box. */
+  phoneInput.addEventListener('input', () => { let v = phoneInput.value.replace(/[^\d+ ()-]/g, ''); while (v.replace(/\D/g, '').length > 14) v = v.slice(0, -1); phoneInput.value = v; });
+  phoneInput.addEventListener('blur', () => { const n = Pricing.normalizeMobile(phoneInput.value); if (/^[6-9]\d{9}$/.test(n)) phoneInput.value = n; });
   emailInput.addEventListener('input', () => { emailInput.value=emailInput.value.trim().toLowerCase(); });
   // Expand the Instagram QR in a matching site modal.
   const qrModal=$('#qrModal'), qrOpen=$('#qrOpen'), qrClose=$('#qrClose');

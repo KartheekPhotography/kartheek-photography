@@ -36,7 +36,9 @@ export async function onRequestPost(context) {
     const action = body.action || "save";
     const client = body.client || {};
     const name = asText(client.name, 120);
-    const phone = asText(client.phone, 30);
+    /* same cleanup as the form (js/quote-pricing.js normalizeMobile): +91 / 0 / 0091 in front → the 10-digit number */
+    const phone = ((v) => { const d = String(v || "").replace(/\D/g, ""); if (d.length === 11 && d[0] === "0") return d.slice(1); if (d.length === 12 && d.startsWith("91")) return d.slice(2);
+      if (d.length === 13 && (d.startsWith("091") || d.startsWith("910"))) return d.slice(3); if (d.length === 14 && d.startsWith("0091")) return d.slice(4); return d.length === 10 ? d : asText(v, 30); })(asText(client.phone, 30));
     const city = asText(client.city, 160);
     const email = asText(client.email, 254).toLowerCase();
     const eventDate = asText(body.eventDate, 30);

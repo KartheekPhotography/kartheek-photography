@@ -166,10 +166,10 @@ async function sendLead(env, sid, c, rec, fetchImpl) {
 let lastSync = 0;
 /* "Good lead" for Meta means the couple actually responded. Sending a quotation from the CRM moves the lead
    to Negotiation (for your follow-ups), but on its own that isn't a reply, so Meta isn't told until you log
-   one: Spoke / replied, a call, Met in person, Confirm your date, or Booked. A lead you moved to Negotiation
+   one: Spoke / replied, a call, Met in person, or Booked (the first payment). A lead you moved to Negotiation
    by hand (no quotation sent from the CRM) still counts, as before. */
 /* "Call – Called" is not a reply (Dec 2026): tapping the number only opens the dialer, the call may not be answered. */
-export const REPLY = /Spoke \/ replied|Spoke on call|After a call|Met in person|Nice meeting you|Follow-up after meeting|Confirm your date/;
+export const REPLY = /Spoke \/ replied|Spoke on call|After a call|Met in person|Nice meeting you|Follow-up after meeting/;   /* "Confirm your date" (asking for the advance) no longer counts (Dec 2026): the first payment = Booked tells Meta */
 const QUOTE_SENT = /Quotation( v\d+)? sent (on WhatsApp|by email)/;
 export function replied(notes) { const n = String(notes || ""); return REPLY.test(n) || !QUOTE_SENT.test(n); }
 /* Good lead for Meta (Dec 2026): Booked; or in Negotiation with a reply (above); or you spoke on a call / met them,

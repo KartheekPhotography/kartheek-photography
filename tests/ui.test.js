@@ -58,6 +58,8 @@ const pickBudget = async (page) => { const b = page.locator('#budget label:has(i
   await page.click('#send');
   t('inline errors, no popup, nothing sent', (await page.locator('#enqForm .field-error').count()) >= 5 && !(await page.locator('#qb.open').count()) && api.quote.length === 0);
   t('email is required', /email address/i.test(await page.locator('#enqForm').innerText()));
+  await page.fill('#phone', '0 12345 67890'); await page.click('#send');
+  t('wrong number: clear message, nothing sent', /check your mobile number/i.test(await page.locator('#enqForm').innerText()) && api.quote.length === 0);
 
   await page.fill('#name', 'Raghavi Reddy'); await page.fill('#phone', '9876543210'); await page.fill('#city', 'Hyderabad'); await page.fill('#email', 'raghavi@example.com'); await page.check('#consent');
 
@@ -168,15 +170,16 @@ const pickBudget = async (page) => { const b = page.locator('#budget label:has(i
 
   /* phone */
   const m = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  const mp = await m.newPage(); mp.on('pageerror', e => errors.push(e.message)); await mp.route(BLOCK, r => r.abort()); await mockApi(mp, { quote: [], pdf: [], enquiry: [] });
+  const mp = await m.newPage(); mp.on('pageerror', e => errors.push(e.message)); await mp.route(BLOCK, r => r.abort()); const mApi = { quote: [], pdf: [], enquiry: [] }; await mockApi(mp, mApi);
   await mp.goto(base); await mp.waitForSelector('#evBox .opt');
-  await mp.fill('#name', 'Sai Kiran'); await mp.fill('#phone', '9876543210'); await mp.fill('#city', 'Vizag'); await mp.fill('#email', 's@example.com'); await mp.check('#consent');
+  await mp.fill('#name', 'Sai Kiran'); await mp.fill('#phone', '+91 98765 43210'); /* phone autofill style */ await mp.fill('#city', 'Vizag'); await mp.fill('#email', 's@example.com'); await mp.check('#consent');
   await mp.locator('#evBox label:has(input[data-ev=wedding])').click(); await mp.locator('#evBox label:has(input[data-ev=engagement])').click();
   await mp.locator('.panel[data-ev=engagement] label:has-text("Essential")').click();
   await pickDate(mp); await pickBudget(mp);
   await mp.locator('#send').scrollIntoViewIfNeeded(); await mp.screenshot({ path: OUT + '/ui_mobile_form.png' });
   await mp.click('#send'); await mp.waitForSelector('#qb.open #qview canvas', { timeout: 20000 });
   await mp.waitForTimeout(500); await mp.screenshot({ path: OUT + '/ui_mobile_popup.png' });
+  t('phone: +91 autofill accepted and saved as the 10-digit number', JSON.stringify(mApi.quote.at(-1).client.phone) === '"9876543210"', JSON.stringify(mApi.quote.at(-1) && mApi.quote.at(-1).client));
   t('phone: popup renders, no sideways scrolling', await mp.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
 
   t('no page errors', errors.length === 0, errors.join(' | '));

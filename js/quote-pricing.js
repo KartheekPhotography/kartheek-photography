@@ -99,13 +99,28 @@
     return v.length <= 254 && EMAIL_RE.test(v);
   }
 
+  /* Indian mobile number from whatever the couple typed or their phone autofilled (Dec 2026).
+     Decided by the number of digits, never by how it starts, so a real number beginning 91… is never changed:
+     10 digits → as typed · 11 starting 0 → drop the 0 · 12 starting 91 → drop the country code ·
+     13 starting 091 / 14 starting 0091 → drop those. Anything else is returned as typed and fails validation. */
+  function normalizeMobile(v) {
+    const d = String(v || '').replace(/\D/g, '');
+    if (d.length === 10) return d;
+    if (d.length === 11 && d.startsWith('0')) return d.slice(1);
+    if (d.length === 12 && d.startsWith('91')) return d.slice(2);
+    if (d.length === 13 && (d.startsWith('091') || d.startsWith('910'))) return d.slice(3);   // 091… or +91 0…
+    if (d.length === 14 && d.startsWith('0091')) return d.slice(4);
+    return d;
+  }
+  const isMobile = (v) => /^[6-9]\d{9}$/.test(normalizeMobile(v));
+
   /* Validation (spec 3.4). Returns a list of messages; empty = valid. */
   function validate(client, sel) {
     const errs = [];
     if (!String(client.name || '').trim()) errs.push({ field: 'name', msg: 'Please tell us your name.' });
     else if (!/^[\p{L}\p{M}][\p{L}\p{M} .’'-]*$/u.test(String(client.name).trim())) errs.push({ field: 'name', msg: 'Please enter your name using letters only.' });
     if (!String(client.phone || '').trim()) errs.push({ field: 'phone', msg: 'Please enter your contact number so we can reach you.' });
-    else if (!/^\d{10}$/.test(String(client.phone).trim())) errs.push({ field: 'phone', msg: 'Please enter exactly 10 digits for your mobile number.' });
+    else if (!isMobile(client.phone)) errs.push({ field: 'phone', msg: 'Please check your mobile number (an Indian number, 10 digits). Living abroad? Share a family member\'s Indian number, or WhatsApp us on 83749 67795.' });
     if (!String(client.city || '').trim()) errs.push({ field: 'city', msg: 'Please enter your city or venue.' });
     else if (!/^[\p{L}\p{M}][\p{L}\p{M} .,’'-]*$/u.test(String(client.city).trim())) errs.push({ field: 'city', msg: 'Please enter the city or venue using letters only.' });
     if (!String(client.email || '').trim()) errs.push({ field: 'email', msg: 'Please enter your email address.' });
@@ -124,7 +139,7 @@
     return errs;
   }
 
-  const api = { formatINR, installmentsFor, buildLines, termsFor, priceQuote, validate, isValidEmail };
+  const api = { formatINR, installmentsFor, buildLines, termsFor, priceQuote, validate, isValidEmail, normalizeMobile, isMobile };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.QuotePricing = api;
 })(typeof window !== 'undefined' ? window : globalThis);

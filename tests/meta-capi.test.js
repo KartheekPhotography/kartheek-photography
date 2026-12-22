@@ -103,6 +103,8 @@ t("moved to Negotiation by hand (no quote sent from the CRM) -> good lead, as be
 
 t("a tap on the number (Call – Called) after a quote is not a reply", replied("21 Dec: Call – Called\n20 Dec: Quotation v1 sent by email – ₹1") === false);
 
+t("asking for the advance (Confirm your date) is not a reply; the first payment (Booked) is", replied("21 Dec: WhatsApp – Confirm your date (advance)\n20 Dec: Quotation v1 sent on WhatsApp – ₹1") === false);
+
 // 8c. check page: Meta's reply is kept for each event
 { const st = await metaStatus(env); const one = st.leads.find((x) => x.session_id === "SES-META0001");
   t("check page shows token, sent events and Meta's reply", st.token === true && one && one.sent.QualifiedLead && one.meta_reply.QualifiedLead && one.meta_reply.QualifiedLead.ok === true, one); }
