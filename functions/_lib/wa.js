@@ -19,6 +19,25 @@ export async function signDoc(env, kind, id) {
   const exp = (today() + DAYS).toString(36), p = `${kind}.${id}.${exp}`;
   return DOC_BASE + p + "." + (await hmac(env, p));
 }
+/* Short link (Dec 2026): kartheekphotography.com/d/K7P2QX stands for the long signed link above.
+   The 6-letter code is made from the signed link with the same secret, and saved in crm_settings ("dl:<code>" → signed link),
+   so it can't be guessed, opens only that one document, and expires with it. Nothing new in the database. */
+export const SHORT_BASE = "https://kartheekphotography.com/d/";
+const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   /* no 0/O or 1/I, easy to read */
+export async function shortDoc(env, kind, id) {
+  const token = (await signDoc(env, kind, id)).slice(DOC_BASE.length);
+  const raw = await hmac(env, "short:" + token);
+  let code = ""; for (let i = 0; i < 6; i++) code += ABC[raw.charCodeAt(i) % ABC.length];
+  await env.DB.prepare(`INSERT INTO crm_settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`).bind("dl:" + code, token).run();
+  return SHORT_BASE + code;
+}
+export async function resolveShort(env, code) {
+  if (!/^[A-Z2-9]{6}$/.test(String(code || ""))) return null;
+  const row = await env.DB.prepare(`SELECT value FROM crm_settings WHERE key=?`).bind("dl:" + code).first().catch(() => null);
+  if (!row) return null;
+  const doc = await verifyDoc(env, row.value);
+  return doc ? { ...doc, token: row.value } : null;
+}
 export async function verifyDoc(env, token) {
   const m = /^(q|i|tb|tq)\.([A-Za-z0-9-]{1,64})\.([0-9a-z]{1,8})\.([A-Za-z0-9_-]{26})$/.exec(String(token || ""));
   if (!m) return null;

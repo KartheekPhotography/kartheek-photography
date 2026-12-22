@@ -12,7 +12,7 @@ import { notify, getPrefs, setPrefs, runReminders } from "./notify.js";
 import { normEmail } from "./lead-match.js";
 import { cleanPhone, phoneValid } from "./phone.js";
 import { runWordingUpdate } from "./wording-v2.js";
-import { signDoc, quoteText, invoiceText, reminderText, termText, driveText, eventsLabel, firstName } from "./wa.js";
+import { shortDoc, quoteText, invoiceText, reminderText, termText, driveText, eventsLabel, firstName } from "./wa.js";
 import { syncInBackground, syncMetaEvents, metaStatus } from "./meta-capi.js";
 import { listReminders, addReminder, moveReminder, doneReminder, deleteReminder } from "./lead-reminders.js";
 import { freshEnv } from "./fresh-db.js";
@@ -1098,10 +1098,10 @@ async function waComposeRaw(env, body) {
   const kind = String(body.kind || ""), id = text(body.id, 64);
   if (kind === "quote" || kind === "qterm") {
     const q = await getQuote(env, id); if (!q) return fail(404, "quote_not_found"); const c = q.client || {};
-    if (kind === "quote") return ok({ phone: c.phone || "", name: c.name || "", text: quoteText({ name: c.name, event: quoteEvent(q.lines), date: q.event_date, total: q.total, discount: q.discount_amount, link: await signDoc(env, "q", id) }) });
+    if (kind === "quote") return ok({ phone: c.phone || "", name: c.name || "", text: quoteText({ name: c.name, event: quoteEvent(q.lines), date: q.event_date, total: q.total, discount: q.discount_amount, link: await shortDoc(env, "q", id) }) });
     const stages = q.schedule || [];
     if (stages.reduce((n, x) => n + x.amount, 0) !== q.total) return fail(400, "schedule_mismatch", "The payment stages do not add up to the quotation total yet.");
-    return ok({ phone: c.phone || "", name: c.name || "", text: termText({ name: c.name, event: quoteEvent(q.lines), stages, total: q.total, link: await signDoc(env, "tq", id) }) });
+    return ok({ phone: c.phone || "", name: c.name || "", text: termText({ name: c.name, event: quoteEvent(q.lines), stages, total: q.total, link: await shortDoc(env, "tq", id) }) });
   }
   if (kind === "invoice") {
     const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); if (!inv) return fail(404, "invoice_not_found");
@@ -1109,13 +1109,13 @@ async function waComposeRaw(env, body) {
     const st = await invoiceStage(env, inv);
     /* First payment recorded on this booking? (nothing received before it) */
     const first = !!st && !(await one(env, `SELECT 1 AS x FROM payments WHERE booking_id=? AND id<>? AND (received_on < ? OR (received_on = ? AND COALESCE(created_at,'') < COALESCE(?,''))) LIMIT 1`, inv.booking_id, st.id, st.received_on, st.received_on, st.created_at));
-    return ok({ phone: inv.billed_phone || "", name: inv.billed_name || "", text: invoiceText({ first, stageName: st?.stage || "", name: inv.billed_name, event: b?.event_type, stage: stageNote(st), number: inv.number, amount: inv.invoice_amount, due: inv.due_date, balance: inv.amount_due, paid: inv.status === "paid", settings: await getSettings(env), link: await signDoc(env, "i", id) }) });
+    return ok({ phone: inv.billed_phone || "", name: inv.billed_name || "", text: invoiceText({ first, stageName: st?.stage || "", name: inv.billed_name, event: b?.event_type, stage: stageNote(st), number: inv.number, amount: inv.invoice_amount, due: inv.due_date, balance: inv.amount_due, paid: inv.status === "paid", settings: await getSettings(env), link: await shortDoc(env, "i", id) }) });
   }
   const d = await bookingDetail(env, id); if (!d) return fail(404, "booking_not_found");
   const c = d.client, event = d.booking.event_type;
   if (kind === "term") {
     if (d.milestones.reduce((n, x) => n + x.amount, 0) !== d.money.total) return fail(400, "schedule_mismatch", "The payment stages do not add up to the agreed total yet. Tap Balance stages first.");
-    return ok({ phone: c.phone || "", name: c.name, text: termText({ name: c.name, event, stages: d.milestones, total: d.money.total, link: await signDoc(env, "tb", id) }) });
+    return ok({ phone: c.phone || "", name: c.name, text: termText({ name: c.name, event, stages: d.milestones, total: d.money.total, link: await shortDoc(env, "tb", id) }) });
   }
   if (kind === "reminder") {
     const ms = body.milestone_id && body.milestone_id !== "__all" ? d.milestones.find((x) => x.id === body.milestone_id) : null;
