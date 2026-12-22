@@ -39,7 +39,7 @@ function pickTime(cur) {
         <label class="tp-l">Hour</label><div class="tp-g h">${Array.from({ length: 12 }, (_, i) => `<button type="button" class="chip" data-h="${i + 1}">${i + 1}</button>`).join("")}</div>
         <label class="tp-l">Minutes</label><div class="tp-g m">${[0, 15, 30, 45].map((x) => `<button type="button" class="chip" data-m="${x}">:${String(x).padStart(2, "0")}</button>`).join("")}</div>
         <div class="seg tp-ap">${["am", "pm"].map((x) => `<button type="button" data-ap="${x}">${x.toUpperCase()}</button>`).join("")}</div></div>`,
-      footer: `<button class="btn ghost" data-c>Cancel</button><button class="btn" data-s>Set time</button>` });
+      footer: `<button class="btn ghost" data-c>Cancel</button><button class="btn ghost" data-s>Set time</button>` });
     const draw = () => { $$("[data-h]", o.box).forEach((b) => b.classList.toggle("on", +b.dataset.h === h)); $$("[data-m]", o.box).forEach((b) => b.classList.toggle("on", +b.dataset.m === m)); $$("[data-ap]", o.box).forEach((b) => b.classList.toggle("on", b.dataset.ap === ap)); $("#tpn", o.box).textContent = `${h}:${String(m).padStart(2, "0")} ${ap}`; };
     o.box.addEventListener("click", (e) => { const b = e.target.closest("[data-h],[data-m],[data-ap]"); if (b) { if (b.dataset.h) h = +b.dataset.h; if (b.dataset.m) m = +b.dataset.m; if (b.dataset.ap) ap = b.dataset.ap; draw(); } });
     $("[data-c]", o.box).onclick = () => o.close();

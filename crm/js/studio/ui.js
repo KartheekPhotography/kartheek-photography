@@ -92,7 +92,7 @@ export function confirmBox({ title, message, confirm = "Confirm", danger, typed,
   const kk = kicker || (danger ? (/recycle bin/i.test(String(message)) ? "Can be restored" : "Permanent action") : "Please confirm");
   return new Promise((res) => {
     const o = overlay({ title, kicker: kk, body: `<p class="mut">${message}</p>${typed ? `<div class="fld" style="margin-top:16px"><label>Type <b class="amb">${esc(typed)}</b> to confirm</label><input class="in" id="cf" autocomplete="off"></div>` : ""}${check ? `<label class="ckrow"><input type="checkbox" id="ck"><span>${esc(check)}</span></label>` : ""}`,
-      footer: `<button class="btn ghost" data-n>Cancel</button><button class="btn ${danger ? "danger" : ""}" data-y ${typed || check ? "disabled" : ""}>${confirm}</button>`, onClose: () => res(false) });
+      footer: `<button class="btn ghost" data-n>Cancel</button><button class="btn ${danger ? "danger" : "ghost"}" data-y ${typed || check ? "disabled" : ""}>${confirm}</button>`, onClose: () => res(false) });
     const y = $("[data-y]", o.box); if (check) $("#ck", o.box).onchange = (e) => (y.disabled = !e.target.checked); if (typed) $("#cf", o.box).oninput = (e) => (y.disabled = e.target.value.trim().toLowerCase() !== typed.toLowerCase());
     $("[data-n]", o.box).onclick = () => o.close(); y.onclick = () => { res(true); o.onClose = null; o.close(); };
   });

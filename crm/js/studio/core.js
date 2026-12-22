@@ -43,8 +43,8 @@ const LOGO = "https://images.kartheekphotography.com/src/logo/logo.webp";
 /* ---------- login ---------- */
 export function renderLogin(root, onDone) {
   root.innerHTML = `<div class="login"><div class="login-card gl orbit"><img class="login-logo" src="${LOGO}" alt="Kartheek Photography" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'Kartheek Photography'}))"><h1>Studio <em>CRM</em></h1><p class="login-sub">Private access. A one-time code is sent to the studio email.</p>
-  <form id="lf" novalidate><div id="s1"><div class="fld"><label for="em">Email address</label><input class="in" id="em" type="email" autocomplete="email" inputmode="email" placeholder="kartheekphotography.kp@gmail.com" required></div><button class="btn" id="send" type="submit">Send code</button></div>
-  <div id="s2" hidden><div class="fld"><label>6-digit code</label><div class="code-inputs" id="ci">${'<input type="text" maxlength="1" inputmode="numeric" autocomplete="one-time-code">'.repeat(6)}</div></div><div class="row"><button class="btn ghost" type="button" id="back" style="flex:0 0 auto">Back</button><button class="btn" type="button" id="ver" disabled style="flex:1">Verify &amp; enter</button></div><p class="login-note" id="rs"></p></div><p class="field-error" id="er" hidden></p></form>
+  <form id="lf" novalidate><div id="s1"><div class="fld"><label for="em">Email address</label><input class="in" id="em" type="email" autocomplete="email" inputmode="email" placeholder="kartheekphotography.kp@gmail.com" required></div><button class="btn ghost" id="send" type="submit">Send code</button></div>
+  <div id="s2" hidden><div class="fld"><label>6-digit code</label><div class="code-inputs" id="ci">${'<input type="text" maxlength="1" inputmode="numeric" autocomplete="one-time-code">'.repeat(6)}</div></div><div class="row"><button class="btn ghost" type="button" id="back" style="flex:0 0 auto">Back</button><button class="btn ghost" type="button" id="ver" disabled style="flex:1">Verify &amp; enter</button></div><p class="login-note" id="rs"></p></div><p class="field-error" id="er" hidden></p></form>
   <p class="login-note">If this email is allowed, a code has been sent.</p></div></div>`;
   const er = $("#er"), ins = $$("#ci input"), em = $("#em"); let timer = null;
   const showErr = (m) => { er.textContent = m; er.hidden = !m; };
@@ -112,7 +112,7 @@ export async function route(silent) {
     if (silent && markup === S.lastHtml && view.firstElementChild) { S.live = S.keepLive; return; }   /* background refresh found nothing new: leave the screen exactly as it is */
     const y = scrollY, page = document.createElement("div"); page.className = silent ? "page quiet" : "page";   /* a refresh after a save swaps the screen without replaying the entrance animation (no blink) */ page.innerHTML = markup; view.replaceChildren(page); S.lastHtml = markup;
     html.after?.(page); S.keepLive = S.live; attachDates(page); animateIn(page, !!silent); if (silent) scrollTo(0, y); }
-  catch (e) { if (S.route !== token) return; view.innerHTML = `<div class="gl empty"><h3>Couldn't load this view</h3><p>${esc(errMsg(e))}</p><button class="btn" onclick="location.reload()" style="margin-top:14px">Retry</button></div>`; }
+  catch (e) { if (S.route !== token) return; view.innerHTML = `<div class="gl empty"><h3>Couldn't load this view</h3><p>${esc(errMsg(e))}</p><button class="btn ghost" onclick="location.reload()" style="margin-top:14px">Retry</button></div>`; }
 }
 /* Keep the lead/overview screens in step with the website: quietly reload them every 30 seconds and when the app comes back to the front. */
 const LIVE = ["overview", "leads", "pipeline", "bookings"];

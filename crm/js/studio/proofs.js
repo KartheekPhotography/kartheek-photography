@@ -44,7 +44,7 @@ export function openViewer({ items, start = 0, title = "Payment screenshots", su
   let i = start;
   const o = overlay({ kicker: "Proof of payment", title, wide: true,
     body: `<div class="pfv"><div class="pfv-stage"><button class="ib pfv-nav" data-pv="-1" aria-label="Previous">${ic("left")}</button><img id="pfv-img" alt="Payment screenshot"><button class="ib pfv-nav r" data-pv="1" aria-label="Next">${ic("left")}</button></div><div class="row sp pfv-bar"><span class="mut sm" id="pfv-cap"></span><span class="mo" id="pfv-n"></span></div></div>`,
-    footer: `<button class="btn danger s" id="pfv-del" aria-label="Delete screenshot">${ic("trash")}</button><span style="flex:1"></span>${addFor ? `<label class="btn ghost" for="pfv-add">${ic("cam")} Add more</label><input id="pfv-add" type="file" accept="image/*" multiple hidden>` : ""}<a class="btn" id="pfv-dl" download>${ic("down")} Download</a>` });
+    footer: `<button class="btn danger s" id="pfv-del" aria-label="Delete screenshot">${ic("trash")}</button><span style="flex:1"></span>${addFor ? `<label class="btn ghost" for="pfv-add">${ic("cam")} Add more</label><input id="pfv-add" type="file" accept="image/*" multiple hidden>` : ""}<a class="btn ghost" id="pfv-dl" download>${ic("down")} Download</a>` });
   const show = () => {
     if (!items.length) { o.close(); return; }
     i = (i + items.length) % items.length; const x = items[i];
