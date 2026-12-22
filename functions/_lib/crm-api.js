@@ -674,9 +674,9 @@ async function ensureClientForSession(env, sessionId) {
   if (client) return client;
   const s = await one(env, `SELECT session_id, customer_name, customer_phone, customer_email, event_location FROM quote_sessions WHERE session_id=?`, sessionId);
   if (!s) return null;
-  const id = uid();
+  const id = uid(), lc = await one(env, `SELECT main_phone, main_email FROM lead_crm WHERE session_id=?`, sessionId).catch(() => null);   /* main number / email if chosen */
   await run(env, `INSERT INTO clients (id, name, phone, email, city, source_session_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    id, s.customer_name || "Unnamed", s.customer_phone || "", s.customer_email || null, s.event_location || "", sessionId, nowText(), nowText());
+    id, s.customer_name || "Unnamed", lc?.main_phone || s.customer_phone || "", lc?.main_email || s.customer_email || null, s.event_location || "", sessionId, nowText(), nowText());
   return one(env, `SELECT * FROM clients WHERE id=?`, id);
 }
 
@@ -1443,9 +1443,31 @@ async function contactsOf(env, sid) {
   return out;
 }
 /* The main number/email also go to the client record, so quotes, invoices and the term sheet use them. */
-async function syncClientContacts(env, sid) {
+/* Every couple record that belongs to a lead: the one made from it, and any its quotations point to
+   (some were made without the link back to the lead). Plain lookups – they work on live D1. */
+async function linkedClients(env, sid) {
+  const a = await all(env, `SELECT id FROM clients WHERE source_session_id=?`, sid).catch(() => []);
+  const b = await all(env, `SELECT DISTINCT client_id AS id FROM crm_quotes WHERE session_id=? AND client_id IS NOT NULL`, sid).catch(() => []);
+  return [...new Set([...a, ...b].map((r) => r.id).filter(Boolean))];
+}
+async function syncClientContacts(env, sid, onlyChosen = false) {
   const c = await contactsOf(env, sid); if (!c) return;
-  await run(env, `UPDATE clients SET phone=?, email=?, updated_at=? WHERE source_session_id=?`, c.main_phone || "", c.main_email || null, nowText(), sid);
+  const lc = onlyChosen ? await one(env, `SELECT main_phone, main_email FROM lead_crm WHERE session_id=?`, sid).catch(() => null) : null;
+  for (const id of await linkedClients(env, sid)) {
+    if (!onlyChosen) await run(env, `UPDATE clients SET phone=?, email=?, updated_at=? WHERE id=?`, c.main_phone || "", c.main_email || null, nowText(), id);
+    else {   /* one-time repair: only what was chosen as main, so nothing else typed on a booking is overwritten */
+      if (lc?.main_phone) await run(env, `UPDATE clients SET phone=?, updated_at=? WHERE id=? AND COALESCE(phone,'')<>?`, c.main_phone, nowText(), id, c.main_phone);
+      if (lc?.main_email) await run(env, `UPDATE clients SET email=?, updated_at=? WHERE id=? AND COALESCE(email,'')<>?`, c.main_email, nowText(), id, c.main_email);
+    }
+  }
+}
+/* One-time (Dec 2026): leads whose main number / email was changed before the couple records were all kept in step. */
+export async function repairMainContacts(env) {
+  const flag = await one(env, `SELECT value FROM crm_settings WHERE key='main_sync_v1'`).catch(() => null); if (flag) return 0;
+  const rows = await all(env, `SELECT session_id FROM lead_crm WHERE main_phone IS NOT NULL OR main_email IS NOT NULL`).catch(() => []);
+  for (const r of rows) await syncClientContacts(env, r.session_id, true).catch((e) => console.error("main repair", r.session_id, e));
+  await run(env, `INSERT INTO crm_settings (key, value, updated_at) VALUES ('main_sync_v1', ?, datetime('now')) ON CONFLICT(key) DO NOTHING`, String(rows.length));
+  return rows.length;
 }
 async function contactsRoute(env, m, sid, cid, action, body) {
   const s = await one(env, `SELECT session_id, customer_phone, customer_email FROM quote_sessions WHERE session_id=?`, sid);

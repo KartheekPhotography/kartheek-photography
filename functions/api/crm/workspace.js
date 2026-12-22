@@ -2,6 +2,7 @@
 import { json } from "../../_lib/db.js";
 import { normPhone, normEmail } from "../../_lib/lead-match.js";
 import { runWordingUpdate } from "../../_lib/wording-v2.js";
+import { repairMainContacts } from "../../_lib/crm-api.js";
 import { syncInBackground } from "../../_lib/meta-capi.js";
 import { fresh } from "../../_lib/fresh-db.js";
 
@@ -33,6 +34,7 @@ export const onRequestGet = fresh(async function (context) {
   syncInBackground(context);   /* Meta ads: leads that reached Negotiation / Booked (background) */
   try {
     await runWordingUpdate(env).catch((e) => console.error("wording update", e));   /* one-time: old quotations get the new wording */
+    await repairMainContacts(env).catch((e) => console.error("main contacts repair", e));   /* one-time: couple records follow the main number / email */
     const [sessions, quotes, events, revisions, crmQuotes, contactInfo, contactRows, binned] = await Promise.all([
       env.DB.prepare(LEADS_SQL).all().catch(async (e) => {
         /* Migration 0014 (lead_source) or 0012 (interest columns) not applied yet: still return the leads, just without those fields. */

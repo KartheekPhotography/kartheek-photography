@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { makeDb } from "../tools/d1-shim.js";
-import { handle } from "../functions/_lib/crm-api.js";
+import { handle, repairMainContacts } from "../functions/_lib/crm-api.js";
 import { onRequestGet } from "../functions/doc/[token].js";
 import { onRequestGet as shortGet } from "../functions/d/[code].js";
 const db = makeDb(new URL("../migrations", import.meta.url).pathname);
@@ -57,7 +57,20 @@ res = await onRequestGet({ params: { token: link }, env, request: new Request("h
     const w = await call("POST", "wa", { kind, id, ...(extra || {}) });
     assert.ok(w.success, kind + " " + JSON.stringify(w)); assert.equal(w.phone, "+16175136465", kind + " goes to the main number");
     assert.match(w.text, /^Hi Harini/, kind + " greets the main contact"); }
-  console.log("ok - quotation, term sheets, invoice and reminder all go to the new main number"); }
+  console.log("ok - quotation, term sheets, invoice and reminder all go to the new main number");
+  /* the couple record behind the quotation follows too (booking page, emails, new invoices) */
+  const qc = (await db.prepare(`SELECT client_id FROM crm_quotes WHERE id=?`).bind(qid).first()).client_id;
+  assert.equal((await db.prepare(`SELECT phone FROM clients WHERE id=?`).bind(qc).first()).phone, "+16175136465", "couple record has the main number");
+  await call("POST", "contacts/R", { kind: "email", value: "harini@example.com", make_main: true });
+  assert.equal((await db.prepare(`SELECT email FROM clients WHERE id=?`).bind(qc).first()).email, "harini@example.com", "couple record has the main email");
+  console.log("ok - couple record keeps the main number and email (booking page, emails)");
+  /* one-time repair of leads changed before this fix */
+  await db.prepare(`UPDATE clients SET phone='9014475877', email='r@example.com' WHERE id=?`).bind(qc).run();
+  assert.ok(await repairMainContacts(env) >= 1, "repair ran");
+  const fixed = await db.prepare(`SELECT phone, email FROM clients WHERE id=?`).bind(qc).first();
+  assert.equal(fixed.phone, "+16175136465"); assert.equal(fixed.email, "harini@example.com");
+  assert.equal(await repairMainContacts(env), 0, "repair runs only once");
+  console.log("ok - existing leads repaired once"); }
 // PhonePe / GPay: shown in messages; the personal number is refused
 let st = await call("PUT", "settings", { upi_id: "kartheek@upi", phonepe: "8309667795" }); assert.equal(st.code, "personal_number");
 st = await call("PUT", "settings", { upi_id: "kartheek@upi", phonepe: "83749 67795" }); assert.ok(st.success && st.settings.phonepe === "8374967795");
