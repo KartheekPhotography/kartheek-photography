@@ -314,7 +314,7 @@ async function logContact(l, via, label, days, stage, reset) {
   /* Tapping the same message again on the same day doesn't add another line: the old line is removed,
      the new one goes on top (so it stays the latest), and a follow-up isn't counted twice. */
   const old = String(l.follow_up_notes || "").split("\n"), again = old.includes(line), rest = old.filter((x) => x !== line).join("\n");
-  const patch = { last_contacted_date: today, follow_up_count: reset ? 0 : (+l.follow_up_count || 0) + (/^Follow-up \d/.test(label) && !again ? 1 : 0),   /* only the follow-up messages count as follow-ups; "Quote built again" starts them again from 1 */ next_follow_up: closed ? null : next, follow_up_notes: (line + (rest ? "\n" + rest : "")).slice(0, 4000), ...(lead_status !== st ? { lead_status } : {}) };
+  const patch = { last_contacted_date: today, follow_up_count: reset ? 0 : (+l.follow_up_count || 0) + (/^Follow-up (\d|after meeting)/.test(label) && !again ? 1 : 0),   /* only the follow-up messages count as follow-ups; "Quote built again" starts them again from 1 */ next_follow_up: closed ? null : next, follow_up_notes: (line + (rest ? "\n" + rest : "")).slice(0, 4000), ...(lead_status !== st ? { lead_status } : {}) };
   const pk = "kp_pending_" + l.session_id; try { localStorage.setItem(pk, JSON.stringify(patch)); } catch {}   /* if the phone switches to WhatsApp before the save lands, it is retried next time the app is open */
   try { await api.patch("/leads/" + encodeURIComponent(l.session_id), patch); try { localStorage.removeItem(pk); } catch {} Object.assign(l, patch); redrawLeads(); toast(`Logged ${via === "Note" ? label.toLowerCase() : via.toLowerCase()} · ${next ? "next follow-up " + fshort(next) : "no more follow-ups planned"}`); return true; }
   catch (e) { toast("Opened, but could not log it: " + e.message, true); return false; }
@@ -335,13 +335,16 @@ function nextMsg(l) {
     return null;
   }
   let spoke = false;
+  /* A couple you met: until "Follow-up after meeting" has gone out since the newest meeting, that is the next follow-up (not Follow-up 1). */
+  const metAt = lines.findIndex((x) => /: Met in person/.test(x)), afterMeetSent = metAt >= 0 && lines.slice(0, metAt).some((x) => /WhatsApp – Follow-up after meeting/.test(x));
+  const afterMeet = (id) => metAt >= 0 && !afterMeetSent && id === "f1" ? "metf" : id;
   for (const line of lines) {
     if (/Spoke \/ replied|Spoke on call/.test(line)) { spoke = true; continue; }   // a chat or call only delays the sequence, it never resets it
     if (/Call – Called/.test(line)) return "call";
     if (/Built again from another browser/.test(line)) return spoke ? "call" : "again";
     if (/: Met in person/.test(line)) return "met";   // met them: the thank-you comes first   // came back and built the quote again, not contacted since
     const m = line.match(/WhatsApp – (Quote received|Quote built again|Confirm your date \(advance\)|Nice meeting you|Follow-up after meeting|Follow-up 1|Follow-up 2|Follow-up 3 \(final\)|After a call)/);
-    if (m) return { "Quote received": "f1", "Quote built again": "f1", "Confirm your date (advance)": "f1", "Nice meeting you": "metf", "Follow-up after meeting": "f1", "Follow-up 1": "f2", "Follow-up 2": "f3", "After a call": "f1" }[m[1]] || null;
+    if (m) return afterMeet({ "Quote received": "f1", "Quote built again": "f1", "Confirm your date (advance)": "f1", "Nice meeting you": "metf", "Follow-up after meeting": "f2", "Follow-up 1": "f2", "Follow-up 2": "f3", "After a call": "f1" }[m[1]] || null);   /* after meeting counts as follow-up 1, so Follow-up 2 comes next */
   }
   return "first";
 }
@@ -365,7 +368,7 @@ function metInPerson(l, after) {
     onSubmit: async (v) => { const st = l.lead_status || "New"; if (st === "Booked") { toast("This couple is already booked."); return; }
       const d = String(v.date).slice(0, 10), next = ymd(new Date(new Date(d + "T00:00:00").getTime() + 3 * 864e5));
       const line = `${fshort(d)}: Met in person${v.note.trim() ? " – " + v.note.trim().replace(/\s+/g, " ") : ""}`;
-      const patch = { lead_status: ["New", "Contacted", "Follow-up", "Lost", "Not Interested"].includes(st) ? "Negotiation" : st, last_contacted_date: d, next_follow_up: next, follow_up_notes: l.follow_up_notes ? line + "\n" + l.follow_up_notes : line };
+      const patch = { lead_status: ["New", "Contacted", "Follow-up", "Lost", "Not Interested"].includes(st) ? "Negotiation" : st, last_contacted_date: d, next_follow_up: next, follow_up_count: 0,   /* the meeting is a fresh start for follow-ups */ follow_up_notes: l.follow_up_notes ? line + "\n" + l.follow_up_notes : line };
       await api.patch("/leads/" + encodeURIComponent(l.session_id), patch); Object.assign(l, patch); redrawLeads(); toast(`Meeting saved · next follow-up ${fshort(next)}`); after && after(); } });
 }
 /* A note in the couple's history only: no status, no follow-up date. */
