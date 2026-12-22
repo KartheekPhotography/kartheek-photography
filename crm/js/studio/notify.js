@@ -52,7 +52,7 @@ async function openInbox() {
 }
 
 /* ---------- settings card ---------- */
-const PREF_LABELS = [["new_lead", "New lead arrives", "As soon as someone requests a quote on the website"], ["submitted", "Quote submitted", "When a client submits their final selection"], ["back_online", "Lead back on website", "A lead you already contacted is browsing again"], ["digest", "Morning digest", "Follow-ups, shoots and payments due today"], ["countdown", "Shoot countdown", "Every morning from 7 days before each couple's shoot"], ["tomorrow", "Tomorrow's shoots", "An evening heads-up"]];
+const PREF_LABELS = [["new_lead", "New lead arrives", "As soon as someone requests a quote on the website"], ["submitted", "Quote submitted", "When a client submits their final selection"], ["back_online", "Lead back on website", "A lead you already contacted is browsing again"], ["digest", "Morning digest", "Follow-ups and payments due today"], ["countdown", "Shoot countdown", "Every morning from 7 days before each couple's shoot"], ["tomorrow", "Tomorrow's shoots", "An evening heads-up"]];
 export function notifyCardHtml() { return `<section class="gl pad rv" id="ncard"><h2>Phone notifications</h2><p class="mut sm" style="margin:4px 0 16px">Get new leads and daily reminders on this phone, even when the app is closed.</p><div id="nbody"><p class="mut sm">Checking…</p></div></section>`; }
 export async function notifyCardInit(root) {
   const body = $("#nbody", root); if (!body) return;

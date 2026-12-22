@@ -46,3 +46,18 @@ await q(`INSERT INTO booking_events (id, booking_id, title, event_date) VALUES (
 await runReminders(env, ist("2026-12-30", 15)); s = await sent("2026-12-30");
 ok("booking added at 2 PM alerted by 3 PM", s.length === 1 && s[0].title === "Late Couple: Wedding in 4 days (3 Jan)", JSON.stringify(s));
 console.log(`${n} checks. PASS shoot countdown`);
+
+/* the 9 AM "Today on your list" no longer repeats shoots (they have their own alert) – unless the countdown switch is off */
+{
+  const { setPrefs } = await import("../functions/_lib/notify.js");
+  await q(`INSERT INTO booking_events (id, booking_id, title, event_date) VALUES ('e8','b4','Haldi','2027-01-02')`);
+  await runReminders(env, ist("2027-01-02", 9));
+  let d = await db.prepare(`SELECT body FROM notifications WHERE kind='digest' AND dedupe_key='digest:2027-01-02'`).first();
+  ok("digest has no shoot line while countdown is on", !d || !/shoot/.test(d.body), d && d.body);
+  await setPrefs(env, { countdown: false });
+  await runReminders(env, ist("2027-01-03", 9));
+  d = await db.prepare(`SELECT body FROM notifications WHERE kind='digest' AND dedupe_key='digest:2027-01-03'`).first();
+  ok("countdown off: shoot goes back into the digest", d && /1 shoot today \(Late Couple\)/.test(d.body), d && d.body);
+  ok("countdown off: no countdown alert", (await sent("2027-01-03")).length === 0);
+  console.log(`${n} checks. PASS digest without shoots`);
+}

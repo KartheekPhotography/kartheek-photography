@@ -113,7 +113,8 @@ export async function runReminders(env, now = new Date(), force = false) {
   if ((force || (hour >= 9 && hour < 21 && (await getFlag(env, "reminder_digest_day")) !== ymd))) {
     await setFlag(env, "reminder_digest_day", ymd);
     const d = await buildDigest(env, ymd), parts = [];
-    if (d.shoots.length) parts.push(`${d.shoots.length} shoot${d.shoots.length > 1 ? "s" : ""} today (${names(d.shoots, "n")})`);
+    /* Shoots come in their own countdown alert (one per couple); only listed here if that switch is off. */
+    if (d.shoots.length && (await getPrefs(env)).countdown === false) parts.push(`${d.shoots.length} shoot${d.shoots.length > 1 ? "s" : ""} today (${names(d.shoots, "n")})`);
     if (d.follow.length) parts.push(`${d.follow.length} follow-up${d.follow.length > 1 ? "s" : ""} (${names(d.follow, "n")})`);
     if (d.payDue.length) parts.push(`${d.payDue.length} payment${d.payDue.length > 1 ? "s" : ""} due, ${inr(d.payDue.reduce((s, m) => s + m.due, 0))} (${names(d.payDue, "n")})`);
     if (d.dv.length) parts.push(`${d.dv.length} deliverable${d.dv.length > 1 ? "s" : ""} due`);
