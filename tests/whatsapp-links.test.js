@@ -49,7 +49,9 @@ await call("POST", "wa-log", { kind: "drive", id: bk, phone: "9014475877" });
 d = await call("GET", "bookings/" + bk); assert.ok(d.emails.some((e) => e.kind === "wa_drive"), "history"); assert.ok(d.emails.some((e) => e.kind === "wa_quote"), "quote history");
 res = await onRequestGet({ params: { token: link }, env, request: new Request("https://crm.kartheekphotography.com/doc/" + link) }); assert.equal(res.status, 404);
 /* Main number for everything (Dec 2026): after changing the lead's main number, quotation, term sheets, invoice and reminder all go to it */
-{ await call("POST", "contacts/R", { kind: "phone", value: "+1 (617) 513-6465", name: "Harini" });
+{ /* like Subramanyam's lead: the client record does not point back to the lead, so its number is not updated */
+  await db.prepare(`UPDATE clients SET source_session_id=NULL`).run();
+  await call("POST", "contacts/R", { kind: "phone", value: "+1 (617) 513-6465", name: "Harini" });
   const mk = await call("POST", "contacts/R/main", { kind: "phone", value: "+16175136465" }); assert.equal(mk.status, 200, JSON.stringify(mk));
   for (const [kind, id, extra] of [["quote", qid], ["qterm", qid], ["term", bk], ["invoice", pay.invoice_id], ["reminder", bk, { milestone_id: "__all" }]]) {
     const w = await call("POST", "wa", { kind, id, ...(extra || {}) });
