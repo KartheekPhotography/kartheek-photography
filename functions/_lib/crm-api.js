@@ -1086,13 +1086,28 @@ const WA_LABEL = { quote: "Quotation", invoice: "Invoice", term: "Term sheet", q
    a parent…), the message says "Hi <that name>" instead of the couple's enquiry name. */
 async function waCompose(env, body) {
   const res = await waComposeRaw(env, body); if (res.status !== 200) return res;
-  const d = await res.clone().json().catch(() => null); if (!d || !d.phone || !d.text) return res;
-  const ten = String(d.phone).replace(/\D/g, "").slice(-10); if (ten.length !== 10) return res;
+  let d = await res.clone().json().catch(() => null); if (!d || !d.text) return res;
+  /* Main number for everything (Dec 2026): quotations, invoices, term sheets and payment reminders go to the lead's current
+     main number, even when the document was made before it changed. Plain lookups (no joins) – they work on live D1. */
+  const sid = await docSession(env, String(body.kind || ""), text(body.id, 64)).catch(() => null);
+  const lc = sid ? await one(env, `SELECT main_phone FROM lead_crm WHERE session_id=?`, sid).catch(() => null) : null;
+  if (lc?.main_phone && cleanPhone(lc.main_phone) !== cleanPhone(d.phone)) { d = { ...d, phone: cleanPhone(lc.main_phone) }; }
+  if (!d.phone) return ok(d);
+  const ten = String(d.phone).replace(/\D/g, "").slice(-10); if (ten.length !== 10) return ok(d);
   const rows = await all(env, `SELECT value, name FROM lead_contacts WHERE kind='phone' AND removed_at IS NULL AND name IS NOT NULL AND name<>'' ORDER BY created_at DESC`).catch(() => []);
-  const hit = rows.find((r) => String(r.value).replace(/\D/g, "").slice(-10) === ten); if (!hit) return res;
-  const to = String(hit.name).trim().replace(/\s+/g, " "), from = firstName(d.name || ""); if (!to) return res;
-  const text = d.text.replace(/^Hi [^\n]*?(,| 😊)/u, (m, end) => `Hi ${to}${end}`);
-  return ok({ ...d, name: hit.name, text });
+  const hit = rows.find((r) => String(r.value).replace(/\D/g, "").slice(-10) === ten); if (!hit) return ok(d);
+  const to = String(hit.name).trim().replace(/\s+/g, " "), from = firstName(d.name || ""); if (!to) return ok(d);
+  const greeted = d.text.replace(/^Hi [^\n]*?(,| 😊)/u, (m, end) => `Hi ${to}${end}`);
+  return ok({ ...d, name: hit.name, text: greeted });
+}
+/* Which lead a quotation / invoice / booking belongs to. */
+async function docSession(env, kind, id) {
+  if (kind === "quote" || kind === "qterm") return (await one(env, `SELECT session_id FROM quotes WHERE id=?`, id))?.session_id || null;
+  let bookingId = id;
+  if (kind === "invoice") bookingId = (await one(env, `SELECT booking_id FROM invoices WHERE id=?`, id))?.booking_id;
+  else if (kind !== "term" && kind !== "reminder") return null;
+  const b = bookingId ? await one(env, `SELECT client_id FROM bookings WHERE id=?`, bookingId) : null;
+  return b ? (await one(env, `SELECT source_session_id FROM clients WHERE id=?`, b.client_id))?.source_session_id || null : null;
 }
 async function waComposeRaw(env, body) {
   const kind = String(body.kind || ""), id = text(body.id, 64);
