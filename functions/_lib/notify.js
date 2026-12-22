@@ -9,7 +9,7 @@ export const istNow = (d = new Date()) => { const z = new Date(d.getTime() + 330
 const addDays = (ymd, n) => new Date(new Date(ymd + "T00:00:00Z").getTime() + n * 864e5).toISOString().slice(0, 10);
 const fshort = (ymd) => { const [y, m, d] = String(ymd).slice(0, 10).split("-"); return `${+d} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+m - 1]}`; };
 
-export const DEFAULT_PREFS = { new_lead: true, back_online: true, submitted: true, digest: true, tomorrow: true };
+export const DEFAULT_PREFS = { new_lead: true, back_online: true, submitted: true, digest: true, tomorrow: true, countdown: true };
 export async function getPrefs(env) {
   try { const r = await env.DB.prepare(`SELECT value FROM crm_settings WHERE key='notify_prefs'`).first(); return { ...DEFAULT_PREFS, ...(r ? JSON.parse(r.value) : {}) }; } catch { return { ...DEFAULT_PREFS }; }
 }
@@ -86,6 +86,27 @@ const names = (arr, key, max = 3) => { const u = [...new Set(arr.map((x) => x[ke
 const getFlag = async (env, key) => { try { return (await env.DB.prepare(`SELECT value FROM crm_settings WHERE key=?`).bind(key).first())?.value || ""; } catch { return ""; } };
 const setFlag = (env, key, v) => env.DB.prepare(`INSERT INTO crm_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`).bind(key, v, stamp()).run().catch(() => {});
 
+const inDays = (n) => n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`;
+const daysBetween = (a, b) => Math.round((new Date(b + "T00:00:00Z") - new Date(a + "T00:00:00Z")) / 864e5);
+export async function shootCountdown(env, ymd, force = false) {
+  const rows = (await env.DB.prepare(`SELECT e.booking_id AS bid, e.title, e.event_date, e.start_time, c.name AS n FROM booking_events e JOIN bookings b ON b.id=e.booking_id JOIN clients c ON c.id=b.client_id
+    WHERE e.event_date >= ? AND e.event_date <= ? AND COALESCE(e.status,'planned') NOT IN ('cancelled','done') AND COALESCE(b.status,'') != 'cancelled'
+    ORDER BY e.event_date, e.start_time, e.sort_order`).bind(ymd, addDays(ymd, 7)).all().catch(() => ({ results: [] }))).results || [];
+  const byBooking = new Map();
+  for (const r of rows) { if (!byBooking.has(r.bid)) byBooking.set(r.bid, []); byBooking.get(r.bid).push(r); }
+  const out = [];
+  for (const [bid, ev] of byBooking) {
+    const key = "countdown:" + bid;
+    if (!force && (await getFlag(env, key)) === ymd) continue;   /* this booking already had today's alert */
+    await setFlag(env, key, ymd);
+    const name = (ev[0].n || "Your couple").trim(), first = ev[0], d0 = daysBetween(ymd, first.event_date);
+    const title = `${name}: ${first.title || "Shoot"} ${inDays(d0)}${d0 > 1 ? " (" + fshort(first.event_date) + ")" : ""}`;
+    const body = ev.map((e) => { const d = daysBetween(ymd, e.event_date); return `${e.title || "Shoot"} ${inDays(d)}${d > 1 ? " (" + fshort(e.event_date) + ")" : e.start_time ? " " + e.start_time : ""}`; }).join(" · ");
+    out.push(await notify(env, { kind: "countdown", title, body, url: "/crm/#/bookings/" + bid, dedupe: key + ":" + ymd, urgency: d0 <= 1 ? "high" : "normal" }));
+  }
+  return out;
+}
+
 /* Each reminder is computed once per day (flag in crm_settings), so the every-minute cron stays cheap. */
 export async function runReminders(env, now = new Date(), force = false) {
   const { ymd, hour } = istNow(now), out = [];
@@ -98,6 +119,12 @@ export async function runReminders(env, now = new Date(), force = false) {
     if (d.dv.length) parts.push(`${d.dv.length} deliverable${d.dv.length > 1 ? "s" : ""} due`);
     if (d.newLeads) parts.push(`${d.newLeads} new lead${d.newLeads > 1 ? "s" : ""} in 24 hrs`);
     if (parts.length) out.push(await notify(env, { kind: "digest", title: "Today on your list", body: parts.join(" · "), url: "/crm/#/overview", dedupe: "digest:" + ymd }));
+  }
+  /* Shoot countdown (Dec 2026): from 7 days before a booking's first event until its last event, one alert per booking each day
+     from 9 AM, listing that couple's coming events. Checked once an hour, so a booking added later in the day still gets today's alert. */
+  if (force || (hour >= 9 && hour < 21 && (await getFlag(env, "countdown_hour")) !== ymd + ":" + hour)) {
+    await setFlag(env, "countdown_hour", ymd + ":" + hour);
+    out.push(...await shootCountdown(env, ymd, force));
   }
   if ((force || (hour >= 18 && hour < 23 && (await getFlag(env, "reminder_tomorrow_day")) !== ymd))) {
     await setFlag(env, "reminder_tomorrow_day", ymd);
