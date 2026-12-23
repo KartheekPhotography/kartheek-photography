@@ -185,7 +185,7 @@ export function ringSvg(pct, size = 74, stroke = 7, center = "") {
 }
 export function donutSvg(parts, centerTop, centerSub) {
   const R = 78, C = 2 * Math.PI * R, tot = parts.reduce((s, p) => s + p.v, 0) || 1; let acc = 0;
-  const segs = parts.map((p, i) => { const len = (p.v / tot) * C, gap = parts.filter((x) => x.v > 0).length > 1 && p.v > 0 ? 3 : 0; const s = `<circle class="c${i % 8}" data-i="${i}" cx="95" cy="95" r="${R}" stroke-dasharray="0 ${C}" data-dash="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-acc}"/>`; acc += len; return s; }).join("");
+  const segs = parts.map((p, i) => { const len = (p.v / tot) * C, gap = parts.filter((x) => x.v > 0).length > 1 && p.v > 0 ? 3 : 0; const s = `<circle class="${p.cls || "c" + (i % 8)}" data-i="${i}" cx="95" cy="95" r="${R}" stroke-dasharray="0 ${C}" data-dash="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-acc}"/>`; acc += len; return s; }).join("");
   return `<div class="donut"><svg viewBox="0 0 190 190"><circle class="tk" cx="95" cy="95" r="${R}"/>${segs}</svg><div class="c"><div><b>${centerTop}</b><div class="mo" style="margin-top:4px">${centerSub}</div></div></div></div>`;
 }
 export const pill = (s) => `<span class="pill p-${esc(String(s).replace(/ /g, "\\ "))}">${esc(String(s).replace(/_/g, " "))}</span>`;
