@@ -36,7 +36,7 @@ function dueFollowups(leads, o) {
     .filter((l) => l.due_on && l.due_on <= today && !l.booking_id && !["Booked", "Lost", "Not Interested"].includes(l.lead_status))
     .sort((a, b) => a.due_on.localeCompare(b.due_on));
 }
-const attRow = (a) => `<a class="li" href="#${a.h}" style="text-decoration:none"><span class="dot-ic" ${a.bad ? 'style="color:var(--bad);border-color:rgba(229,138,124,.45);background:rgba(229,138,124,.08)"' : ""}>${ic(a.ic)}</span><div class="t"><b>${esc(a.t)}</b><span ${a.bad ? 'style="color:var(--bad)"' : ""}>${esc(a.s)}</span></div>${ic("chev")}</a>`;
+const attRow = (a) => `<a class="li" href="#${a.h}" style="text-decoration:none"><span class="dot-ic" ${a.bad ? 'style="color:var(--bad);border-color:rgba(229,138,124,.45);background:rgba(229,138,124,.08)"' : ""}>${ic(a.ic)}</span><div class="t"><b>${esc(a.t)}${a.tag ? `<span class="tg-call">${esc(a.tag)}</span>` : ""}</b><span ${a.bad ? 'style="color:var(--bad)"' : ""}>${esc(a.s)}</span></div>${ic("chev")}</a>`;
 const callRow = (c, i) => { const l = c.lead, h = "#/leads?from=overview&open=" + encodeURIComponent(l.session_id), p = String(l.main_phone || l.customer_phone || "").replace(/[^\d+]/g, "");
   return `<div class="li cpr"><span class="dot-ic num" title="Rank">${i + 1}</span><a class="t" href="${h}" style="text-decoration:none;color:inherit"><b>${esc(l.customer_name || "Lead")}</b><span class="why">${esc(c.why.join(" · "))}</span></a>${p ? `<a class="btn ghost s ico" href="tel:${esc(p)}" aria-label="Call ${esc(l.customer_name || "")}" title="Call (does not log anything)">${ic("phone")}</a>` : ""}</div>`; };
 function callBox(plan) {
@@ -64,7 +64,7 @@ register("overview", async () => {
   const att = [
     ...hotCalls.map((l) => ({ ic: "phone", t: `${isActive(l) ? "Back on website" : "Hot lead"} · ${l.customer_name || "Lead"}`, s: `${l.interest ? l.interest + " · " : ""}${l.lead_status}${isActive(l) ? " · " + ago(l.last_activity_at) : ""}${l.interest_note ? " · " + l.interest_note : ""}`, bad: isActive(l), h: "/leads?from=overview&open=" + encodeURIComponent(l.session_id) })),
     ...o.due_milestones.map((m) => ({ ic: "rupee", t: `${m.client_name} · ${m.label}`, s: `${inr(m.due)} ${m.overdue ? "overdue since " : "due "}${fshort(m.due_date)}`, bad: m.overdue, h: "/bookings/" + m.booking_id })),
-    ...dueFollowups(ws.leads, o).map((f) => ({ ic: "phone", t: `Follow up · ${f.customer_name || "Lead"}`, s: `${f.lead_status || "New"} · due ${fshort(f.due_on)}${onCall.has(f.session_id) ? " · in Call today" : ""}`, bad: daysTo(f.due_on) < 0, h: "/leads?from=overview&open=" + encodeURIComponent(f.session_id) })),
+    ...dueFollowups(ws.leads, o).map((f) => ({ ic: "phone", t: `Follow up · ${f.customer_name || "Lead"}`, s: `${f.lead_status || "New"} · due ${fshort(f.due_on)}`, tag: onCall.has(f.session_id) ? "In Call today" : "", bad: daysTo(f.due_on) < 0, h: "/leads?from=overview&open=" + encodeURIComponent(f.session_id) })),
     ...o.deliverables_due.map((d) => ({ ic: "cam", t: d.title, s: `${d.booking_title} · due ${fshort(d.due_date)}`, bad: daysTo(d.due_date) < 0, h: "/bookings/" + d.booking_id }))];
   const kp = (l, v, s, fmt = "") => `<div class="gl kpi hv rv"><span class="mo">${l}</span><div class="v" data-count="${v}" ${fmt}>0</div><div class="s">${s}</div></div>`;
   const cm = o.cost_mix.map((c, i) => ({ v: c.total, n: CN[c.component] || c.component })), cmT = cm.reduce((a, c) => a + c.v, 0);
