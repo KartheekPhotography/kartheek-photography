@@ -100,7 +100,7 @@ register("overview", async () => {
     after(page) { const rg = $("#rg"); rg.onclick = (e) => { const b = e.target.closest("[data-r]"); if (b) { RANGE = b.dataset.r; window.dispatchEvent(new HashChangeEvent("hashchange")); } }; $("#rf").onclick = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
       const mb = $("[data-cpmore]", page); if (mb) mb.onclick = () => { const m = $("#callbox .cp-more", page); m.hidden = false; $$(".rv", m).forEach((e) => e.classList.add("shown")); mb.remove(); };
       const ab = $("[data-attmore]", page); if (ab) ab.onclick = () => { $("[data-attmore-box]", page).hidden = false; ab.remove(); };
-      const rb = $("#rembox", page); if (rb) bindRows(rb, () => remToday, () => route(true)); } };
+      const rb = $("#rembox", page); if (rb) bindRows(rb, () => remToday, () => route(true, true)); } };
 });
 /* Turn a lead into a booking. If the same phone number already has a booking, ask: add to it, replace it, or create a new one. */
 async function bookLead(sid) {

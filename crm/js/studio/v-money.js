@@ -6,7 +6,7 @@ import { wordingFor } from "./term-words.js";
 import { catalog, taken, suggestInstallments } from "./catalog.js";
 
 /* Refresh the screen in place after a change: what is open stays open and the page keeps its scroll position. */
-const reload = () => route(true);
+const reload = () => route(true, true);
 
 /* ================= QUOTATIONS ================= */
 register("quotes", async ({ parts }) => {
