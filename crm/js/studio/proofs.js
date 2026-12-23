@@ -35,8 +35,32 @@ export function wirePicker(root, id = "pf-in") {
   const inp = $("#" + id, root), prev = $(`[data-prev="${id}"]`, root); let files = [];
   const draw = () => { prev.innerHTML = files.map((f, i) => `<span class="pf-th"><img src="${URL.createObjectURL(f)}" alt=""><button type="button" data-rm="${i}" aria-label="Remove">${ic("x")}</button></span>`).join(""); };
   inp.onchange = () => { files = files.concat([...inp.files].filter((f) => /^image\//.test(f.type))).slice(0, 10); inp.value = ""; draw(); };
-  prev.onclick = (e) => { const b = e.target.closest("[data-rm]"); if (b) { files.splice(+b.dataset.rm, 1); draw(); } };
+  prev.onclick = (e) => {
+    const b = e.target.closest("[data-rm]"); if (b) { files.splice(+b.dataset.rm, 1); draw(); return; }
+    const t = e.target.closest(".pf-th"); if (t) previewLocal(files, [...prev.children].indexOf(t), (k) => { files.splice(k, 1); draw(); });   /* tap a thumbnail: see it big, swipe through all */
+  };
   return { files: () => files };
+}
+
+/* Preview of screenshots picked but not saved yet (Dec 2026): full size, swipe or arrows between them, remove one. */
+function previewLocal(files, start, onRemove) {
+  let i = start; const urls = files.map((f) => URL.createObjectURL(f));
+  const o = overlay({ kicker: "Before saving", title: "Payment screenshots", wide: true,
+    body: `<div class="pfv"><div class="pfv-stage"><button class="ib pfv-nav" data-pv="-1" aria-label="Previous">${ic("left")}</button><img id="pfl-img" alt="Payment screenshot"><button class="ib pfv-nav r" data-pv="1" aria-label="Next">${ic("left")}</button></div><div class="row sp pfv-bar"><span class="mut sm">Not saved yet</span><span class="mo" id="pfl-n"></span></div></div>`,
+    footer: `<button class="btn danger s" id="pfl-rm" aria-label="Remove this screenshot">${ic("trash")}</button><span style="flex:1"></span>` });
+  const show = () => {
+    if (!urls.length) { o.close(); return; }
+    i = (i + urls.length) % urls.length; $("#pfl-img", o.box).src = urls[i]; $("#pfl-n", o.box).textContent = `${i + 1} / ${urls.length}`;
+    o.box.querySelectorAll(".pfv-nav").forEach((b) => (b.hidden = urls.length < 2));
+  };
+  o.box.addEventListener("click", (e) => { const b = e.target.closest("[data-pv]"); if (b) { i += +b.dataset.pv; show(); } });
+  let sx = null; const st = $(".pfv-stage", o.box);
+  st.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; }, { passive: true });
+  st.addEventListener("touchend", (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 40) { i += dx < 0 ? 1 : -1; show(); } });
+  o.box.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") { i++; show(); } if (e.key === "ArrowLeft") { i--; show(); } });
+  $("#pfl-rm", o.box).onclick = () => { onRemove(i); urls.splice(i, 1); show(); };
+  show();
+  return o;
 }
 
 /* Full-screen viewer: swipe / arrows, download, delete, add more. */
