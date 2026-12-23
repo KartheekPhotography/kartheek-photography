@@ -649,3 +649,9 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 /* tap a slice or key line (Dec 2026) */
 .csplit .donut .c{pointer-events:none}.csplit .donut circle[data-i]{cursor:pointer;transition:opacity .25s,stroke-width .25s}.csplit .donut circle.sel{stroke-width:24}
 .ckey-r{cursor:pointer;border-radius:10px;padding:4px 6px;margin:0 -6px;transition:background .2s}.ckey-r.on{background:rgba(224,169,109,.12)}.ckey-r.on span{color:var(--amber,#e0a96d)}
+/* cost split v2 (Dec 2026) */
+.cring svg{transform:none}.cring svg circle{transform:rotate(-90deg);transform-origin:110px 110px;transition:opacity .25s,stroke-width .25s}
+.cring .ctrack{stroke:#221d18}.cring .ccash{stroke:#e0a96d}.cring .pdue{opacity:.22}
+.ckey-r span small{display:block;font-size:12px;color:var(--mut,#9a948c);margin-top:1px}.ckey-cash{cursor:default}.ckey-r .kcash{height:4px;border-radius:2px;background:#e0a96d}
+.cring circle.rm{stroke-width:18}.cring circle.ri{stroke-width:6}.cring circle.ro{stroke-width:4}.csplit .cring circle.rm.sel{stroke-width:24}.cring .c .mo{font-size:8px;letter-spacing:.06em}.cring .c b{font-size:30px}@media (max-width:640px){.cring .c b{font-size:24px}.cring .c .mo{font-size:7px}}
+.donut .c .cpaid{margin:5px auto 0;max-width:110px;font-size:11px;line-height:1.3;color:var(--mut,#9a948c)}@media (max-width:640px){.donut .c .cpaid{max-width:84px;font-size:9px}}
