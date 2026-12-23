@@ -26,7 +26,7 @@ const monthYear = (ts) => { const d = new Date(String(ts || "").replace(" ", "T"
 const activeTag = (l) => (isActive(l) ? `<span class="itag h-act" title="Opened the website after your last contact">${ic("pulse")} Back ${ago(l.last_activity_at)}</span>` : "");
 /* "Call today": strong leads to phone, strongest first; plus leads worth closing. Logic in call-plan.js.
    The phone button here only dials; it logs nothing (tap "Spoke on call" on the lead when you actually talk). */
-const CALL_SHOW = 6;
+const CALL_SHOW = 5;   /* Call today and Needs attention show 5, then "View all" (Dec 2026) */
 /* Follow-ups due today or earlier, from the same lead list the Leads page shows (Dec 2026): the server's short list
    stopped at 8 (oldest first), so today's follow-ups could go missing when older ones were still open. */
 function dueFollowups(leads, o) {
@@ -36,12 +36,13 @@ function dueFollowups(leads, o) {
     .filter((l) => l.due_on && l.due_on <= today && !l.booking_id && !["Booked", "Lost", "Not Interested"].includes(l.lead_status))
     .sort((a, b) => a.due_on.localeCompare(b.due_on));
 }
+const attRow = (a) => `<a class="li" href="#${a.h}" style="text-decoration:none"><span class="dot-ic" ${a.bad ? 'style="color:var(--bad);border-color:rgba(229,138,124,.45);background:rgba(229,138,124,.08)"' : ""}>${ic(a.ic)}</span><div class="t"><b>${esc(a.t)}</b><span ${a.bad ? 'style="color:var(--bad)"' : ""}>${esc(a.s)}</span></div>${ic("chev")}</a>`;
 const callRow = (c, i) => { const l = c.lead, h = "#/leads?from=overview&open=" + encodeURIComponent(l.session_id), p = String(l.main_phone || l.customer_phone || "").replace(/[^\d+]/g, "");
   return `<div class="li cpr"><span class="dot-ic num" title="Rank">${i + 1}</span><a class="t" href="${h}" style="text-decoration:none;color:inherit"><b>${esc(l.customer_name || "Lead")}</b><span class="why">${esc(c.why.join(" · "))}</span></a>${p ? `<a class="btn ghost s ico" href="tel:${esc(p)}" aria-label="Call ${esc(l.customer_name || "")}" title="Call (does not log anything)">${ic("phone")}</a>` : ""}</div>`; };
 function callBox(plan) {
   const { call } = plan;   /* "Close these?" was removed from the dashboard (Dec 2026): those leads stay in the Leads list */
   return `<section class="gl pad rv" id="callbox" style="margin-top:18px"><div class="row sp"><h2>Call today</h2><span class="mo">${call.length} strong lead${call.length === 1 ? "" : "s"}</span></div>
-  ${call.length ? call.slice(0, CALL_SHOW).map(callRow).join("") + (call.length > CALL_SHOW ? `<div class="cp-more" hidden>${call.slice(CALL_SHOW).map((c, i) => callRow(c, i + CALL_SHOW)).join("")}</div><button type="button" class="btn ghost s" data-cpmore style="margin-top:8px">Show all ${call.length}</button>` : "") : `<div class="empty">No strong leads to call today. The rest get the usual WhatsApp follow-ups.</div>`}
+  ${call.length ? call.slice(0, CALL_SHOW).map(callRow).join("") + (call.length > CALL_SHOW ? `<div class="cp-more" hidden>${call.slice(CALL_SHOW).map((c, i) => callRow(c, i + CALL_SHOW)).join("")}</div><button type="button" class="btn ghost s" data-cpmore style="margin-top:8px">View all (${call.length})</button>` : "") : `<div class="empty">No strong leads to call today. The rest get the usual WhatsApp follow-ups.</div>`}
 </section>`;
 }
 register("overview", async () => {
@@ -63,7 +64,7 @@ register("overview", async () => {
   const att = [
     ...hotCalls.map((l) => ({ ic: "phone", t: `${isActive(l) ? "Back on website" : "Hot lead"} · ${l.customer_name || "Lead"}`, s: `${l.interest ? l.interest + " · " : ""}${l.lead_status}${isActive(l) ? " · " + ago(l.last_activity_at) : ""}${l.interest_note ? " · " + l.interest_note : ""}`, bad: isActive(l), h: "/leads?from=overview&open=" + encodeURIComponent(l.session_id) })),
     ...o.due_milestones.map((m) => ({ ic: "rupee", t: `${m.client_name} · ${m.label}`, s: `${inr(m.due)} ${m.overdue ? "overdue since " : "due "}${fshort(m.due_date)}`, bad: m.overdue, h: "/bookings/" + m.booking_id })),
-    ...dueFollowups(ws.leads, o).filter((f) => !onCall.has(f.session_id)).map((f) => ({ ic: "phone", t: `Follow up · ${f.customer_name || "Lead"}`, s: `${f.lead_status || "New"} · due ${fshort(f.due_on)}`, bad: daysTo(f.due_on) < 0, h: "/leads?from=overview&open=" + encodeURIComponent(f.session_id) })),
+    ...dueFollowups(ws.leads, o).map((f) => ({ ic: "phone", t: `Follow up · ${f.customer_name || "Lead"}`, s: `${f.lead_status || "New"} · due ${fshort(f.due_on)}${onCall.has(f.session_id) ? " · in Call today" : ""}`, bad: daysTo(f.due_on) < 0, h: "/leads?from=overview&open=" + encodeURIComponent(f.session_id) })),
     ...o.deliverables_due.map((d) => ({ ic: "cam", t: d.title, s: `${d.booking_title} · due ${fshort(d.due_date)}`, bad: daysTo(d.due_date) < 0, h: "/bookings/" + d.booking_id }))];
   const kp = (l, v, s, fmt = "") => `<div class="gl kpi hv rv"><span class="mo">${l}</span><div class="v" data-count="${v}" ${fmt}>0</div><div class="s">${s}</div></div>`;
   const cm = o.cost_mix.map((c, i) => ({ v: c.total, n: CN[c.component] || c.component })), cmT = cm.reduce((a, c) => a + c.v, 0);
@@ -75,7 +76,7 @@ register("overview", async () => {
   <section class="gl orbit hero cmdc rv"><div><span class="mo">Command centre</span><h1 style="margin-top:6px">${k.bookings ? `<em>${k.bookings}</em> couple${k.bookings === 1 ? "" : "s"} booked, ${inrK(k.pending)} to collect.` : "Your studio, <em>in focus.</em>"}</h1><p class="mut" style="margin-top:8px">${k.events_30d} shoot${k.events_30d === 1 ? "" : "s"} in 30 days · ${att.length} item${att.length === 1 ? "" : "s"} need${att.length === 1 ? "s" : ""} attention</p>
     <div class="row" style="margin-top:14px"><a class="btn ghost s" href="#/leads">${ic("users")} Open leads</a><a class="btn ghost s" href="#/bookings">${ic("cam")} Booked couples</a><a class="btn ghost s" href="#/deliverables">${ic("book")} Deliverables</a></div></div><div class="hide-s">${tripleRing([{ label: "Collected", pct: k.booked_value ? k.received / k.booked_value * 100 : 0 }, { label: "Delivered", pct: o.dv_stats.total ? o.dv_stats.done / o.dv_stats.total * 100 : 0 }, { label: "Lead → booked", pct: conv }])}</div></section>
   ${remToday.length ? `<section class="gl pad rv" id="rembox" style="margin-top:18px"><div class="row sp"><h2>Reminders today</h2><span class="mo">${remToday.length}${remToday.some(isLate) ? ` · <span style="color:var(--bad)">${remToday.filter(isLate).length} missed</span>` : ""}</span></div>${remToday.map((r) => remRow(r)).join("")}</section>` : ""}
-  <section class="gl pad rv" id="attbox" style="margin-top:18px"><div class="row sp"><h2>Needs attention</h2><span class="mo">${att.length} open</span></div>${att.length ? att.map((a) => `<a class="li" href="#${a.h}" style="text-decoration:none"><span class="dot-ic" ${a.bad ? 'style="color:var(--bad);border-color:rgba(229,138,124,.45);background:rgba(229,138,124,.08)"' : ""}>${ic(a.ic)}</span><div class="t"><b>${esc(a.t)}</b><span ${a.bad ? 'style="color:var(--bad)"' : ""}>${esc(a.s)}</span></div>${ic("chev")}</a>`).join("") : `<div class="empty"><h3>All clear</h3>No overdue payments, follow-ups or deliverables.</div>`}</section>
+  <section class="gl pad rv" id="attbox" style="margin-top:18px"><div class="row sp"><h2>Needs attention</h2><span class="mo">${att.length} open</span></div>${att.length ? att.slice(0, CALL_SHOW).map(attRow).join("") + (att.length > CALL_SHOW ? `<div class="cp-more" data-attmore-box hidden>${att.slice(CALL_SHOW).map(attRow).join("")}</div><button type="button" class="btn ghost s" data-attmore style="margin-top:8px">View all (${att.length})</button>` : "") : `<div class="empty"><h3>All clear</h3>No overdue payments, follow-ups or deliverables.</div>`}</section>
   ${callBox(plan)}
     <section class="gl pad rv" style="margin-top:18px"><div class="row sp"><h2>Coming up</h2><span class="mo">next shoots</span></div>${o.upcoming.length ? o.upcoming.slice(0, 6).map((e) => `<a class="li" href="#/bookings/${e.booking_id}" style="text-decoration:none"><div class="datebox"><b>${+e.event_date.slice(8, 10)}</b><span>${fshort(e.event_date).split(" ")[1]}</span></div><div class="t"><b>${esc(e.client_name)} · ${esc(e.title)}</b><span>${esc([e.venue, e.city].filter(Boolean).join(", ") || "Venue to be added")}</span></div><span class="cd">${rel(e.event_date)}</span></a>`).join("") : `<div class="empty">No upcoming events.</div>`}</section>
   <div class="split" style="margin-top:18px">
@@ -97,7 +98,8 @@ register("overview", async () => {
     <section class="gl pad rv"><div class="row sp"><h2>Recent activity</h2><a class="mo amb" href="#/emails">All</a></div>${o.recent.length ? o.recent.slice(0, 6).map((a) => `<div class="li"><span class="dot-ic">${ic("pulse")}</span><div class="t"><b>${esc(ACT[a.action] || a.action.replace(/_/g, " "))}</b><span>${ftime(a.at)}</span></div></div>`).join("") : `<div class="empty">Nothing yet.</div>`}</section>
   </div>`,
     after(page) { const rg = $("#rg"); rg.onclick = (e) => { const b = e.target.closest("[data-r]"); if (b) { RANGE = b.dataset.r; window.dispatchEvent(new HashChangeEvent("hashchange")); } }; $("#rf").onclick = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
-      const mb = $("[data-cpmore]", page); if (mb) mb.onclick = () => { const m = $(".cp-more", page); m.hidden = false; $$(".rv", m).forEach((e) => e.classList.add("shown")); mb.remove(); };
+      const mb = $("[data-cpmore]", page); if (mb) mb.onclick = () => { const m = $("#callbox .cp-more", page); m.hidden = false; $$(".rv", m).forEach((e) => e.classList.add("shown")); mb.remove(); };
+      const ab = $("[data-attmore]", page); if (ab) ab.onclick = () => { $("[data-attmore-box]", page).hidden = false; ab.remove(); };
       const rb = $("#rembox", page); if (rb) bindRows(rb, () => remToday, () => route(true)); } };
 });
 /* Turn a lead into a booking. If the same phone number already has a booking, ask: add to it, replace it, or create a new one. */
