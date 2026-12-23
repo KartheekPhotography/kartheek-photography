@@ -254,8 +254,21 @@ async function listBookings(env) {
       (SELECT COUNT(*) FROM deliverables d WHERE d.booking_id=b.id) AS dv_total,
       (SELECT COUNT(*) FROM deliverables d WHERE d.booking_id=b.id AND d.status='delivered') AS dv_done
     FROM bookings b JOIN clients c ON c.id=b.client_id ORDER BY COALESCE(next_event, first_event, b.created_at) ASC LIMIT 2000`);
+  /* Payment tag for the Bookings list (Dec 2026): couple's payment stages past their date and not fully paid (overdue),
+     or the next stage due within 7 days. Plain read of all stages, worked out here – no joins, works on live D1. */
+  const ms = await all(env, `SELECT booking_id, label, due_date, amount, sort_order FROM payment_milestones ORDER BY booking_id, sort_order, due_date`).catch(() => []);
+  const byB = new Map(); for (const m of ms) { if (!byB.has(m.booking_id)) byB.set(m.booking_id, []); byB.get(m.booking_id).push(m); }
+  const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10), dd = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+  const payTag = (r) => {
+    if (r.status === "cancelled") return null;
+    const st = allocateMilestones(byB.get(r.id) || [], r.paid).filter((m) => m.due > 0 && m.due_date);
+    const late = st.filter((m) => m.due_date < today);
+    if (late.length) return { kind: "late", amount: late.reduce((x, m) => x + m.due, 0), days: dd(late[0].due_date, today) };
+    const next = st.filter((m) => m.due_date >= today).sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+    return next && dd(today, next.due_date) <= 7 ? { kind: "soon", amount: next.due, days: dd(today, next.due_date) } : null;
+  };
   return ok({ bookings: rows.map((r) => ({ ...r, due: Math.max(0, r.agreed_total - r.paid), profit: r.agreed_total - r.cost,
-    margin: r.agreed_total > 0 ? Math.round((r.agreed_total - r.cost) / r.agreed_total * 100) : 0 })) });
+    margin: r.agreed_total > 0 ? Math.round((r.agreed_total - r.cost) / r.agreed_total * 100) : 0, pay_tag: payTag(r) })) });
 }
 
 async function ensureCostRows(env, bookingId, costs) {

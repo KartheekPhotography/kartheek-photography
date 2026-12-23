@@ -117,7 +117,6 @@ function costRing(parts, base, cashShare, margin) {
     return `<circle class="${cls}" ${attrs} cx="110" cy="110" r="${r}" fill="none" stroke-width="${w}" stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-a0 * C).toFixed(2)}"/>`; };
   const gap = parts.length > 1 ? .008 : 0; let a = 0, segs = "";
   parts.forEach((p, i) => { const f = p.v / base, s0 = a + gap / 2, e = Math.max(s0, a + f - gap / 2);
-    if (p.cls === "cprofit") segs += NS(76, s0, e, "cprofit pglow", 18, 'filter="url(#pglow)" aria-hidden="true"');   /* soft glow under the profit slice */
     segs += NS(76, s0, e, p.cls + " rm", 18, `data-i="${i}"`);
     if (p.cls !== "cprofit") { segs += NS(56, s0, e, p.cls + " ri pdue", 6, `data-j="${i}"`); if (p.pv > 0) segs += NS(56, s0, s0 + (e - s0) * p.pv / p.v, p.cls + " ri", 6, `data-j="${i}"`); }
     a += f; });
@@ -356,7 +355,10 @@ function wireBooking(page, d, redraw) {
     $$(".donut circle[data-i]", box).forEach((c) => { const on = i == null || +c.dataset.i === i; c.style.opacity = on ? 1 : .2; c.classList.toggle("sel", i != null && on); });
     $$(".donut circle[data-j]", box).forEach((c) => { c.style.opacity = i == null || +c.dataset.j === i ? "" : .15; });
     $$(".donut circle[data-cash]", box).forEach((c) => { c.style.opacity = i == null ? "" : .25; });
-    $$(".donut circle.pglow", box).forEach((c) => { const pi = $(".donut circle.cprofit.rm", box)?.dataset.i; c.style.opacity = i == null || String(i) === pi ? "" : 0; });
+    /* soft glow only under the tapped slice, in its own colour */
+    $$(".donut circle.pglow", box).forEach((c) => c.remove());
+    const sel = i == null ? null : $(`.donut circle.rm[data-i="${i}"]`, box);
+    if (sel) { const g = sel.cloneNode(); g.removeAttribute("data-i"); g.setAttribute("class", sel.getAttribute("class").replace(/\b(rm|sel)\b/g, "") + " pglow"); g.setAttribute("filter", "url(#pglow)"); g.style.opacity = ""; sel.before(g); }
     $$(".ckey-r", box).forEach((k) => k.classList.toggle("on", i != null && +k.dataset.k === i));
     const k = i == null ? null : $(`.ckey-r[data-k="${i}"]`, box);
     center.innerHTML = k ? `<div><b>${k.dataset.pct}%</b><div class="mo" style="margin-top:4px">${esc(k.dataset.n)}</div>${k.dataset.paid ? `<div class="cpaid">${esc(k.dataset.paid)}</div>` : ""}</div>` : center.dataset.orig;
