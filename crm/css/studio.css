@@ -646,3 +646,6 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 .ckey{display:grid;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.06)}
 .ckey-r{display:grid;grid-template-columns:12px 1fr auto 44px;align-items:center;gap:10px;font-size:14px}
 .ckey-r i{width:12px;height:12px;border-radius:50%}.ckey-r .kprofit{background:#8fd18a}.ckey-r b{font-weight:500}.ckey-r em{font-style:normal;color:var(--mut,#9a948c);text-align:right;font-size:13px}
+/* tap a slice or key line (Dec 2026) */
+.csplit .donut .c{pointer-events:none}.csplit .donut circle[data-i]{cursor:pointer;transition:opacity .25s,stroke-width .25s}.csplit .donut circle.sel{stroke-width:24}
+.ckey-r{cursor:pointer;border-radius:10px;padding:4px 6px;margin:0 -6px;transition:background .2s}.ckey-r.on{background:rgba(224,169,109,.12)}.ckey-r.on span{color:var(--amber,#e0a96d)}

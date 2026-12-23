@@ -116,9 +116,9 @@ function tCosts(d) {
   /* Cost split (Dec 2026): the circle is the whole booking amount – every cost in its own colour, plus profit in green – with a key below */
   const profit = m.total - tot, base = Math.max(m.total, tot) || 1;
   const CI = { albums: 0, primary_team: 1, secondary_team: 2, travelling: 3, live: 4, led_screens: 5, editing: 6, other: 7 }, ci = (c) => CI[c.component] ?? 7;   /* each component keeps its colour on every booking */
-  const parts = [...costs.map((c) => ({ v: c.actual_amount ?? c.planned_amount, n: cname(c), cls: "c" + ci(c), sw: "sw" + ci(c) })), ...(profit > 0 ? [{ v: profit, n: "Profit", cls: "cprofit" }] : [])];
+  const parts = [...costs.map((c) => { const v = c.actual_amount ?? c.planned_amount; return { v, n: cname(c), cls: "c" + ci(c), sw: "sw" + ci(c), paid: v > 0 ? ((c.paid_amount || 0) >= v ? "Paid in full · " + inr(v) : `Paid ${inr(c.paid_amount || 0)} of ${inr(v)}`) : "" }; }), ...(profit > 0 ? [{ v: profit, n: "Profit", cls: "cprofit" }] : [])];
   const key = parts.filter((p) => p.v > 0 || !p.cls).map((p) => ({ ...p, i: parts.indexOf(p) })).filter((p) => p.v > 0)
-    .map((p) => `<div class="ckey-r"><i class="${p.sw || "kprofit"}"></i><span>${esc(p.n)}</span><b>${inr(p.v)}</b><em>${Math.round(p.v / base * 100)}%</em></div>`).join("");
+    .map((p) => `<div class="ckey-r" role="button" tabindex="0" data-k="${p.i}" data-pct="${Math.round(p.v / base * 100)}" data-n="${esc(p.n)}" data-paid="${esc(p.paid || "")}"><i class="${p.sw || "kprofit"}"></i><span>${esc(p.n)}</span><b>${inr(p.v)}</b><em>${Math.round(p.v / base * 100)}%</em></div>`).join("");
   const paidOf = (c) => c.paid_amount || 0, costOf = (c) => c.actual_amount ?? c.planned_amount;
   const kpi = `<div class="stats st" style="margin-bottom:16px"><div class="gl stat"><span class="mo">Profit</span><b>${inr(m.total - tot)}</b></div><div class="gl stat"><span class="mo">Received</span><b>${inr(m.paid)}</b></div><div class="gl stat"><span class="mo">Expenses paid</span><b>${inr(m.expensesPaid)}</b><span class="mut sm">${inr(m.expensesPending)} still to pay</span></div><div class="gl stat"><span class="mo">Profit left</span><b class="${m.profitLeft < 0 ? "bad" : "amb"}">${inr(m.profitLeft)}</b><span class="mut sm">profit still to come</span></div></div>`;
   return `${kpi}<div class="grid2 csplit"><section class="gl pad"><h2>Cost split</h2><div class="row" style="margin-top:16px;gap:24px;flex-wrap:nowrap">${donutSvg(parts, m.margin + "%", "profit margin")}<div class="stack gap-s" style="flex:1;min-width:0"><div class="mo">Revenue</div><div class="num" style="font-size:26px">${inr(m.total)}</div><div class="mo">Cost</div><div class="num" style="font-size:26px">${inr(tot)}</div><div class="mo">Profit</div><div class="num amb" style="font-size:30px">${inr(m.total - tot)}</div></div></div>${key ? `<div class="ckey">${key}</div>` : ""}</section>
@@ -330,4 +330,22 @@ function wireBooking(page, d, redraw) {
   wireInvoiceRows(page, reload);
   const hl = (e, on) => { const r = e.target.closest?.(".crow"); if (!r) return; const i = $$(".crow", page).indexOf(r); $$(".donut circle[data-i]", page).forEach((s) => (s.style.opacity = !on || +s.dataset.i === i ? 1 : .25)); r.classList.toggle("hl", on); };
   page.addEventListener("mouseover", (e) => hl(e, true)); page.addEventListener("mouseout", (e) => hl(e, false));
+  /* Cost split (Dec 2026): tap a colour in the circle or a line in the key – that block stays bright, the middle shows its share
+     (and for a cost, how much is paid); tap it again or anywhere else to go back. */
+  let picked = null;
+  const pick = (i) => {
+    const box = $(".csplit", page); if (!box) return; const center = $(".donut .c", box); if (!center) return;
+    center.dataset.orig ??= center.innerHTML; picked = i;
+    $$(".donut circle[data-i]", box).forEach((c) => { const on = i == null || +c.dataset.i === i; c.style.opacity = on ? 1 : .2; c.classList.toggle("sel", i != null && on); });
+    $$(".ckey-r", box).forEach((k) => k.classList.toggle("on", i != null && +k.dataset.k === i));
+    const k = i == null ? null : $(`.ckey-r[data-k="${i}"]`, box);
+    center.innerHTML = k ? `<div><b>${k.dataset.pct}%</b><div class="mo" style="margin-top:4px">${esc(k.dataset.n)}</div>${k.dataset.paid ? `<div class="mut sm" style="margin-top:6px;max-width:120px;margin-inline:auto">${esc(k.dataset.paid)}</div>` : ""}</div>` : center.dataset.orig;
+  };
+  const onPick = (e) => {
+    const t = e.target.closest?.(".csplit .donut circle[data-i], .csplit .ckey-r[data-k]");
+    if (t) { const i = +(t.dataset.i ?? t.dataset.k); pick(picked === i ? null : i); return; }
+    if (picked != null) pick(null);
+  };
+  page.addEventListener("click", onPick);
+  page.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest?.(".ckey-r")) { e.preventDefault(); onPick(e); } });
 }
