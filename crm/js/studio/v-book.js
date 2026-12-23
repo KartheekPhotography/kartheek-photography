@@ -117,11 +117,12 @@ function costRing(parts, base, cashShare, margin) {
     return `<circle class="${cls}" ${attrs} cx="110" cy="110" r="${r}" fill="none" stroke-width="${w}" stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-a0 * C).toFixed(2)}"/>`; };
   const gap = parts.length > 1 ? .008 : 0; let a = 0, segs = "";
   parts.forEach((p, i) => { const f = p.v / base, s0 = a + gap / 2, e = Math.max(s0, a + f - gap / 2);
+    if (p.cls === "cprofit") segs += NS(76, s0, e, "cprofit pglow", 18, 'filter="url(#pglow)" aria-hidden="true"');   /* soft glow under the profit slice */
     segs += NS(76, s0, e, p.cls + " rm", 18, `data-i="${i}"`);
     if (p.cls !== "cprofit") { segs += NS(56, s0, e, p.cls + " ri pdue", 6, `data-j="${i}"`); if (p.pv > 0) segs += NS(56, s0, s0 + (e - s0) * p.pv / p.v, p.cls + " ri", 6, `data-j="${i}"`); }
     a += f; });
   const cash = NS(98, 0, 1, "ctrack ro", 4) + (cashShare > 0 ? NS(98, 0, cashShare, "ccash ro", 4, 'data-cash="1"') : "");
-  return `<div class="donut cring"><svg viewBox="0 0 220 220">${cash}${NS(76, 0, 1, "ctrack rm", 18)}${NS(56, 0, 1, "ctrack ri", 6)}${segs}</svg><div class="c"><div><b>${margin}%</b><div class="mo" style="margin-top:4px">profit margin</div></div></div></div>`;
+  return `<div class="donut cring"><svg viewBox="0 0 220 220"><defs><filter id="pglow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter></defs>${cash}${NS(76, 0, 1, "ctrack rm", 18)}${NS(56, 0, 1, "ctrack ri", 6)}${segs}</svg><div class="c"><div><b>${margin}%</b><div class="mo" style="margin-top:4px">profit margin</div></div></div></div>`;
 }
 function tCosts(d) {
   const costs = d.costs, tot = costs.reduce((s, c) => s + (c.actual_amount ?? c.planned_amount), 0), m = d.money;
@@ -355,6 +356,7 @@ function wireBooking(page, d, redraw) {
     $$(".donut circle[data-i]", box).forEach((c) => { const on = i == null || +c.dataset.i === i; c.style.opacity = on ? 1 : .2; c.classList.toggle("sel", i != null && on); });
     $$(".donut circle[data-j]", box).forEach((c) => { c.style.opacity = i == null || +c.dataset.j === i ? "" : .15; });
     $$(".donut circle[data-cash]", box).forEach((c) => { c.style.opacity = i == null ? "" : .25; });
+    $$(".donut circle.pglow", box).forEach((c) => { const pi = $(".donut circle.cprofit.rm", box)?.dataset.i; c.style.opacity = i == null || String(i) === pi ? "" : 0; });
     $$(".ckey-r", box).forEach((k) => k.classList.toggle("on", i != null && +k.dataset.k === i));
     const k = i == null ? null : $(`.ckey-r[data-k="${i}"]`, box);
     center.innerHTML = k ? `<div><b>${k.dataset.pct}%</b><div class="mo" style="margin-top:4px">${esc(k.dataset.n)}</div>${k.dataset.paid ? `<div class="cpaid">${esc(k.dataset.paid)}</div>` : ""}</div>` : center.dataset.orig;
