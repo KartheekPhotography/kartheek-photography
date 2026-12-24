@@ -115,7 +115,7 @@ async function bookLead(sid) {
 }
 export function bookCard(b) {
   const pct = b.agreed_total ? Math.round(b.paid / b.agreed_total * 100) : 0, d = daysTo(b.next_event);
-  return `<a class="gl hv bk rv" href="#/bookings/${b.id}" style="text-decoration:none"><div class="top2"><div><span class="mo">${esc(b.event_type || "Wedding")}</span><h3>${esc(b.client_name)}${b.partner_name ? ` <em class="amb">&</em> ${esc(b.partner_name)}` : ""}</h3></div>${pill(b.status)}</div>${b.pay_tag ? `<div class="duetag ${b.pay_tag.kind}">● ${inrK(b.pay_tag.amount)} ${b.pay_tag.kind === "late" ? `overdue · ${b.pay_tag.days} day${b.pay_tag.days === 1 ? "" : "s"}` : b.pay_tag.days === 0 ? "due today" : `due in ${b.pay_tag.days} day${b.pay_tag.days === 1 ? "" : "s"}`}</div>` : ""}
+  return `<a class="gl hv bk rv" href="#/bookings/${b.id}" style="text-decoration:none"><div class="top2"><div><span class="mo">${esc(b.event_type || "Wedding")}</span><h3>${esc(b.client_name)}${b.partner_name ? ` <em class="amb">&</em> ${esc(b.partner_name)}` : ""}</h3></div>${pill(b.status)}</div>
   <div class="row sp sm"><span class="mut">${b.next_event ? `${ic("cal")} ${fdate(b.next_event)}` : "No upcoming event"}</span>${b.next_event ? `<span class="cd">${rel(b.next_event)}</span>` : ""}</div>
   <div class="mini"><div><span class="mo">Total</span><b>${inrK(b.agreed_total)}</b></div><div><span class="mo">Paid</span><b>${inrK(b.paid)}</b></div><div><span class="mo">Due</span><b ${b.due ? 'class="amb"' : ""}>${inrK(b.due)}</b></div></div>
   <div><div class="pbar"><i data-w="${pct}"></i></div><div class="row sp mo" style="margin-top:6px"><span>${pct}% collected</span><span>Profit ${inrK(b.profit)} · ${b.margin}%</span></div></div></a>`;
