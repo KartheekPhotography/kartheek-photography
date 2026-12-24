@@ -2156,7 +2156,7 @@ input[aria-invalid="true"], button[aria-invalid="true"] {
 .qnav .btn.go:disabled::before{animation:none;opacity:.3}
 .qnav #send{flex:1 1 auto}
 .opt-l{color:var(--mut);font-weight:400;font-size:.9em}
-#panels .panel[data-ev=albums]{border-color:rgba(224,169,109,.5)}
+#panels .panel[data-ev=albums]{border-color:rgba(224,169,109,.5);animation:none!important;opacity:1;filter:none}   /* always shown in step 2: no entrance animation (it could stay invisible on some phones) */
 #albAsk.open{animation:albFade .3s ease}
 #albAsk.open .qbox{animation:albPop .55s cubic-bezier(.34,1.56,.64,1)}
 @keyframes albFade{from{background:transparent}}
