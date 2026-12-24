@@ -1476,6 +1476,17 @@ async function syncClientContacts(env, sid, onlyChosen = false) {
   }
 }
 /* One-time (Dec 2026): leads whose main number / email was changed before the couple records were all kept in step. */
+/* One-time (Dec 2026): remove "Came from ad – {{campaign.name}} › {{ad.name}}" lines written before unfilled names were ignored. */
+export async function cleanAdPlaceholderNotes(env) {
+  if (await one(env, `SELECT value FROM crm_settings WHERE key='ad_placeholder_fix_v1'`).catch(() => null)) return 0;
+  const rows = await all(env, `SELECT session_id, follow_up_notes FROM lead_crm WHERE follow_up_notes LIKE '%{{%'`).catch(() => []);
+  for (const r of rows) {
+    const kept = String(r.follow_up_notes).split("\n").filter((l) => !/Came from ad – .*\{\{/.test(l)).join("\n");
+    if (kept !== r.follow_up_notes) await run(env, `UPDATE lead_crm SET follow_up_notes=? WHERE session_id=?`, kept, r.session_id);
+  }
+  await run(env, `INSERT INTO crm_settings (key, value, updated_at) VALUES ('ad_placeholder_fix_v1', ?, datetime('now')) ON CONFLICT(key) DO NOTHING`, String(rows.length));
+  return rows.length;
+}
 export async function repairMainContacts(env) {
   const flag = await one(env, `SELECT value FROM crm_settings WHERE key='main_sync_v1'`).catch(() => null); if (flag) return 0;
   const rows = await all(env, `SELECT session_id FROM lead_crm WHERE main_phone IS NOT NULL OR main_email IS NOT NULL`).catch(() => []);

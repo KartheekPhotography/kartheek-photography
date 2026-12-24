@@ -62,7 +62,8 @@ export async function userData({ name, phone, email, city, sessionId, fbc, fbp, 
 export function cleanAttr(a) {
   a = a && typeof a === "object" ? a : {};
   const o = {};
-  for (const k of ["fbclid", "gclid", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "src"]) { const v = str(a[k], 200); if (v) o[k] = v; }
+  /* Dec 2026: Meta leaves names like {{campaign.name}} unfilled when the link isn't from an Ads Manager ad (bio link, boosted post) – ignore those */
+  for (const k of ["fbclid", "gclid", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "src"]) { const v = str(a[k], 200); if (v && !/\{\{|\}\}/.test(v)) o[k] = v; }
   const ref = str(a.ref, 120).toLowerCase(); if (ref) o.ref = ref;
   if (a.app === "instagram" || a.app === "facebook") o.app = a.app;
   const fbc = str(a.fbc, 500); if (/^fb\.\d\.\d+\..+/.test(fbc)) o.fbc = fbc;

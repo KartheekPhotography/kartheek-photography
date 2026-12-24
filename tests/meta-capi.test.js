@@ -142,3 +142,12 @@ const before = meta.length; await syncMetaEvents(env, { force: true });
 t("manual leads are not sent", meta.length === before);
 
 console.log(`\nAll ${n} Meta Conversions API tests passed`);
+
+/* Dec 2026: unfilled Meta names like {{campaign.name}} are ignored, and old lines are cleaned once */
+{
+  const { cleanAttr } = await import("../functions/_lib/meta-capi.js");
+  const a = cleanAttr({ utm_source: "ig", utm_medium: "paid", utm_campaign: "{{campaign.name}}", utm_content: "{{ad.name}}" });
+  t("unfilled {{…}} names dropped", !a.utm_campaign && !a.utm_content && a.utm_source === "ig");
+  const b = cleanAttr({ utm_campaign: "Dec leads", utm_content: "Reel 2" });
+  t("real names kept", b.utm_campaign === "Dec leads" && b.utm_content === "Reel 2");
+}
