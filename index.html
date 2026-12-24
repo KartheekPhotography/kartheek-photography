@@ -25,9 +25,9 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <meta name="theme-color" content="#0a0a0c">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261225b">
+<link rel="stylesheet" href="css/style.css?v=20261225c">
 <link rel="stylesheet" href="css/theme-futuristic.css?v=20261213m">
-<link rel="stylesheet" href="css/quote-studio.css?v=20261225b">
+<link rel="stylesheet" href="css/quote-studio.css?v=20261225c">
 
 
 <!-- mycode -->
@@ -96,20 +96,20 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <div class="build-form">
       <h2>Build your Quote</h2>
       <p class="sub">Choose the events you need and we'll build your quotation instantly. <br> Fields marked * are required.</p>
-      <div class="qsteps" id="qsteps" aria-label="Steps"><div class="on" aria-current="step"><i></i><small>Step 1</small><span>Events</span></div><div><i></i><small>Step 2</small><span>Your choices</span></div><div><i></i><small>Step 3</small><span>Your details</span></div></div>
+      <div class="qsteps" id="qsteps" aria-label="Steps"><div class="on" aria-current="step"><i></i><span>Events</span></div><div><i></i><span>Your choices</span></div><div><i></i><span>Your details</span></div></div>
       <div class="qstep" data-step="1">
       <div class="fgrid">
         <div class="q"><label for="dateBtn">Wedding or event date<i class="req" aria-hidden="true">*</i></label><div class="dp" id="dp"><input type="hidden" id="date" name="date"><button type="button" class="dpbtn" id="dateBtn" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg><span id="dateText" class="dpph">Select a date</span></button><div class="dpback" id="dpback" hidden></div><div class="dpop" id="dpop" role="dialog" aria-label="Choose a date" hidden></div></div></div>
       </div>
       <div class="q" id="evBox" data-field="events"></div>
-        <div class="qnav"><button class="btn send" type="button" data-next="2">Next: your choices<span class="arr" aria-hidden="true">→</span></button></div>
+        <div class="qnav"><button class="btn go" type="button" data-next="2">Next<span class="arr" aria-hidden="true">→</span></button></div>
       </div>
       <div class="qstep" data-step="2" hidden>
         <p class="note qs-intro">We've picked the usual choice for each event. Change anything you like.</p>
       <div class="q" id="panels"></div>
       <div class="q" id="budget" data-field="budget" hidden><label>Your planned photography budget<i class="req" aria-hidden="true">*</i></label><div class="opts" role="radiogroup" aria-label="Your planned photography budget"><label class="opt"><input type="radio" name="budget" value="1-1.5"><span>&#8377;1 &ndash; 1.5 Lakh</span></label><label class="opt"><input type="radio" name="budget" value="1.5-2"><span>&#8377;1.5 &ndash; 2 Lakh</span></label><label class="opt"><input type="radio" name="budget" value="2-2.5"><span>&#8377;2 &ndash; 2.5 Lakh</span></label><label class="opt"><input type="radio" name="budget" value="2.5-3"><span>&#8377;2.5 &ndash; 3 Lakh</span></label><label class="opt"><input type="radio" name="budget" value="3+"><span>Above &#8377;3 Lakh</span></label><label class="opt"><input type="radio" name="budget" value="undecided"><span>Not decided yet</span></label></div><p class="note">This helps us suggest the right coverage for you.</p></div>
       <div class="q"><label for="comments">Anything else we should know?</label><textarea id="comments" name="comments" rows="4" placeholder="Tell us if we missed any event or if you have something special in mind: a ritual, a location, a style you love, or a shot you don't want us to miss."></textarea></div>
-        <div class="qnav"><button class="btn ghost" type="button" data-back="1"><span class="arr" aria-hidden="true">←</span>Back</button><button class="btn send" type="button" data-next="3">Next: your details<span class="arr" aria-hidden="true">→</span></button></div>
+        <div class="qnav"><button class="btn ghost" type="button" data-back="1"><span class="arr" aria-hidden="true">←</span>Back</button><button class="btn go" type="button" data-next="3">Next<span class="arr" aria-hidden="true">→</span></button></div>
       </div>
       <div class="qstep" data-step="3" hidden>
         <p class="note qs-intro">Your quotation is built the moment you tap below.</p>
@@ -122,7 +122,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <div class="q"><label for="email">Email address <span class="opt-l">(optional)</span></label><input type="email" id="email" name="email" placeholder="you@example.com" autocomplete="email" inputmode="email" maxlength="254"><p class="note">Only if you'd like a copy of your quote by email.</p></div>
       </div>
       <div class="q"><label class="consent"><input type="checkbox" id="consent" name="consent" value="Agreed" required><span>I agree to be contacted about this enquiry.<i class="req" aria-hidden="true">*</i></span></label></div>
-        <div class="qnav"><button class="btn ghost" type="button" data-back="2"><span class="arr" aria-hidden="true">←</span>Back</button><button class="btn send" id="send" type="submit">Build Quotation</button></div>
+        <div class="qnav"><button class="btn ghost" type="button" data-back="2"><span class="arr" aria-hidden="true">←</span>Back</button><button class="btn send go" id="send" type="submit">Build Quotation</button></div>
       </div>
       <p class="note" id="saveStatus" role="status" aria-live="polite"></p>
       <div class="form-countdown" id="formCountdown" hidden><span id="formCountdownLabel">Quotation saved · inactivity reminder in</span><time id="formCountdownTime">10:00</time></div>
@@ -231,7 +231,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <script src="js/quote-assets.js?v=20261213m" defer></script>
 <script src="js/quote-pdf.js?v=20261213m" defer></script>
 <script src="js/quote-datepicker.js?v=20261213m" defer></script>
-<script src="js/quote-form.js?v=20261225b" defer></script>
+<script src="js/quote-form.js?v=20261225c" defer></script>
 <script src="js/quote-studio.js?v=20261225b" defer></script>
 <script src="js/fx.js?v=20261213m" defer></script>
 <script src="js/track.js?v=20261215a" defer></script>

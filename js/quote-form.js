@@ -371,7 +371,8 @@
     if (!nx) return;
     const to = +nx.dataset.next;
     if (!checkUpTo(to - 1)) return;
-    if (to === 3 && !albumCount() && !albumAsked) { openAlbAsk(); return; }
+    const only = realEvents(getSelection());
+    if (to === 3 && !albumCount() && !albumAsked && !(only.length === 1 && only[0] === 'prewedding')) { openAlbAsk(); return; }   // no album question for a Pre-Wedding shoot alone
     goStep(to);
   });
 

@@ -2132,23 +2132,36 @@ input[aria-invalid="true"], button[aria-invalid="true"] {
 .qsteps .on i::after,.qsteps .dn i::after{width:100%}
 .qsteps .on i::after{box-shadow:0 0 12px rgba(224,169,109,.55)}
 .qsteps .on i::before{content:"";position:absolute;right:-1px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:#f2d6a8;box-shadow:0 0 10px 2px rgba(242,214,168,.7);z-index:1}
-.qsteps small{display:block;font:500 9.5px/1.3 var(--bd);letter-spacing:.2em;text-transform:uppercase;color:var(--mut);opacity:.75;margin-bottom:3px}
-.qsteps span{display:block;font:400 16px/1.2 var(--hd);color:var(--mut)}
-.qsteps .on span{color:var(--fg)}.qsteps .on small{color:var(--amber);opacity:1}
-.qsteps .dn span,.qsteps .dn small{color:var(--amber)}.qsteps .dn small{opacity:.85}
-.qsteps .dn small::before{content:"✓ "}
+.qsteps div{text-align:center}
+.qsteps span{display:block;font:400 15px/1.25 var(--hd);color:var(--mut);transition:color .4s}
+.qsteps .on span{color:var(--fg)}.qsteps .dn span{color:var(--amber)}
+.qsteps .dn span::before{content:"✓ ";font:500 12px var(--bd)}
 .qstep[hidden]{display:none}
 .qstep{animation:qstepIn .45s cubic-bezier(.22,.8,.18,1)}
 @keyframes qstepIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .qs-intro{margin:0 0 18px}
-.qnav{display:flex;gap:10px;margin-top:8px}
-.qnav .btn{flex:1;margin-top:0;min-height:52px;display:inline-flex;align-items:center;justify-content:center;gap:10px}
-.qnav .btn[data-next]{padding:0 18px;white-space:nowrap;background:linear-gradient(135deg,#f6dfb4,var(--amber) 55%,#b98550);color:#1a130b;font-weight:600;letter-spacing:.01em;box-shadow:0 12px 30px -14px rgba(224,169,109,.9),inset 0 1px 0 rgba(255,255,255,.55)}
-.qnav .btn .arr{font-size:18px;line-height:1;transition:transform .25s}
-.qnav .btn[data-next]:hover .arr{transform:translateX(3px)}.qnav .btn.ghost:hover .arr{transform:translateX(-3px)}
-.qnav .btn.ghost{flex:0 0 auto;min-width:96px;padding-left:16px;padding-right:18px;white-space:nowrap;border-color:rgba(224,169,109,.45);color:var(--fg)}
+.qnav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.qnav .btn{flex:0 0 auto;margin-top:0;width:auto;min-height:46px;padding:0 20px;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:9px;white-space:nowrap}
+.qnav .btn .arr{font-size:17px;line-height:1;transition:transform .25s}
+.qnav .btn.ghost{min-width:96px;border-color:rgba(224,169,109,.45);color:var(--fg)}
+.qnav .btn.ghost:hover .arr{transform:translateX(-3px)}
+/* Next and Build Quotation: see-through, with the same running gold line as the popups */
+.qnav .btn.go{min-width:136px;padding:0 24px;background:rgba(224,169,109,.07);color:var(--fg);border:1px solid rgba(224,169,109,.22);box-shadow:0 10px 26px -16px rgba(224,169,109,.7);font-weight:500}
+.qnav .btn.go::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;z-index:1;
+  background:conic-gradient(from var(--ang,0deg),transparent 0 62%,rgba(242,214,168,.95) 82%,transparent 100%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask-composite:exclude;
+  animation:orbit 4.5s linear infinite}
+.qnav .btn.go:hover{background:rgba(224,169,109,.14);border-color:rgba(224,169,109,.45)}
+.qnav .btn.go:hover .arr{transform:translateX(3px)}
+.qnav .btn.go:disabled::before{animation:none;opacity:.3}
+.qnav #send{flex:0 1 auto}
 .opt-l{color:var(--mut);font-weight:400;font-size:.9em}
 #panels .panel[data-ev=albums]{border-color:rgba(224,169,109,.5)}
+#albAsk.open{animation:albFade .3s ease}
+#albAsk.open .qbox{animation:albPop .55s cubic-bezier(.34,1.56,.64,1)}
+@keyframes albFade{from{background:transparent}}
+@keyframes albPop{from{opacity:0;transform:scale(.82) translateY(18px)}to{opacity:1;transform:none}}
 .alb-ask-p{margin:0;padding:18px 22px 4px;color:var(--mut);line-height:1.6}
 .alb-ask .qnav{padding:14px 22px 22px}
-@media (prefers-reduced-motion:reduce){.qstep{animation:none}.qsteps i::after{transition:none}}
+@media (prefers-reduced-motion:reduce){.qstep,#albAsk.open,#albAsk.open .qbox,.qnav .btn.go::before{animation:none}.qsteps i::after{transition:none}}
+.qnav > .btn:only-child{margin-left:auto}

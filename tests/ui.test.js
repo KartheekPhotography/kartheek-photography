@@ -27,6 +27,7 @@ const pickBudget = async (page) => { const b = page.locator('#budget label:has(i
 
 /* Whole form through the 3 steps: date + events, choices + budget (+ album answer), then details */
 async function fillSteps(page, { events = ['wedding'], name, phone, city, email = '', album = 'no', before } = {}) {
+  page.__asked = false;
   await page.waitForSelector('#evBox .opt'); await pickDate(page);
   for (const k of events) await page.locator(`#evBox label:has(input[data-ev=${k}])`).click();
   await page.click('[data-next="2"]'); if (before) await before(page); await pickBudget(page);
@@ -201,6 +202,10 @@ async function fillSteps(page, { events = ['wedding'], name, phone, city, email 
   await p2.screenshot({ path: OUT + '/ui_calendar.png' });
   await p2.click('.dpnav[data-nav="1"]'); await p2.click('.dpnav[data-nav="1"]'); await p2.locator('.dpday:not(:disabled)').nth(14).click();
   t('calendar: picks a date and closes', /\d{4}-\d\d-\d\d/.test(await p2.inputValue('#date')) && await p2.locator('#dpop[hidden]').count() === 1 && !/Select a date/.test(await p2.locator('#dateText').innerText()));
+
+  /* album question is not asked for a Pre-Wedding shoot alone */
+  await p2.reload(); await fillSteps(p2, { events: ['prewedding'], name: 'Sai Kiran', phone: '9876543210', city: 'Vizag' });
+  t('pre-wedding only: no album question, step 3 reached', (await p2.locator('#albAsk.open').count()) === 0 && await p2.locator('#name').isVisible());
 
   /* phone */
   const m = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });

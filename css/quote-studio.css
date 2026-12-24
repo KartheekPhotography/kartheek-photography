@@ -265,19 +265,19 @@ html:has(.qmodal.open) body > :not(.qmodal):not(.qs-dev):not(.qs-flash):not(.qs-
   .qs-stage *, .qs-dev *, #evBox .opt span, #panels .panel, .qs-ppl i, .qs-card, .qs-card::after, .qs-rings { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important }
 }
 
-/* phones (Dec 2026, 3-step form): a small lens beside the film roll, so the events stay close to the top */
+/* phones (Dec 2026, 3-step form): a small lens, then "Your story so far" and the film roll under it */
 @media (max-width:700px) {
-  .qs-stage { flex-direction:row; align-items:center; gap:12px; padding:12px; margin:4px 0 18px }
-  .qs-lens { width:104px }
+  .qs-stage { flex-direction:column; gap:10px; padding:14px 12px 14px; margin:4px 0 18px }
+  .qs-lens { width:118px }
   .qs-lens-c { inset:17% }
-  .qs-n { font-size:30px }
+  .qs-n { font-size:32px }
   .qs-l { font-size:7.5px; letter-spacing:.14em; line-height:1.35 }
   .qs-names { display:none }
-  .qs-roll-head { align-items:flex-start; text-align:left; margin-bottom:6px }
-  .qs-roll-head b { font-size:17px }
+  .qs-roll-head { margin-bottom:8px }
+  .qs-roll-head b { font-size:18px }
   .qs-roll-head span { display:none }
   .qs-track { min-height:72px; padding:5px }
-  .qs-frame { flex-basis:56px; height:72px }
+  .qs-frame { flex-basis:58px; height:74px }
   .qs-frame span { font-size:8.5px; left:4px; right:4px }
   .qs-empty { font-size:11px }
 }
