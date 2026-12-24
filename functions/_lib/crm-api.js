@@ -1600,6 +1600,11 @@ export async function handle(context) {
     if (a === "meta-status" && m === "POST") { const r = await syncMetaEvents(context.env, { force: true }); return ok({ ran: r, ...(await metaStatus(context.env)) }); }
     if (a === "wa" && m === "POST") return waCompose(env, body);
     if (a === "wa-log" && m === "POST") return waLog(env, body);
+    if (a === "doc-contacts" && m === "GET") {   /* "Send to" chooser (Dec 2026): the lead's numbers and emails for a quotation / booking / invoice */
+      const u = new URL(request.url), sid = await docSession(env, String(u.searchParams.get("kind") || ""), text(u.searchParams.get("id"), 64)).catch(() => null);
+      const c = sid ? await contactsOf(env, sid).catch(() => null) : null;
+      return ok({ phones: (c?.phones || []).map((p) => ({ value: p.value, name: p.name || "", main: !!p.main })), emails: (c?.emails || []).map((p) => ({ value: p.value, name: p.name || "", main: !!p.main })) });
+    }
     if (a === "settings") {
       if (m === "GET") return ok({ settings: await getSettings(env) });
       if (m === "PUT" || m === "PATCH") {

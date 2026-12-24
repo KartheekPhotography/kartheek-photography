@@ -50,8 +50,22 @@ export function waCompose({ phone, name, text, title = "WhatsApp" }) {
 /* WhatsApp with the CRM's ready message: the couple's name, the details and a secure link to the PDF.
    You can edit the text; "Open WhatsApp" opens their chat with it filled in, you press Send.
    It is then listed with the emails (and a quotation / invoice counts as sent). */
+/* "Send to" (Dec 2026): with more than one number / email on the lead, choose who gets it; the main one is first.
+   Returns { value, name } or null when cancelled. The PDF itself always keeps the name the quotation was built with. */
+export async function chooseRecipient(kind, id, type, fallback) {
+  let c; try { c = await api.get(`/doc-contacts?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`); } catch { return fallback; }
+  const list = (type === "email" ? c.emails : c.phones) || [];
+  if (list.length < 2) return fallback;
+  const sorted = [...list].sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0));
+  const show = (v) => (type === "email" ? v : fmtPhone(v));
+  const i = await pickOption({ title: "Send to", kicker: type === "email" ? "Email" : "WhatsApp", options: sorted.map((x, k) => ({ id: String(k), label: esc(x.name || "Contact"), hint: esc(show(x.value) + (x.main ? " · Main" : "")) })) });
+  return i == null || i === "" ? null : sorted[+i] || null;
+}
+const fmtPhone = (v) => { const s = String(v || ""); if (s.startsWith("+") && !s.startsWith("+91")) return s; const d = s.replace(/\D/g, "").slice(-10); return d.length === 10 ? d.slice(0, 5) + " " + d.slice(5) : s; };
 export async function waSend({ kind, id, label = "", milestone_id, links, note, events, content, deliverable_ids, title, after }) {
   let r; try { r = await api.post("/wa", { kind, id, milestone_id, links, note, events, content }); } catch (e) { return toast(errMsg(e), true); }
+  const who = await chooseRecipient(kind, id, "phone", { value: r.phone, name: r.name }); if (!who) return;
+  if (who.value !== r.phone) { const to = String(who.name || "").trim(); r = { ...r, phone: who.value, name: to || r.name, text: to ? r.text.replace(/^Hi [^\n]*?(,| 😊)/u, (m, end) => `Hi ${to}${end}`) : r.text }; }
   const n = waDigits(r.phone);
   if (n.startsWith("91") ? n.length !== 12 : n.length < 8) return toast("No valid phone number on file — add one under Edit first.", true);
   formModal({ title: title || "WhatsApp", kicker: r.name || "Client", submit: "Open WhatsApp", fields: [{ name: "text", label: "Message (you can edit it)", type: "textarea", full: true, required: true }], values: { text: r.text },
@@ -207,7 +221,8 @@ async function openInvoice0(id, onChange) {
       if ((n >= was * 2 || n <= was / 2) && !(await confirmBox({ title: "Change the invoice amount?", message: `From <b>${inr(was)}</b> to <b>${inr(n)}</b>. Please check the number before saving.`, confirm: "Yes, change it" }))) return; }
     act(e.currentTarget, async () => { await api.patch("/invoices/" + id, { due_date: $("#idue", o.box).value, ...(i.from_payment ? {} : { invoice_amount: n }) }); if (!i.from_payment) i.invoice_amount = n; onChange?.(); }, "Invoice updated"); };   /* stays open; the screen behind refreshes */
   $("#iwa", o.box).onclick = () => waSend({ kind: "invoice", id, label: "#" + i.number, title: "Invoice on WhatsApp", after: () => onChange?.() });
-  $("#isend", o.box).onclick = (e) => act(e.currentTarget, async () => { await api.post(`/invoices/${id}/send`, {}); done(); }, "Invoice emailed with PDF");
+  $("#isend", o.box).onclick = async (e) => { const btn = e.currentTarget; const to = await chooseRecipient("invoice", id, "email", { value: i.billed_email || "" }); if (!to) return;
+    act(btn, async () => { await api.post(`/invoices/${id}/send`, to.value ? { to: to.value } : {}); done(); }, "Invoice emailed with PDF"); };
   /* An invoice made for a payment goes together with that payment (the stage unticks); one you made by hand goes alone. */
   $("#idel", o.box).onclick = async () => { let pays = []; try { pays = ((await api.get("/bookings/" + i.booking_id)).payments || []).filter((p) => p.invoice_id === id); } catch {}
     const amt = pays.reduce((n, p) => n + p.amount, 0);
@@ -306,7 +321,7 @@ function wireBooking(page, d, redraw) {
     else if (q("#dv-std")) { (async () => { if (await confirmBox({ title: "Add standard deliverables?", message: "Adds the standard deliverables for each event in this booking (photos, videos, albums). Nothing existing is changed or removed.", confirm: "Add" })) act(q("#dv-std"), async () => { const r = await api.post(`/bookings/${bid}/standard-deliverables`, {}); toast(r.added ? `${r.added} deliverables added` : "Already up to date"); reload(); }); })(); }
     else if (q("#ts-view")) { const sent = d.emails.find((e) => e.kind === "term_sheet" && e.status !== "failed"); overlay({ kicker: "Term sheet", title: "Payment Schedule & Terms", wide: true, body: `<p class="mut sm" style="margin-bottom:12px">For ${esc(c.name)} · agreed total <b>${inr(d.money.total)}</b>${sent ? ` · last emailed ${ftime(sent.created_at)} to ${esc(sent.to_email)}` : " · not emailed yet"}</p>${d.termPreview.map((x) => `<div class="gl pad-s" style="margin-bottom:10px"><div class="row sp"><b>${esc(x.title)}</b><b class="num">${inr(x.amount)}</b></div><p class="mut sm" style="margin-top:6px">${esc(x.sentence)}</p></div>`).join("")}`, footer: `<button class="btn ghost" data-x2>Close</button>` }).box.querySelector("[data-x2]").onclick = (ev) => ev.target.closest(".modal").querySelector("[data-x]").click(); }
     else if (q("#ts-pdf")) pdf(`/bookings/${bid}/term-sheet`, `Payment_Schedule_Terms_${c.name}.pdf`);
-    else if (q("#ts-mail")) { (async () => { if (!c.email) return toast("No email on file — add one under Edit first.", true); if (await confirmBox({ title: "Email term sheet?", message: `Sends the Payment Schedule & Terms PDF to ${esc(c.email)}.`, confirm: "Send" })) act(q("#ts-mail"), async () => { await api.post(`/bookings/${bid}/term-sheet`, {}); reload(); }, "Term sheet sent"); })(); }
+    else if (q("#ts-mail")) { const btn = q("#ts-mail"); (async () => { if (!c.email) return toast("No email on file — add one under Edit first.", true); const to = await chooseRecipient("term", bid, "email", { value: c.email }); if (!to) return; if (await confirmBox({ title: "Email term sheet?", message: `Sends the Payment Schedule & Terms PDF to ${esc(to.value)}.`, confirm: "Send" })) act(btn, async () => { await api.post(`/bookings/${bid}/term-sheet`, { to: to.value }); reload(); }, "Term sheet sent"); })(); }
     else if (q("#ts-std")) { (async () => { if (await confirmBox({ title: "Apply standard schedule?", message: "Replaces the current payment stages with the standard split for this booking's events (10% advance, then by event). Recorded payments stay, but are no longer linked to a stage.", confirm: "Apply", danger: true })) ok(() => api.post(`/bookings/${bid}/standard-schedule`, {}), "Standard schedule applied"); })(); }
     else if (q("[data-msm-up],[data-msm-dn]")) { const b = q("[data-msm-up],[data-msm-dn]"), ids = d.milestones.map((x) => x.id), i = +(b.dataset.msmUp ?? b.dataset.msmDn), j = b.dataset.msmUp !== undefined ? i - 1 : i + 1; if (j >= 0 && j < ids.length) { [ids[i], ids[j]] = [ids[j], ids[i]]; moveStages(ids); } }
     else if (q("#ms-ord")) { const isF = (l) => /\bfinal\b/i.test(l || ""), rk = (x) => /\badvance\b/i.test(x.label || "") ? 0 : isF(x.label) ? 2 : 1;
