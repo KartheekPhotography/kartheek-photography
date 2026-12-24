@@ -24,10 +24,10 @@
 
   /* bullet points under an event or option: { tag?, points: [...], hint? } or a plain list */
   const ptsHtml = (mv) => { if (!mv) return ''; if (typeof mv === 'string') return esc(mv); if (Array.isArray(mv)) mv = { points: mv };
-    /* first 2 points shown; the rest slide open with "See everything included" */
-    const li = a => a.map(x => `<li>${esc(x)}</li>`).join(''), top = mv.points.slice(0, 2), more = mv.points.slice(2);
+    /* the points stay folded; "See everything included" slides them open */
+    const li = a => a.map(x => `<li>${esc(x)}</li>`).join(''), more = mv.points;
     const rest = more.length ? `<div class="cov-more" aria-hidden="true"><div><ul class="cov-pts">${li(more)}</ul></div></div><button type="button" class="cov-tog" aria-expanded="false"><span>See everything included</span><i aria-hidden="true">▾</i></button>` : '';
-    return `${mv.tag ? `<span class="cov-tag">${esc(mv.tag)}</span>` : ''}<ul class="cov-pts">${li(top)}</ul>${rest}${mv.hint ? `<p class="cov-hint">${esc(mv.hint)}</p>` : ''}`; };
+    return `${mv.tag ? `<span class="cov-tag">${esc(mv.tag)}</span>` : ''}${rest}${mv.hint ? `<p class="cov-hint">${esc(mv.hint)}</p>` : ''}`; };
   const OPEN = new Set();                              // events whose full list is open (kept when the card redraws)
   function showMore(p, open, animate) {
     p.querySelectorAll('.cov-more').forEach(m => { if (!animate) m.classList.add('now'); m.classList.toggle('open', open); m.setAttribute('aria-hidden', open ? 'false' : 'true'); if (!animate) requestAnimationFrame(() => m.classList.remove('now')); });
