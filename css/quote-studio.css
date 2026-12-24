@@ -67,7 +67,9 @@
 .opt input:checked+span .qs-ppl i:nth-child(4), .opt.locked .qs-ppl i:nth-child(4) { animation-delay:.21s }
 
 /* ---------- panels arrive like prints sliding in ---------- */
-#panels .panel:not([hidden]) { animation:qs-panel .6s cubic-bezier(.22,.8,.18,1) both }
+/* Dec 2026: off. In the 3-step form the cards appear while step 2 is hidden, and the blur animation left them invisible on some Android phones.
+   The whole step fades in instead (.qstep in style.css). */
+#panels .panel:not([hidden]) { animation:none }
 
 /* ---------- developing screen while the quotation is built ---------- */
 .qs-dev { position:fixed; inset:0; z-index:900; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; pointer-events:none;
