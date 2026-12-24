@@ -334,6 +334,7 @@
   function goStep(n, scroll = true) {
     step = n;
     F.querySelectorAll('.qstep').forEach(el => { el.hidden = +el.dataset.step !== n; });
+    const intro = F.querySelector('.build-form > .sub'); if (intro) intro.hidden = n !== 1;   // "Choose the events…" belongs to step 1 only
     $('#qsteps').querySelectorAll(':scope > div').forEach((d, i) => {
       d.classList.toggle('dn', i < n - 1); d.classList.toggle('on', i === n - 1);
       if (i === n - 1) d.setAttribute('aria-current', 'step'); else d.removeAttribute('aria-current');
