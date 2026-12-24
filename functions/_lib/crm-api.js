@@ -220,6 +220,12 @@ async function childCrud(env, bookingId, name, method, childId, body) {
       await binPayments(env, bookingId, [childId], inv ? [inv.id] : [], body?.proofs === "keep");
       await audit(env, "delete_payment", "booking", bookingId, {}); return ok({ invoice_number: inv?.number || null });
     }
+    if (name === "costs") {   /* a cost component goes to the Recycle bin (Dec 2026) and is not added back automatically */
+      const c = await one(env, `SELECT k.component, k.label, k.planned_amount, k.actual_amount, c.name FROM booking_costs k JOIN bookings b ON b.id=k.booking_id JOIN clients c ON c.id=b.client_id WHERE k.id=? AND k.booking_id=?`, childId, bookingId);
+      if (!c) return fail(404, "not_found");
+      await binSimple(env, "cost", "booking_costs", childId, `${c.name || "Couple"} · ${c.label || c.component}`, "₹" + Math.round(c.actual_amount ?? c.planned_amount ?? 0).toLocaleString("en-IN"));
+      await audit(env, "delete_cost", "booking", bookingId, { component: c.component }); return ok();
+    }
     await run(env, `DELETE FROM ${cfg.table} WHERE id=?`, childId);
     if (name === "milestones") { const b = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId);
       /* the removed stage's amount goes to the Final stage (if the Final stage itself was removed, every stage keeps its share) */
@@ -258,10 +264,18 @@ async function listBookings(env) {
     margin: r.agreed_total > 0 ? Math.round((r.agreed_total - r.cost) / r.agreed_total * 100) : 0 })) });
 }
 
+/* Default cost rows (Dec 2026): a new booking starts with every component except Live streaming and LED screens (add those when
+   needed). They are added once per booking only, so a component you remove is not put back. */
+const DEFAULT_COSTS = COST_COMPONENTS.filter(([k]) => k !== "live" && k !== "led_screens");
 async function ensureCostRows(env, bookingId, costs) {
-  const have = new Set(costs.map((c) => c.component));
-  const missing = COST_COMPONENTS.filter(([k]) => !have.has(k));
-  if (!missing.length) return costs;
+  const key = "costs_init:" + bookingId;
+  if (costs.length || await one(env, `SELECT 1 AS x FROM crm_settings WHERE key=?`, key).catch(() => null)) {
+    if (!costs.length) return costs;
+    await run(env, `INSERT INTO crm_settings (key, value, updated_at) VALUES (?, '1', datetime('now')) ON CONFLICT(key) DO NOTHING`, key).catch(() => {});
+    return costs;
+  }
+  await run(env, `INSERT INTO crm_settings (key, value, updated_at) VALUES (?, '1', datetime('now')) ON CONFLICT(key) DO NOTHING`, key).catch(() => {});
+  const missing = DEFAULT_COSTS;
   await env.DB.batch(missing.map(([k, label]) => env.DB.prepare(
     `INSERT INTO booking_costs (id, booking_id, component, label, planned_amount) VALUES (?, ?, ?, ?, 0)`).bind(uid(), bookingId, k, label)));
   return all(env, `SELECT * FROM booking_costs WHERE booking_id=? ORDER BY rowid`, bookingId);
@@ -348,7 +362,8 @@ async function bookFromQuote(env, quoteId, { title, mode = "" } = {}) {
   const evIds = evLines.map(() => uid());
   evLines.forEach((l, i) => st.push(env.DB.prepare(`INSERT INTO booking_events (id, booking_id, event_key, title, event_date, city, status, sort_order) VALUES (?, ?, ?, ?, ?, ?, 'planned', ?)`)
     .bind(evIds[i], bookingId, l.key || "", text(l.name, 160), i === wedIdx ? eventDate : null, client.city || "", i)));
-  COST_COMPONENTS.forEach(([k, label]) => st.push(env.DB.prepare(`INSERT INTO booking_costs (id, booking_id, component, label, planned_amount) VALUES (?, ?, ?, ?, 0)`).bind(uid(), bookingId, k, label)));
+  st.push(env.DB.prepare(`INSERT INTO crm_settings (key, value, updated_at) VALUES (?, '1', datetime('now')) ON CONFLICT(key) DO NOTHING`).bind("costs_init:" + bookingId));
+  DEFAULT_COSTS.forEach(([k, label]) => st.push(env.DB.prepare(`INSERT INTO booking_costs (id, booking_id, component, label, planned_amount) VALUES (?, ?, ?, ?, 0)`).bind(uid(), bookingId, k, label)));
   /* Payment stages = the quotation's term sheet (what the couple was sent), so the booking shows the same terms. */
   const sched = cleanSchedule(payload.schedule) || standardForLines(lines), amts = splitByPct(sched.map((x) => x.pct), total);
   sched.forEach((x, i) => { const due = i === 0 ? today : /all events/i.test(x.label) ? eventDate : null;

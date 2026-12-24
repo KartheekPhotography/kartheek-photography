@@ -1,8 +1,8 @@
 import { api, register, setHead, go, act } from "./core.js";
 import { $, $$, esc, ic, ftime, confirmBox, toast } from "./ui.js";
 
-const KINDS = [["all", "All"], ["lead", "Leads"], ["couple", "Couples"], ["payment", "Payments"], ["invoice", "Invoices"], ["quotation", "Quotations"], ["version", "Versions"], ["screenshot", "Screenshots"]];
-const KL = { lead: "Lead", couple: "Couple", client: "Couple", payment: "Payment", invoice: "Invoice", quotation: "Quotation", version: "Version", screenshot: "Screenshot" };
+const KINDS = [["all", "All"], ["lead", "Leads"], ["couple", "Couples"], ["payment", "Payments"], ["invoice", "Invoices"], ["quotation", "Quotations"], ["version", "Versions"], ["cost", "Costs"], ["screenshot", "Screenshots"]];
+const KL = { lead: "Lead", couple: "Couple", client: "Couple", payment: "Payment", invoice: "Invoice", quotation: "Quotation", version: "Version", cost: "Cost", screenshot: "Screenshot" };
 let F = "all";
 
 register("bin", async () => {

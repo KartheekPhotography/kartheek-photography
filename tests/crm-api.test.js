@@ -44,7 +44,7 @@ r = await call("POST", `quotes/${qid}/accept`, {}); assert.equal(r.success, true
 r = await call("GET", "bookings/" + bid); assert.equal(r.success, true);
 assert.equal(r.booking.agreed_total, 85000); assert.equal(r.events.length, 2, "albums is a deliverable, not an event");
 assert.equal(r.events.find((e) => e.event_key === "wedding").event_date, "2027-02-14");
-assert.equal(r.costs.length, 7); assert.ok(r.milestones.length >= 3); assert.equal(r.milestones[0].label, "Advance Payment", "payment stages come from the quotation's term sheet");
+assert.equal(r.costs.length, 5, "default costs: all but Live streaming and LED screens (Dec 2026)"); assert.ok(!r.costs.some((c) => c.component === "live" || c.component === "led_screens")); assert.ok(r.milestones.length >= 3); assert.equal(r.milestones[0].label, "Advance Payment", "payment stages come from the quotation's term sheet");
 assert.equal(r.milestones.reduce((s, m) => s + m.amount, 0), 85000);
 assert.ok(r.deliverables.some((d) => d.kind === "album"));
 const lead = await db.prepare(`SELECT lead_status, booking_value FROM lead_crm WHERE session_id='sess-0001'`).first();

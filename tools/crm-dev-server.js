@@ -20,7 +20,7 @@ const call = async (m, p, b) => (await handle({ request: new Request("http://x/a
 let r = await call("POST", "quotes", { session_id: "s2" });
 await call("PATCH", "quotes/" + r.id, { discount_type: "percent", discount_value: 8, discount_reason: "Referral" }); const b1 = (await call("POST", `quotes/${r.id}/accept`, {})).booking_id;
 let d = await call("GET", "bookings/" + b1);
-for (const [c, a] of [["albums", 18000], ["primary_team", 30000], ["secondary_team", 14000], ["travelling", 8000], ["editing", 16000], ["live", 6000]]) await call("PATCH", `bookings/${b1}/costs/${d.costs.find((x) => x.component === c).id}`, { planned_amount: a });
+for (const [c, a] of [["albums", 18000], ["primary_team", 30000], ["secondary_team", 14000], ["travelling", 8000], ["editing", 16000], ["live", 6000]]) { const row = d.costs.find((x) => x.component === c); if (row) await call("PATCH", `bookings/${b1}/costs/${row.id}`, { planned_amount: a }); else await call("POST", `bookings/${b1}/costs`, { component: c, planned_amount: a }); }   /* live streaming isn't a default any more */
 await call("POST", `bookings/${b1}/payments`, { received_on: "2026-11-10", amount: 40000, mode: "UPI", reference: "UTR4421" });
 await call("POST", "invoices", { booking_id: b1 }); await call("POST", `bookings/${b1}/notes`, { body: "Prefers candid over traditional. Mother handles payments." });
 r = await call("POST", "quotes", { session_id: "s4" }); await call("PATCH", "quotes/" + r.id, { discount_type: "flat", discount_value: 8000 }); const b2 = (await call("POST", `quotes/${r.id}/accept`, {})).booking_id;
