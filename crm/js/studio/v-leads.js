@@ -534,7 +534,7 @@ const changeBox = (qs) => {
   if (Math.round(a.quote_total || 0) !== Math.round(b.quote_total || 0)) ch.push(`Quote ${inr(a.quote_total || 0)} → ${inr(b.quote_total || 0)}`);
   return `<div class="infobox chg">${ic("edit")}<div><b>Latest build changed:</b> ${ch.length ? ch.join(" · ") : "nothing — same details as before"}</div></div>`;
 };
-const crmDetail = (q) => `<div class="li"><div class="t"><b>Quotation v${q.version} · ${inr(q.total)}</b><span>${inr(q.subtotal)} subtotal${q.discount_amount ? ` − ${inr(q.discount_amount)} discount` : ""}${q.sent_at ? " · sent " + fshort(q.sent_at) : ""}</span></div>${pill(q.status)}<a class="btn ghost s" href="#/quotes/${q.id}">Open</a><button class="btn danger xs ico qdel" data-cqdel="${q.id}" aria-label="Delete quotation" title="Move to recycle bin">${ic("trash")}</button></div>`;
+const crmDetail = (q) => `<div class="li"><div class="t"><b>Quotation v${q.version} · ${inr(q.total)}</b><span>${inr(q.subtotal)} subtotal${q.discount_amount ? ` − ${inr(q.discount_amount)} discount` : ""}${q.sent_at ? " · sent " + fshort(q.sent_at) : ""}</span></div>${pill(q.status)}<a class="btn ghost s" href="#/quotes/${q.id}?from=lead">Open</a><button class="btn danger xs ico qdel" data-cqdel="${q.id}" aria-label="Delete quotation" title="Move to recycle bin">${ic("trash")}</button></div>`;
 
 function openLead(sid, back = "", rem = "") { return openOnce("lead", () => openLead0(sid, back, rem)); }
 async function openLead0(sid, back = "", remId = "") {
@@ -620,7 +620,7 @@ async function openLead0(sid, back = "", remId = "") {
     if (to === "Booked" && !l.booking_id) { if (await confirmBox({ title: "Book this couple?", message: `Marking <b>${esc(l.customer_name || "this lead")}</b> as Booked also creates the booking: client, event timeline, cost sheet and payment schedule from the latest quotation, so they appear in Bookings and Deliverables.`, confirm: "Book couple" })) bookIt(btn); return; }
     if (to !== from && !(await confirmBox({ title: "Change lead status?", message: `${esc(l.customer_name || "This lead")} will move from <b>${esc(from)}</b> to <b>${esc(to)}</b>.${from === "Booked" ? " Its booking is cancelled: it leaves Bookings and the dashboard (you can still find it under Bookings → Cancelled)." : ""}`, confirm: "Change status" }))) return;
     act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); Object.assign(l, toPatch()); redrawLeads(); o.close(); }, "Lead saved"); };
-  const toQuote = async (btn) => act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); const r = await api.post("/quotes", { session_id: sid }); o.close(); go("/quotes/" + r.id); });
+  const toQuote = async (btn) => act(btn, async () => { await api.patch("/leads/" + encodeURIComponent(sid), toPatch()); const r = await api.post("/quotes", { session_id: sid }); o.close(); go("/quotes/" + r.id + "?from=lead"); });
   $("#d-quote", o.box)?.addEventListener("click", (e) => toQuote(e.currentTarget));
   $("#d-book", o.box)?.addEventListener("click", async (e) => { if (!(await confirmBox({ title: "Book this couple?", message: "Creates the client, booking, event timeline, cost sheet and payment schedule from the latest quotation. You can edit everything after.", confirm: "Book couple" }))) return;
     act(e.currentTarget, async () => { const bid = await bookLead(sid); if (!bid) return; o.close(); go("/bookings/" + bid); }, "Couple booked"); });
@@ -634,7 +634,7 @@ function newEnquiry() {
     fields: [{ name: "name", label: "Couple name", required: true, full: true, placeholder: "Bride or groom name" }, { name: "channel", label: "Came from", type: "select", required: true, options: [["", "Choose…"], ["inperson", "Met in person"], ["instagram", "Instagram"], ["whatsapp", "WhatsApp"], ["call", "Call"], ["referral", "Referral"]] },
       { name: "event_date", label: "Main event date (tentative is fine)", type: "date" }, { name: "phone", label: "Phone (optional)", type: "tel", placeholder: "Add later" }, { name: "email", label: "Email (optional)", type: "email", placeholder: "Add later" },
       { name: "location", label: "Location", full: true, placeholder: "City or venue" }],
-    onSubmit: async (v) => { const r = await api.post("/enquiries", v); toast("Lead created · now add the events"); go("/quotes/" + r.quote_id); } });
+    onSubmit: async (v) => { const r = await api.post("/enquiries", v); toast("Lead created · now add the events"); go("/quotes/" + r.quote_id + "?from=lead"); } });
 }
 
 /* ================= PIPELINE ================= */

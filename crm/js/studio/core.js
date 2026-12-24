@@ -83,7 +83,7 @@ export function setActive(id) {
   const m = $$(".mnav [data-r]"), idx = m.findIndex((a) => a.dataset.r === id); m.forEach((a) => a.classList.toggle("on", a.dataset.r === id));
   const ind = $(".mnav .ind"); if (ind) { ind.style.opacity = idx < 0 ? 0 : 1; ind.style.transform = `translateX(${Math.max(0, idx) * 100}%)`; }
 }
-export function setHead(kick, title, actions = "") { $("#kick").textContent = kick; $("#ttl").textContent = title; $("#topact").innerHTML = actions; document.title = "CRM - Kartheek Photography"; }
+export function setHead(kick, title, actions = "") { $("#kick").textContent = kick; const t = $("#ttl"); t.textContent = title; t.onclick = null; t.onkeydown = null; t.classList.remove("ttl-link"); t.removeAttribute("role"); t.removeAttribute("tabindex"); $("#topact").innerHTML = actions; document.title = "CRM - Kartheek Photography"; }
 
 /* ---------- command search ---------- */
 async function openSearch() {

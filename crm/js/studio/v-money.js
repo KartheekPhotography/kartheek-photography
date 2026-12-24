@@ -9,8 +9,8 @@ import { catalog, taken, suggestInstallments } from "./catalog.js";
 const reload = () => route(true, true);
 
 /* ================= QUOTATIONS ================= */
-register("quotes", async ({ parts }) => {
-  if (parts[0]) return quoteEditor(parts[0]);
+register("quotes", async ({ parts, q: qs }) => {
+  if (parts[0]) return quoteEditor(parts[0], qs);
   setHead("Every version, with negotiated amounts", "Quotations", rangeSeg("quotes"));
   const quotes = (await api.get("/quotes")).quotes.filter((q) => inRange("quotes", q.created_at));
   const tot = quotes.reduce((s, q) => s + q.total, 0);
@@ -19,9 +19,12 @@ register("quotes", async ({ parts }) => {
     after(p) { p.onclick = async (e) => { const dq = e.target.closest("[data-qdel]"); if (dq) { e.stopPropagation(); const q = quotes.find((x) => x.id === dq.dataset.qdel); if (await confirmBox({ title: "Delete this quotation?", message: `${esc(q?.client_name || "Client")} · v${q?.version} (${inr(q?.total || 0)}) moves to the Recycle bin. You can restore it from there.`, confirm: "Move to recycle bin", danger: true })) { try { await api.delete("/quotes/" + dq.dataset.qdel); toast("Moved to the Recycle bin"); window.dispatchEvent(new HashChangeEvent("hashchange")); } catch (er) { toast(errMsg(er), true); } } return; } const b = e.target.closest("[data-qp]"); if (b) return pdf(`/quotes/${b.dataset.qp}/pdf`, "Quotation.pdf"); const r = e.target.closest("[data-q]"); if (r) go("/quotes/" + r.dataset.q); }; } };
 });
 
-async function quoteEditor(id) {
+async function quoteEditor(id, qs) {
   const { quote: q } = await api.get("/quotes/" + id); const c = q.client || {}; const locked = false;
-  setHead(`Quotation v${q.version} · ${q.status}`, c.name || "Quotation", `<a class="ib" href="#/quotes" aria-label="Back">${ic("left")}</a>`);
+  /* Dec 2026: opened from a lead → back returns to that lead (open); the couple's name opens their lead from any quotation */
+  const sid = q.session_id || c.source_session_id || "", toLead = sid ? "#/leads?open=" + encodeURIComponent(sid) : "";
+  setHead(`Quotation v${q.version} · ${q.status}`, c.name || "Quotation", `<a class="ib" href="${qs?.get("from") === "lead" && toLead ? toLead : "#/quotes"}" aria-label="Back">${ic("left")}</a>`);
+  if (toLead) { const t = document.getElementById("ttl"); t.classList.add("ttl-link"); t.setAttribute("role", "link"); t.setAttribute("tabindex", "0"); t.onclick = () => { location.hash = toLead; }; t.onkeydown = (e) => { if (e.key === "Enter") location.hash = toLead; }; }
   const html = `<div class="split"><section class="gl pad rv"><div class="row sp"><h2>Line items</h2><span class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="btn ghost xs" id="lord" type="button">Default order</button><button class="btn ghost xs" id="addl">${ic("plus")} Add line</button></span></div><div id="lines" style="margin-top:14px"></div></section>
   <aside class="stack"><section class="gl orbit pad rv"><span class="mo">Quotation total</span><div class="num" id="tot" style="font-size:46px;color:var(--amber);line-height:1.1;margin:6px 0">${inr(q.total)}</div><div class="row sp sm"><span class="mut">Subtotal</span><b id="sub">${inr(q.subtotal)}</b></div><div class="row sp sm"><span class="mut">Discount</span><b id="dis">− ${inr(q.discount_amount)}</b></div>
     <div class="divider"></div><div class="fgrid" style="grid-template-columns:1fr 1fr"><div class="fld"><label>Discount</label><select class="in" id="dt"><option value="none">None</option><option value="flat">Flat ₹</option><option value="percent">Percent %</option></select></div><div class="fld"><label>Value</label><input class="in" id="dv" type="number" min="0" value="${q.discount_value || 0}"></div></div>
