@@ -130,14 +130,14 @@
       `<circle class="qs-core" cx="120" cy="120" r="86"/>` +
       `<circle class="qs-ring-dash" cx="120" cy="120" r="78"/></svg>` +
       `<div class="qs-lens-c"><b class="qs-n">0</b><span class="qs-l">Events chosen</span><span class="qs-names">Tap an event below</span></div></div>` +
-    `<div class="qs-roll"><div class="qs-roll-head"><b>Your story <em>so far</em></b><span>Every event adds a frame</span></div>` +
+    `<div class="qs-roll"><div class="qs-roll-head"><b>Your story <em>so far</em><i class="qs-cnt"></i></b><span>Every event adds a frame</span></div>` +
       `<div class="qs-film"><i class="qs-holes"></i><div class="qs-track"><div class="qs-empty">Your film roll fills up as you pick events</div></div><i class="qs-holes"></i></div></div>`;
   const firstLabel = evBox.querySelector(':scope > label');
   if (firstLabel) firstLabel.after(stage); else evBox.prepend(stage);
 
   if ('IntersectionObserver' in window) new IntersectionObserver(es => stage.classList.toggle('qs-live', es[0].isIntersecting)).observe(stage);
   else stage.classList.add('qs-live');
-  const numEl = stage.querySelector('.qs-n'), lblEl = stage.querySelector('.qs-l'), namesEl = stage.querySelector('.qs-names');
+  const numEl = stage.querySelector('.qs-n'), lblEl = stage.querySelector('.qs-l'), namesEl = stage.querySelector('.qs-names'), cntEl = stage.querySelector('.qs-cnt');
   const track = stage.querySelector('.qs-track');
   const segEl = k => stage.querySelector(`.qs-seg[data-k="${k}"]`);
 
@@ -251,6 +251,7 @@
     numEl.textContent = picked.length;
     numEl.classList.remove('bump'); void numEl.offsetWidth; numEl.classList.add('bump');
     lblEl.textContent = picked.length === 1 ? 'Event chosen' : 'Events chosen';
+    cntEl.textContent = picked.length ? ` · ${picked.length} ${picked.length === 1 ? 'event' : 'events'}` : '';   // the count, now that the circle is hidden
     namesEl.textContent = picked.length ? (added.length === 1 && !removed.length ? 'Added ' + EVENTS.find(e => e.key === added[0]).label : '') : 'Tap an event below';
     stage.classList.toggle('has', picked.length > 0);
 

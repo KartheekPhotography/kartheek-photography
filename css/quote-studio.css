@@ -265,14 +265,11 @@ html:has(.qmodal.open) body > :not(.qmodal):not(.qs-dev):not(.qs-flash):not(.qs-
   .qs-stage *, .qs-dev *, #evBox .opt span, #panels .panel, .qs-ppl i, .qs-card, .qs-card::after, .qs-rings { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important }
 }
 
-/* phones (Dec 2026, 3-step form): a small lens, then "Your story so far" and the film roll under it */
+/* Dec 2026, 3-step form: the circle is hidden (it took too much room); the count sits beside "Your story so far" */
+.qs-lens { display:none }
+.qs-roll-head b .qs-cnt { font:500 13px var(--bd); font-style:normal; color:var(--mut); margin-left:4px; vertical-align:middle }
 @media (max-width:700px) {
-  .qs-stage { flex-direction:column; gap:10px; padding:14px 12px 14px; margin:4px 0 18px }
-  .qs-lens { width:118px }
-  .qs-lens-c { inset:17% }
-  .qs-n { font-size:32px }
-  .qs-l { font-size:7.5px; letter-spacing:.14em; line-height:1.35 }
-  .qs-names { display:none }
+  .qs-stage { gap:0; padding:12px; margin:4px 0 18px }
   .qs-roll-head { margin-bottom:8px }
   .qs-roll-head b { font-size:18px }
   .qs-roll-head span { display:none }
