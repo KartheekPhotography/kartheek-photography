@@ -52,9 +52,9 @@ export function waCompose({ phone, name, text, title = "WhatsApp" }) {
    It is then listed with the emails (and a quotation / invoice counts as sent). */
 /* "Send to" (Dec 2026): with more than one number / email on the lead, choose who gets it; the main one is first.
    Returns { value, name } or null when cancelled. The PDF itself always keeps the name the quotation was built with. */
-export async function chooseRecipient(kind, id, type, fallback) {
-  let c; try { c = await api.get(`/doc-contacts?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`); } catch { return fallback; }
-  const list = (type === "email" ? c.emails : c.phones) || [];
+export async function chooseRecipient(kind, id, type, fallback, preloaded) {
+  let list = preloaded;
+  if (!list) { let c; try { c = await api.get(`/doc-contacts?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`); } catch { return fallback; } list = (type === "email" ? c.emails : c.phones) || []; }
   if (list.length < 2) return fallback;
   const sorted = [...list].sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0));
   const show = (v) => (type === "email" ? v : fmtPhone(v));
@@ -64,7 +64,7 @@ export async function chooseRecipient(kind, id, type, fallback) {
 const fmtPhone = (v) => { const s = String(v || ""); if (s.startsWith("+") && !s.startsWith("+91")) return s; const d = s.replace(/\D/g, "").slice(-10); return d.length === 10 ? d.slice(0, 5) + " " + d.slice(5) : s; };
 export async function waSend({ kind, id, label = "", milestone_id, links, note, events, content, deliverable_ids, title, after }) {
   let r; try { r = await api.post("/wa", { kind, id, milestone_id, links, note, events, content }); } catch (e) { return toast(errMsg(e), true); }
-  const who = await chooseRecipient(kind, id, "phone", { value: r.phone, name: r.name }); if (!who) return;
+  const who = await chooseRecipient(kind, id, "phone", { value: r.phone, name: r.name }, r.choices || []); if (!who) return;   /* contacts came with the message */
   if (who.value !== r.phone) { const to = String(who.name || "").trim(); r = { ...r, phone: who.value, name: to || r.name, text: to ? r.text.replace(/^Hi [^\n]*?(,| 😊)/u, (m, end) => `Hi ${to}${end}`) : r.text }; }
   const n = waDigits(r.phone);
   if (n.startsWith("91") ? n.length !== 12 : n.length < 8) return toast("No valid phone number on file — add one under Edit first.", true);

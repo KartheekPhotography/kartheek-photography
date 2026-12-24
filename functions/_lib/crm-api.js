@@ -1098,17 +1098,18 @@ const WA_LABEL = { quote: "Quotation", invoice: "Invoice", term: "Term sheet", q
 /* Greet whoever the WhatsApp goes to. When the number is a contact you added with a name (the groom,
    a parent…), the message says "Hi <that name>" instead of the couple's enquiry name. */
 async function waCompose(env, body) {
-  const res = await waComposeRaw(env, body); if (res.status !== 200) return res;
+  /* Main number for everything (Dec 2026): quotations, invoices, term sheets, reminders and Drive links go to the lead's current
+     main number, even when the document was made before it changed. The message and the lead's contacts are looked up at the
+     same time, and the contacts come back with the message for the "Send to" list (one trip – it was slow). */
+  const contactsP = docSession(env, String(body.kind || ""), text(body.id, 64)).then((sid) => (sid ? contactsOf(env, sid) : null)).catch(() => null);
+  const [res, ct] = await Promise.all([waComposeRaw(env, body), contactsP]); if (res.status !== 200) return res;
   let d = await res.clone().json().catch(() => null); if (!d || !d.text) return res;
-  /* Main number for everything (Dec 2026): quotations, invoices, term sheets and payment reminders go to the lead's current
-     main number, even when the document was made before it changed. Plain lookups (no joins) – they work on live D1. */
-  const sid = await docSession(env, String(body.kind || ""), text(body.id, 64)).catch(() => null);
-  const lc = sid ? await one(env, `SELECT main_phone FROM lead_crm WHERE session_id=?`, sid).catch(() => null) : null;
-  if (lc?.main_phone && cleanPhone(lc.main_phone) !== cleanPhone(d.phone)) { d = { ...d, phone: cleanPhone(lc.main_phone) }; }
+  if (ct) d.choices = ct.phones.map((p) => ({ value: p.value, name: p.name || "", main: !!p.main }));
+  const main = ct?.phones.find((p) => p.main);
+  if (main && cleanPhone(main.value) !== cleanPhone(d.phone)) { d = { ...d, phone: cleanPhone(main.value) }; }
   if (!d.phone) return ok(d);
   const ten = String(d.phone).replace(/\D/g, "").slice(-10); if (ten.length !== 10) return ok(d);
-  const rows = await all(env, `SELECT value, name FROM lead_contacts WHERE kind='phone' AND removed_at IS NULL AND name IS NOT NULL AND name<>'' ORDER BY created_at DESC`).catch(() => []);
-  const hit = rows.find((r) => String(r.value).replace(/\D/g, "").slice(-10) === ten); if (!hit) return ok(d);
+  const hit = (ct?.phones || []).find((r) => r.origin === "added" && r.name && String(r.value).replace(/\D/g, "").slice(-10) === ten); if (!hit) return ok(d);
   const to = String(hit.name).trim().replace(/\s+/g, " "), from = firstName(d.name || ""); if (!to) return ok(d);
   const greeted = d.text.replace(/^Hi [^\n]*?(,| 😊)/u, (m, end) => `Hi ${to}${end}`);
   return ok({ ...d, name: hit.name, text: greeted });
@@ -1431,16 +1432,19 @@ function shortIst() { const d = new Date(Date.now() + 5.5 * 3600e3); return `${S
 
 /* Every number and email of a couple: what they typed on the website (locked), what you added, and what was replaced. */
 async function contactsOf(env, sid) {
-  const s = await one(env, `SELECT session_id, customer_name, customer_phone, customer_email FROM quote_sessions WHERE session_id=?`, sid);
+  /* the four lookups run at the same time (Dec 2026 – the Contacts popup was slow to open) */
+  const [s, lc, qrows, extra] = await Promise.all([
+    one(env, `SELECT session_id, customer_name, customer_phone, customer_email FROM quote_sessions WHERE session_id=?`, sid),
+    one(env, `SELECT channel, main_phone, main_email FROM lead_crm WHERE session_id=?`, sid).catch(() => null),
+    all(env, `SELECT customer_phone, customer_email FROM quotes WHERE session_id=? ORDER BY updated_at DESC`, sid).catch(() => []),
+    all(env, `SELECT * FROM lead_contacts WHERE session_id=? ORDER BY created_at`, sid).catch(() => [])]);
   if (!s) return null;
-  const lc = await one(env, `SELECT channel, main_phone, main_email FROM lead_crm WHERE session_id=?`, sid).catch(() => null);
   const manual = isManual(sid);
   const web = { phone: new Set(), email: new Set() };
   if (cleanPhone(s.customer_phone)) web.phone.add(cleanPhone(s.customer_phone));
   if (normEmail(s.customer_email)) web.email.add(normEmail(s.customer_email));
-  for (const q of await all(env, `SELECT customer_phone, customer_email FROM quotes WHERE session_id=? ORDER BY updated_at DESC`, sid)) {
+  for (const q of qrows) {
     if (cleanPhone(q.customer_phone)) web.phone.add(cleanPhone(q.customer_phone)); if (normEmail(q.customer_email)) web.email.add(normEmail(q.customer_email)); }
-  const extra = await all(env, `SELECT * FROM lead_contacts WHERE session_id=? ORDER BY created_at`, sid).catch(() => []);
   const out = { session_id: sid, name: s.customer_name, channel: lc?.channel || null, manual, phones: [], emails: [], previous: [] };
   const mainP = cleanPhone(lc?.main_phone) || cleanPhone(s.customer_phone), mainE = normEmail(lc?.main_email) || normEmail(s.customer_email);
   const base = (kind, v, first) => ({ id: `base-${kind}-${v}`, kind, value: v, who: "couple", name: s.customer_name, locked: !manual, origin: manual ? "enquiry" : "website", first });

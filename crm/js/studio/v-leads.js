@@ -410,8 +410,12 @@ function whatsAppOther(l, c) {
 /* Contacts: every number and email of the couple. One main number and email; website ones are locked;
    nothing is ever lost (removed or replaced ones stay under Previous contacts, with Restore). */
 function openContacts(l, onChange) { return openOnce("contacts", () => openContacts0(l, onChange)); }
+/* Contacts are fetched as soon as a lead opens, so the Contacts popup opens at once (Dec 2026) */
+const CPRE = new Map();
+const prefetchContacts = (sid) => { const p = api.get("/contacts/" + encodeURIComponent(sid)).then((r) => r.contacts); CPRE.set(sid, p); p.catch(() => CPRE.delete(sid)); return p; };
 async function openContacts0(l, onChange) {
-  let C; try { C = (await api.get("/contacts/" + encodeURIComponent(l.session_id))).contacts; } catch (e) { return toast(e.message || "Couldn't load contacts", true); }
+  const pre = CPRE.get(l.session_id); CPRE.delete(l.session_id);
+  let C; try { C = await (pre || prefetchContacts(l.session_id)); CPRE.delete(l.session_id); } catch (e) { return toast(e.message || "Couldn't load contacts", true); }
   let changed = false;
   const o = overlay({ key: "contacts", kicker: l.customer_name || "Lead", title: "Contacts", body: `<div id="ctb"></div>`, onClose: () => { if (changed) { changed = false; onChange?.(); } } });
   const row = (c) => `<div class="ct ${c.main ? "main" : ""}"><div class="ctx"><b><span class="nw">${c.kind === "phone" ? fmtPh(c.value) : esc(c.value)}</span><span class="tg l">${esc(who(c))}</span>${c.main ? `<span class="tg m">Main</span>` : ""}</b>
@@ -549,6 +553,7 @@ async function openLead0(sid, back = "", remId = "") {
   const booked = !!l.booking_id;
   const nCt = (l.customer_phone ? 1 : 0) + (l.customer_email ? 1 : 0) + (+l.extra_contacts || 0);
   const onDash = () => back === "/overview" && location.hash.startsWith("#/overview");
+  prefetchContacts(sid);
   const o = overlay({ key: "lead", kind: "drawer", onClose: () => { if (onDash()) route(true, true); }, kicker: l.lead_status || "New", title: esc(l.customer_name || "Unnamed lead") + " " + (manualLead(l) ? `<button type="button" class="srcbtn" id="d-ch" title="Change where they came from">${chTag(l)}</button>` : chTag(l)) + `<span class="remwrap"><button type="button" class="btn ghost s ico remic" id="d-rem" title="Remind me to call" aria-label="Reminders">${ic("alarm")}</button><i id="d-remn" hidden></i></span>`, body: `<div id="d-remtop"></div>
   <div class="row" style="margin-bottom:14px">${ph(l) ? `<a class="chip" id="d-call" href="tel:${esc(ph(l))}">${ic("phone")} ${esc(ph(l))}</a><button type="button" class="chip" id="d-wa">${ic("wa")} WhatsApp</button><button type="button" class="chip" id="d-spoke" title="Tap only when you actually talked on the phone. A WhatsApp reply does not count.">${ic("check")} Spoke on call</button>` : ""}<button type="button" class="chip" id="d-met" title="You met them in person">${ic("users")} Met in person</button><button type="button" class="chip" id="d-ct">${ic("users")} Contacts${l.extra_contacts ? " · " + nCt : ""}</button>${em(l) ? `<a class="chip" href="mailto:${esc(em(l))}">${ic("mail")} ${esc(em(l))}</a>` : ""}</div>
   <div class="mini" style="margin-bottom:16px;grid-template-columns:repeat(2,1fr)"><div><span class="mo">Quote</span><b>${l.latest_quotation_value ? inrK(l.latest_quotation_value) : "—"}</b></div><div><span class="mo">Budget</span><b style="font-size:15px">${budgetTag(l)}</b></div><div><span class="mo">Event</span><b style="font-size:15px">${fdate(l.event_date)}</b></div><div><span class="mo">Location</span><b style="font-size:15px">${esc(l.event_location || "—")}</b></div></div>
