@@ -53,7 +53,7 @@ res = await onRequestGet({ params: { token: link }, env, request: new Request("h
   await db.prepare(`UPDATE clients SET source_session_id=NULL`).run();
   await call("POST", "contacts/R", { kind: "phone", value: "+1 (617) 513-6465", name: "Harini" });
   const mk = await call("POST", "contacts/R/main", { kind: "phone", value: "+16175136465" }); assert.equal(mk.status, 200, JSON.stringify(mk));
-  for (const [kind, id, extra] of [["quote", qid], ["qterm", qid], ["term", bk], ["invoice", pay.invoice_id], ["reminder", bk, { milestone_id: "__all" }]]) {
+  for (const [kind, id, extra] of [["quote", qid], ["qterm", qid], ["term", bk], ["invoice", pay.invoice_id], ["reminder", bk, { milestone_id: "__all" }], ["drive", bk, { links: ["https://drive.google.com/x"] }]]) {
     const w = await call("POST", "wa", { kind, id, ...(extra || {}) });
     assert.ok(w.success, kind + " " + JSON.stringify(w)); assert.equal(w.phone, "+16175136465", kind + " goes to the main number");
     assert.match(w.text, /^Hi Harini/, kind + " greets the main contact"); }

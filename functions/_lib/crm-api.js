@@ -1119,7 +1119,7 @@ async function docSession(env, kind, id) {
   if (kind === "quote" || kind === "qterm") { const q = await one(env, `SELECT session_id, client_id FROM crm_quotes WHERE id=?`, id); return q ? q.session_id || await viaClient(q.client_id) : null; }
   let bookingId = id;
   if (kind === "invoice") bookingId = (await one(env, `SELECT booking_id FROM invoices WHERE id=?`, id))?.booking_id;
-  else if (kind !== "term" && kind !== "reminder") return null;
+  else if (kind !== "term" && kind !== "reminder" && kind !== "drive") return null;   /* Drive links (deliverables) go by booking too */
   const b = bookingId ? await one(env, `SELECT client_id FROM bookings WHERE id=?`, bookingId) : null;
   if (!b) return null;
   /* the client record may not point back to the lead; the booking's quotation does */
