@@ -659,3 +659,6 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 /* Bookings list payment tag (Dec 2026) */
 .duetag{display:inline-flex;align-items:center;gap:6px;font:500 11px var(--mono,monospace);letter-spacing:.06em;text-transform:uppercase;padding:5px 11px;border-radius:20px;margin-top:10px;width:max-content}
 .duetag.late{background:rgba(229,138,124,.12);color:#f0a497;border:1px solid rgba(229,138,124,.45)}.duetag.soon{background:rgba(224,169,109,.12);color:#e9b98a;border:1px solid rgba(224,169,109,.45)}
+/* cost split quick bar (Dec 2026) */
+.cbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding:12px 14px;border-radius:14px;background:rgba(224,169,109,.08);border:1px solid rgba(224,169,109,.35)}
+.cbar b{display:block;font-weight:500;color:var(--amber,#e0a96d)}.cbar span{font-size:12px;color:var(--mut,#9a948c)}.cbar .acts{display:flex;gap:8px;flex:none}
