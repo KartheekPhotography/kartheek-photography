@@ -24,7 +24,15 @@
 
   /* bullet points under an event or option: { tag?, points: [...], hint? } or a plain list */
   const ptsHtml = (mv) => { if (!mv) return ''; if (typeof mv === 'string') return esc(mv); if (Array.isArray(mv)) mv = { points: mv };
-    return `${mv.tag ? `<span class="cov-tag">${esc(mv.tag)}</span>` : ''}<ul class="cov-pts">${mv.points.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${mv.hint ? `<p class="cov-hint">${esc(mv.hint)}</p>` : ''}`; };
+    /* first 2 points shown; the rest slide open with "See everything included" */
+    const li = a => a.map(x => `<li>${esc(x)}</li>`).join(''), top = mv.points.slice(0, 2), more = mv.points.slice(2);
+    const rest = more.length ? `<div class="cov-more" aria-hidden="true"><div><ul class="cov-pts">${li(more)}</ul></div></div><button type="button" class="cov-tog" aria-expanded="false"><span>See everything included</span><i aria-hidden="true">▾</i></button>` : '';
+    return `${mv.tag ? `<span class="cov-tag">${esc(mv.tag)}</span>` : ''}<ul class="cov-pts">${li(top)}</ul>${rest}${mv.hint ? `<p class="cov-hint">${esc(mv.hint)}</p>` : ''}`; };
+  const OPEN = new Set();                              // events whose full list is open (kept when the card redraws)
+  function showMore(p, open, animate) {
+    p.querySelectorAll('.cov-more').forEach(m => { if (!animate) m.classList.add('now'); m.classList.toggle('open', open); m.setAttribute('aria-hidden', open ? 'false' : 'true'); if (!animate) requestAnimationFrame(() => m.classList.remove('now')); });
+    p.querySelectorAll('.cov-tog').forEach(b => { b.setAttribute('aria-expanded', open ? 'true' : 'false'); b.querySelector('span').textContent = open ? 'Show less' : 'See everything included'; });
+  }
 
   panelsBox.innerHTML = CFG.EVENTS.map(ev => {
     let body = '', title = ev.label;
@@ -80,6 +88,8 @@
   // Each expanded event panel can be removed directly; the source chip at the
   // top is the single source of truth, so unchecking it also hides this panel.
   panelsBox.addEventListener('click', e => {
+    const tog = e.target.closest('.cov-tog');      // slide the full list open / closed
+    if (tog) { const p = tog.closest('.panel'), k = p.dataset.ev, open = !OPEN.has(k); if (open) OPEN.add(k); else OPEN.delete(k); showMore(p, open, true); return; }
     const step = e.target.closest('[data-alb]');   // Albums − / +
     if (step) { setAlbums(albumCount() + +step.dataset.alb); return; }
     const remove = e.target.closest('[data-remove-event]');
@@ -258,6 +268,7 @@
         p.querySelector('[data-haldi-notes]').innerHTML = pts.length ? `<div class="note msg">${ptsHtml(pts)}</div>` : on.filter(o => o.note).map(o => `<p class="note">${esc(o.note)}</p>`).join('');
       }
     }
+    panelsBox.querySelectorAll('.panel').forEach(p => { if (p.querySelector('.cov-more')) showMore(p, OPEN.has(p.dataset.ev), false); });
     if (budgetBox) budgetBox.hidden = runningTotal(getSelection()) < BUDGET_FROM;   // the choice is kept if it hides and shows again
   }
 
@@ -491,7 +502,7 @@
     F.querySelectorAll('input[type=radio]').forEach(i => { i.disabled = false; });
     $('#date').value = '';
     if (window.QuoteDatePickerReset) window.QuoteDatePickerReset();
-    clearErrors(); sync(); albumAsked = false; goStep(1, false);
+    OPEN.clear(); clearErrors(); sync(); albumAsked = false; goStep(1, false);
     savedQuote = null; leadEmailSent = false; last = null;
     if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
     qview.innerHTML = '';

@@ -2165,3 +2165,16 @@ input[aria-invalid="true"], button[aria-invalid="true"] {
 .alb-ask .qnav{padding:14px 22px 22px}
 @media (prefers-reduced-motion:reduce){.qstep,#albAsk.open,#albAsk.open .qbox,.qnav .btn.go::before{animation:none}.qsteps i::after{transition:none}}
 
+
+/* coverage points: first 2 shown, the rest slide down */
+.panel .msg .cov-more{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s cubic-bezier(.22,.8,.18,1)}
+.panel .msg .cov-more>div{overflow:hidden;min-height:0}
+.panel .msg .cov-more ul{opacity:0;transform:translateY(-6px);transition:opacity .3s,transform .4s cubic-bezier(.22,.8,.18,1)}
+.panel .msg .cov-more.open{grid-template-rows:1fr}
+.panel .msg .cov-more.open ul{opacity:1;transform:none;transition-delay:.08s}
+.panel .msg .cov-more.now,.panel .msg .cov-more.now ul{transition:none}
+.panel .msg .cov-tog{display:inline-flex;align-items:center;gap:6px;min-height:40px;margin-top:2px;padding:6px 0;background:none;border:0;color:var(--amber);font:500 13.5px var(--bd);cursor:pointer}
+.panel .msg .cov-tog i{font-style:normal;font-size:12px;transition:transform .35s cubic-bezier(.22,.8,.18,1)}
+.panel .msg .cov-tog[aria-expanded=true] i{transform:rotate(180deg)}
+.panel .msg .cov-tog:focus-visible{outline:2px solid var(--amber);outline-offset:3px;border-radius:6px}
+@media (prefers-reduced-motion:reduce){.panel .msg .cov-more,.panel .msg .cov-more ul,.panel .msg .cov-tog i{transition:none}}
