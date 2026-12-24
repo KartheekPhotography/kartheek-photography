@@ -659,3 +659,5 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 /* cost split quick bar (Dec 2026) */
 .cbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding:12px 14px;border-radius:14px;background:rgba(224,169,109,.08);border:1px solid rgba(224,169,109,.35)}
 .cbar b{display:block;font-weight:500;color:var(--amber,#e0a96d)}.cbar span{font-size:12px;color:var(--mut,#9a948c)}.cbar .acts{display:flex;gap:8px;flex:none}
+/* remove a component: icon at the right of each row (Dec 2026) */
+.crow{position:relative;padding-right:52px}.crow .cdel{position:absolute;right:4px;top:50%;transform:translateY(-50%)}

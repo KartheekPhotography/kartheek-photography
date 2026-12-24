@@ -220,12 +220,7 @@ async function childCrud(env, bookingId, name, method, childId, body) {
       await binPayments(env, bookingId, [childId], inv ? [inv.id] : [], body?.proofs === "keep");
       await audit(env, "delete_payment", "booking", bookingId, {}); return ok({ invoice_number: inv?.number || null });
     }
-    if (name === "costs") {   /* a cost component goes to the Recycle bin (Dec 2026) and is not added back automatically */
-      const c = await one(env, `SELECT k.component, k.label, k.planned_amount, k.actual_amount, c.name FROM booking_costs k JOIN bookings b ON b.id=k.booking_id JOIN clients c ON c.id=b.client_id WHERE k.id=? AND k.booking_id=?`, childId, bookingId);
-      if (!c) return fail(404, "not_found");
-      await binSimple(env, "cost", "booking_costs", childId, `${c.name || "Couple"} · ${c.label || c.component}`, "₹" + Math.round(c.actual_amount ?? c.planned_amount ?? 0).toLocaleString("en-IN"));
-      await audit(env, "delete_cost", "booking", bookingId, { component: c.component }); return ok();
-    }
+    if (name === "costs") await audit(env, "delete_cost", "booking", bookingId, { cost_id: childId });   /* removed for good (Dec 2026); defaults are not added back */
     await run(env, `DELETE FROM ${cfg.table} WHERE id=?`, childId);
     if (name === "milestones") { const b = await one(env, `SELECT agreed_total FROM bookings WHERE id=?`, bookingId);
       /* the removed stage's amount goes to the Final stage (if the Final stage itself was removed, every stage keeps its share) */

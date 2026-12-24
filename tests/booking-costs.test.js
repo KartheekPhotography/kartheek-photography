@@ -1,5 +1,5 @@
-/* Booking cost components (Dec 2026): new bookings start without Live streaming and LED screens; a removed component goes to the
-   Recycle bin, is not added back by itself, and can be restored or added again. Run: node tests/booking-costs.test.js */
+/* Booking cost components (Dec 2026): new bookings start without Live streaming and LED screens; a removed component is deleted for good,
+   is not added back by itself, and can be added again. Run: node tests/booking-costs.test.js */
 import assert from "node:assert/strict";
 import { makeDb } from "../tools/d1-shim.js";
 import { handle } from "../functions/_lib/crm-api.js";
@@ -14,9 +14,7 @@ await call("PATCH", `bookings/b/costs/${alb.id}`, { planned_amount: 20000, paid_
 let r = await call("DELETE", `bookings/b/costs/${alb.id}`); ok("remove a component", r.status === 200, JSON.stringify(r));
 d = await call("GET", "bookings/b"); ok("not added back on reload", !d.costs.some((c) => c.component === "albums"));
 ok("expenses recalculated without it", d.money.expensesPaid === 0, JSON.stringify(d.money));
-const bin = await call("GET", "bin"); const it = bin.items.find((i) => i.kind === "cost"); ok("it is in the Recycle bin", it && /Divya · Albums/.test(it.label), JSON.stringify(bin.items));
-r = await call("POST", "bin/restore", { ids: [it.id] }); assert.equal(r.status, 200, JSON.stringify(r)); d = await call("GET", "bookings/b");
-const back = d.costs.find((c) => c.component === "albums"); ok("restore brings it back with its amounts", back && back.planned_amount === 20000 && back.paid_amount === 5000, JSON.stringify(back));
+ok("removed for good, not in the Recycle bin", !(await call("GET", "bin")).items.some((i) => /Albums/.test(i.label)));
 r = await call("POST", "bookings/b/costs", { component: "led_screens", planned_amount: 15000 }); d = await call("GET", "bookings/b");
 ok("LED screens can be added when needed", d.costs.some((c) => c.component === "led_screens" && c.planned_amount === 15000));
 for (const c of d.costs) await call("DELETE", `bookings/b/costs/${c.id}`);
