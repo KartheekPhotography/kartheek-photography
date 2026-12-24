@@ -264,3 +264,20 @@ html:has(.qmodal.open) body > :not(.qmodal):not(.qs-dev):not(.qs-flash):not(.qs-
 @media (prefers-reduced-motion:reduce) {
   .qs-stage *, .qs-dev *, #evBox .opt span, #panels .panel, .qs-ppl i, .qs-card, .qs-card::after, .qs-rings { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important }
 }
+
+/* phones (Dec 2026, 3-step form): a small lens beside the film roll, so the events stay close to the top */
+@media (max-width:700px) {
+  .qs-stage { flex-direction:row; align-items:center; gap:12px; padding:12px; margin:4px 0 18px }
+  .qs-lens { width:104px }
+  .qs-lens-c { inset:17% }
+  .qs-n { font-size:30px }
+  .qs-l { font-size:7.5px; letter-spacing:.14em; line-height:1.35 }
+  .qs-names { display:none }
+  .qs-roll-head { align-items:flex-start; text-align:left; margin-bottom:6px }
+  .qs-roll-head b { font-size:17px }
+  .qs-roll-head span { display:none }
+  .qs-track { min-height:72px; padding:5px }
+  .qs-frame { flex-basis:56px; height:72px }
+  .qs-frame span { font-size:8.5px; left:4px; right:4px }
+  .qs-empty { font-size:11px }
+}

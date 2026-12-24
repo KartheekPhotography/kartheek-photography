@@ -17,7 +17,6 @@
     `<label>Which events should we cover?<i class="req" aria-hidden="true">*</i></label>` +
     `<div class="opts">${CFG.EVENTS.filter(ev => ev.key !== 'albums').map(ev =>
       `<label class="opt"><input type="checkbox" data-ev="${ev.key}"><span>${esc(ev.label)}</span></label>`).join('')}</div>` +
-    `<p class="note">${esc(CFG.COPY.eventsNote)}</p>` +
     `<input type="checkbox" data-ev="albums" hidden tabindex="-1" aria-hidden="true">`;   // Albums has its own card in step 2
 
   const radio = (name, value, label, extra = '') =>

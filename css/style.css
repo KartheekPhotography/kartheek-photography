@@ -2132,15 +2132,21 @@ input[aria-invalid="true"], button[aria-invalid="true"] {
 .qsteps .on i::after,.qsteps .dn i::after{width:100%}
 .qsteps .on i::after{box-shadow:0 0 12px rgba(224,169,109,.55)}
 .qsteps .on i::before{content:"";position:absolute;right:-1px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:#f2d6a8;box-shadow:0 0 10px 2px rgba(242,214,168,.7);z-index:1}
-.qsteps .on{color:var(--fg)}.qsteps .dn{color:var(--amber)}
-.qsteps .dn span::before{content:"✓ "}
+.qsteps small{display:block;font:500 9.5px/1.3 var(--bd);letter-spacing:.2em;text-transform:uppercase;color:var(--mut);opacity:.75;margin-bottom:3px}
+.qsteps span{display:block;font:400 16px/1.2 var(--hd);color:var(--mut)}
+.qsteps .on span{color:var(--fg)}.qsteps .on small{color:var(--amber);opacity:1}
+.qsteps .dn span,.qsteps .dn small{color:var(--amber)}.qsteps .dn small{opacity:.85}
+.qsteps .dn small::before{content:"✓ "}
 .qstep[hidden]{display:none}
 .qstep{animation:qstepIn .45s cubic-bezier(.22,.8,.18,1)}
 @keyframes qstepIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .qs-intro{margin:0 0 18px}
 .qnav{display:flex;gap:10px;margin-top:8px}
-.qnav .btn{flex:1;margin-top:0;min-height:50px}
-.qnav .btn.ghost{flex:0 0 auto;min-width:96px;padding-left:22px;padding-right:22px}
+.qnav .btn{flex:1;margin-top:0;min-height:52px;display:inline-flex;align-items:center;justify-content:center;gap:10px}
+.qnav .btn[data-next]{padding:0 18px;white-space:nowrap;background:linear-gradient(135deg,#f6dfb4,var(--amber) 55%,#b98550);color:#1a130b;font-weight:600;letter-spacing:.01em;box-shadow:0 12px 30px -14px rgba(224,169,109,.9),inset 0 1px 0 rgba(255,255,255,.55)}
+.qnav .btn .arr{font-size:18px;line-height:1;transition:transform .25s}
+.qnav .btn[data-next]:hover .arr{transform:translateX(3px)}.qnav .btn.ghost:hover .arr{transform:translateX(-3px)}
+.qnav .btn.ghost{flex:0 0 auto;min-width:96px;padding-left:16px;padding-right:18px;white-space:nowrap;border-color:rgba(224,169,109,.45);color:var(--fg)}
 .opt-l{color:var(--mut);font-weight:400;font-size:.9em}
 #panels .panel[data-ev=albums]{border-color:rgba(224,169,109,.5)}
 .alb-ask-p{margin:0;padding:18px 22px 4px;color:var(--mut);line-height:1.6}
