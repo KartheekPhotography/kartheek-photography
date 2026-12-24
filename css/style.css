@@ -2146,7 +2146,7 @@ input[aria-invalid="true"], button[aria-invalid="true"] {
 .qnav .btn.ghost{min-width:96px;border-color:rgba(224,169,109,.45);color:var(--fg)}
 .qnav .btn.ghost:hover .arr{transform:translateX(-3px)}
 /* Next and Build Quotation: see-through, with the same running gold line as the popups */
-.qnav .btn.go{min-width:136px;padding:0 24px;background:rgba(224,169,109,.07);color:var(--fg);border:1px solid rgba(224,169,109,.22);box-shadow:0 10px 26px -16px rgba(224,169,109,.7);font-weight:500}
+.qnav .btn.go{flex:1 1 auto;min-width:136px;padding:0 24px;background:rgba(224,169,109,.07);color:var(--fg);border:1px solid rgba(224,169,109,.22);box-shadow:0 10px 26px -16px rgba(224,169,109,.7);font-weight:500}
 .qnav .btn.go::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;z-index:1;
   background:conic-gradient(from var(--ang,0deg),transparent 0 62%,rgba(242,214,168,.95) 82%,transparent 100%);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask-composite:exclude;
@@ -2154,7 +2154,7 @@ input[aria-invalid="true"], button[aria-invalid="true"] {
 .qnav .btn.go:hover{background:rgba(224,169,109,.14);border-color:rgba(224,169,109,.45)}
 .qnav .btn.go:hover .arr{transform:translateX(3px)}
 .qnav .btn.go:disabled::before{animation:none;opacity:.3}
-.qnav #send{flex:0 1 auto}
+.qnav #send{flex:1 1 auto}
 .opt-l{color:var(--mut);font-weight:400;font-size:.9em}
 #panels .panel[data-ev=albums]{border-color:rgba(224,169,109,.5)}
 #albAsk.open{animation:albFade .3s ease}
@@ -2164,4 +2164,4 @@ input[aria-invalid="true"], button[aria-invalid="true"] {
 .alb-ask-p{margin:0;padding:18px 22px 4px;color:var(--mut);line-height:1.6}
 .alb-ask .qnav{padding:14px 22px 22px}
 @media (prefers-reduced-motion:reduce){.qstep,#albAsk.open,#albAsk.open .qbox,.qnav .btn.go::before{animation:none}.qsteps i::after{transition:none}}
-.qnav > .btn:only-child{margin-left:auto}
+
