@@ -248,6 +248,8 @@ async function listBookings(env) {
       c.name AS client_name, c.partner_name, c.phone, c.email, c.city,
       (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.booking_id=b.id) AS paid,
       (SELECT COALESCE(SUM(COALESCE(actual_amount,planned_amount)),0) FROM booking_costs k WHERE k.booking_id=b.id) AS cost,
+      (SELECT COALESCE(SUM(COALESCE(paid_amount,0)),0) FROM booking_costs k WHERE k.booking_id=b.id) AS exp_paid,
+      (SELECT COALESCE(SUM(MAX(0, COALESCE(actual_amount,planned_amount,0) - COALESCE(paid_amount,0))),0) FROM booking_costs k WHERE k.booking_id=b.id) AS exp_pending,
       (SELECT MIN(event_date) FROM booking_events e WHERE e.booking_id=b.id AND e.event_date >= date('now','+5 hours','+30 minutes') AND e.status!='cancelled') AS next_event,
       (SELECT title FROM booking_events e WHERE e.booking_id=b.id AND e.event_date >= date('now','+5 hours','+30 minutes') AND e.status!='cancelled' ORDER BY e.event_date LIMIT 1) AS next_event_title,
       (SELECT MIN(event_date) FROM booking_events e WHERE e.booking_id=b.id) AS first_event,
@@ -256,7 +258,8 @@ async function listBookings(env) {
       (SELECT COUNT(*) FROM deliverables d WHERE d.booking_id=b.id AND d.status='delivered') AS dv_done
     FROM bookings b JOIN clients c ON c.id=b.client_id ORDER BY COALESCE(next_event, first_event, b.created_at) ASC LIMIT 2000`);
   return ok({ bookings: rows.map((r) => ({ ...r, due: Math.max(0, r.agreed_total - r.paid), profit: r.agreed_total - r.cost,
-    margin: r.agreed_total > 0 ? Math.round((r.agreed_total - r.cost) / r.agreed_total * 100) : 0 })) });
+    margin: r.agreed_total > 0 ? Math.round((r.agreed_total - r.cost) / r.agreed_total * 100) : 0,
+    profit_left: (r.agreed_total - r.cost) - (r.paid - r.exp_paid) })) });   /* same formula as the booking page (Dec 2026) */
 }
 
 /* Default cost rows (Dec 2026): a new booking starts with every component except Live streaming and LED screens (add those when
@@ -1180,7 +1183,8 @@ async function waLog(env, body) {
 async function overview(env, range = "all") {
   await reconcileUnbooked(env);
   const { ymd } = istParts();
-  const since = range === "today" ? ymd : range === "month" ? ymd.slice(0, 8) + "01" : "0000-01-01";
+  const cr = /^c:(\d{4}-\d\d-\d\d):(\d{4}-\d\d-\d\d)$/.exec(range || "");   /* custom range "c:from:to" (Dec 2026) */
+  const since = cr ? cr[1] : range === "today" ? ymd : range === "month" ? ymd.slice(0, 8) + "01" : "0000-01-01", until = cr ? cr[2] : "9999-12-31";
   const in30 = addDays(ymd, 30), in7 = addDays(ymd, 7);
   const [bk, pays, leadsByStatus, upcoming, months, followups, overdue, dvDue, recent, leadCounts] = await Promise.all([
     all(env, `SELECT b.id, b.agreed_total, b.status,
@@ -1212,12 +1216,12 @@ async function overview(env, range = "all") {
   const safe = (p, d, label) => p.catch((e) => { console.error("overview " + label, e); return d; });
   const [rng, series, costMix, outstanding, evMonths, leadsDaily, hotLeads, eventDays, dvStats] = await Promise.all([
     safe(one(env, `SELECT
-        (SELECT COUNT(*) FROM quote_sessions WHERE substr(first_seen_at,1,10) >= ?) AS leads,
-        (SELECT COUNT(*) FROM crm_quotes WHERE sent_at IS NOT NULL AND substr(sent_at,1,10) >= ?) AS quotes_sent,
-        (SELECT COUNT(*) FROM bookings WHERE status!='cancelled' AND booked_on >= ?) AS booked_n,
-        (SELECT COALESCE(SUM(agreed_total),0) FROM bookings WHERE status!='cancelled' AND booked_on >= ?) AS booked_v,
-        (SELECT COALESCE(SUM(amount),0) FROM payments WHERE received_on >= ?) AS received,
-        (SELECT COUNT(*) FROM invoices WHERE issued_on >= ? AND status!='void') AS invoices_n`, since, since, since, since, since, since), {}, "range"),
+        (SELECT COUNT(*) FROM quote_sessions WHERE substr(first_seen_at,1,10) >= ? AND substr(first_seen_at,1,10) <= ?) AS leads,
+        (SELECT COUNT(*) FROM crm_quotes WHERE sent_at IS NOT NULL AND substr(sent_at,1,10) >= ? AND substr(sent_at,1,10) <= ?) AS quotes_sent,
+        (SELECT COUNT(*) FROM bookings WHERE status!='cancelled' AND booked_on >= ? AND substr(booked_on,1,10) <= ?) AS booked_n,
+        (SELECT COALESCE(SUM(agreed_total),0) FROM bookings WHERE status!='cancelled' AND booked_on >= ? AND substr(booked_on,1,10) <= ?) AS booked_v,
+        (SELECT COALESCE(SUM(amount),0) FROM payments WHERE received_on >= ? AND substr(received_on,1,10) <= ?) AS received,
+        (SELECT COUNT(*) FROM invoices WHERE issued_on >= ? AND substr(issued_on,1,10) <= ? AND status!='void') AS invoices_n`, since, until, since, until, since, until, since, until, since, until, since, until), {}, "range"),
     safe((async () => {
       const [y0, m0] = ymd.split("-").map(Number); const keys = [];
       for (let i = 11; i >= 0; i--) { const d = new Date(Date.UTC(y0, m0 - 1 - i, 1)); keys.push(d.toISOString().slice(0, 7)); }

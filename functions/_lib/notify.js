@@ -89,7 +89,7 @@ const setFlag = (env, key, v) => env.DB.prepare(`INSERT INTO crm_settings (key, 
 const inDays = (n) => n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`;
 const daysBetween = (a, b) => Math.round((new Date(b + "T00:00:00Z") - new Date(a + "T00:00:00Z")) / 864e5);
 export async function shootCountdown(env, ymd, force = false) {
-  const rows = (await env.DB.prepare(`SELECT e.booking_id AS bid, e.title, e.event_date, e.start_time, c.name AS n FROM booking_events e JOIN bookings b ON b.id=e.booking_id JOIN clients c ON c.id=b.client_id
+  const rows = (await env.DB.prepare(`SELECT e.booking_id AS bid, e.title, e.event_date, e.start_time, e.venue, e.city, c.name AS n FROM booking_events e JOIN bookings b ON b.id=e.booking_id JOIN clients c ON c.id=b.client_id
     WHERE e.event_date >= ? AND e.event_date <= ? AND COALESCE(e.status,'planned') NOT IN ('cancelled','done') AND COALESCE(b.status,'') != 'cancelled'
     ORDER BY e.event_date, e.start_time, e.sort_order`).bind(ymd, addDays(ymd, 7)).all().catch(() => ({ results: [] }))).results || [];
   const byBooking = new Map();
@@ -101,7 +101,9 @@ export async function shootCountdown(env, ymd, force = false) {
     await setFlag(env, key, ymd);
     const name = (ev[0].n || "Your couple").trim(), first = ev[0], d0 = daysBetween(ymd, first.event_date);
     const title = `${name}: ${first.title || "Shoot"} ${inDays(d0)}${d0 > 1 ? " (" + fshort(first.event_date) + ")" : ""}`;
-    const body = ev.map((e) => { const d = daysBetween(ymd, e.event_date); return `${e.title || "Shoot"} ${inDays(d)}${d > 1 ? " (" + fshort(e.event_date) + ")" : e.start_time ? " " + e.start_time : ""}`; }).join(" · ");
+    /* one event: the second line gives where and when instead of repeating the title (Dec 2026) */
+    const one1 = ev.length === 1 ? [first.title || "Shoot", first.venue || first.city || "", first.start_time || ""].filter(Boolean).join(" · ") : "";
+    const body = one1 && one1 !== (first.title || "Shoot") ? one1 : ev.map((e) => { const d = daysBetween(ymd, e.event_date); return `${e.title || "Shoot"} ${inDays(d)}${d > 1 ? " (" + fshort(e.event_date) + ")" : e.start_time ? " " + e.start_time : ""}`; }).join(" · ");
     out.push(await notify(env, { kind: "countdown", title, body, url: "/crm/#/bookings/" + bid, dedupe: key + ":" + ymd, urgency: d0 <= 1 ? "high" : "normal" }));
   }
   return out;

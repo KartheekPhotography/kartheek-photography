@@ -45,6 +45,10 @@ await q(`INSERT INTO clients (id, name) VALUES ('c4','Late Couple')`); await q(`
 await q(`INSERT INTO booking_events (id, booking_id, title, event_date) VALUES ('e7','b4','Wedding','2027-01-03')`);
 await runReminders(env, ist("2026-12-30", 15)); s = await sent("2026-12-30");
 ok("booking added at 2 PM alerted by 3 PM", s.length === 1 && s[0].title === "Late Couple: Wedding in 4 days (3 Jan)", JSON.stringify(s));
+/* a single event: the second line gives where and when instead of repeating the title */
+await q(`UPDATE booking_events SET venue='Sri Convention', city='Vijayawada', start_time='7:30 AM' WHERE id='e7'`);
+await runReminders(env, ist("2026-12-31", 9)); s = await sent("2026-12-31");
+ok("one event: body shows venue and time", s[0].title === "Late Couple: Wedding in 3 days (3 Jan)" && s[0].body === "Wedding · Sri Convention · 7:30 AM", JSON.stringify(s));
 console.log(`${n} checks. PASS shoot countdown`);
 
 /* the 9 AM "Today on your list" no longer repeats shoots (they have their own alert) – unless the countdown switch is off */

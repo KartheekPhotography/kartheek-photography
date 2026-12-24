@@ -232,14 +232,30 @@ export async function copyText(t) {
 /* ---- Today / This month / All time filter, remembered per tab ---- */
 const RSTORE = (() => { try { return JSON.parse(sessionStorage.getItem("kp_range") || "{}"); } catch { return {}; } })();
 export const getRange = (k) => RSTORE[k] || "all";
-export const rangeSeg = (k) => `<div class="seg rseg" data-rk="${k}">${[["today", "Today"], ["month", "This month"], ["all", "All time"]].map(([v, l]) => `<button class="${getRange(k) === v ? "on" : ""}" data-r="${v}">${l}</button>`).join("")}</div>`;
+/* Custom range (Dec 2026): stored as "c:YYYY-MM-DD:YYYY-MM-DD" */
+const RMON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dshort = (d) => `${+d.slice(8, 10)} ${RMON[+d.slice(5, 7) - 1]}`;
+export const customLabel = (r) => { const m = /^c:(.{10}):(.{10})$/.exec(r || ""); return m ? (m[1] === m[2] ? dshort(m[1]) : `${dshort(m[1])} – ${dshort(m[2])}`) : "Custom"; };
+export async function pickCustomRange(current) {
+  const m = /^c:(.{10}):(.{10})$/.exec(current || ""), today = ymd();
+  const { formModal } = await import("./v-book.js");
+  return new Promise((res) => {
+    formModal({ kicker: "Date range", title: "Choose dates", submit: "Show", values: { from: m ? m[1] : today.slice(0, 8) + "01", to: m ? m[2] : today },
+      fields: [{ name: "from", label: "From", type: "date", required: true }, { name: "to", label: "To", type: "date", required: true }],
+      onSubmit: async (v) => { if (!v.from || !v.to) throw new Error("Choose both dates"); const [a, b] = v.from <= v.to ? [v.from, v.to] : [v.to, v.from]; res(`c:${a}:${b}`); } });
+  });
+}
+export const rangeSeg = (k) => `<div class="seg rseg" data-rk="${k}">${[["today", "Today"], ["month", "This month"], ["all", "All time"]].map(([v, l]) => `<button class="${getRange(k) === v ? "on" : ""}" data-r="${v}">${l}</button>`).join("")}<button class="${String(getRange(k)).startsWith("c:") ? "on" : ""}" data-r="custom">${esc(customLabel(getRange(k)))}</button></div>`;
 export const inRange = (k, ds) => {
-  const r = getRange(k); if (r === "all") return true; if (!ds) return false;
+  const r = getRange(k); if (r === "all") return true; if (!ds) return false; const cr = /^c:(.{10}):(.{10})$/.exec(r);
   const t = String(ds); let day = t.slice(0, 10);
   if (t.length > 10) { const d = new Date(t.replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? "" : "Z")); if (!isNaN(d)) day = ymd(d); }
+  if (cr) return day >= cr[1] && day <= cr[2];
   const today = ymd(); return r === "today" ? day === today : day.slice(0, 7) === today.slice(0, 7);
 };
-document.addEventListener("click", (e) => { const b = e.target.closest(".rseg [data-r]"); if (!b) return; RSTORE[b.parentElement.dataset.rk] = b.dataset.r; try { sessionStorage.setItem("kp_range", JSON.stringify(RSTORE)); } catch {} window.dispatchEvent(new HashChangeEvent("hashchange")); });
+document.addEventListener("click", async (e) => { const b = e.target.closest(".rseg [data-r]"); if (!b) return; const k = b.parentElement.dataset.rk;
+  if (b.dataset.r === "custom") { const v = await pickCustomRange(getRange(k)); if (!v) return; RSTORE[k] = v; try { sessionStorage.setItem("kp_range", JSON.stringify(RSTORE)); } catch {} window.dispatchEvent(new HashChangeEvent("hashchange")); return; }
+  RSTORE[k] = b.dataset.r; try { sessionStorage.setItem("kp_range", JSON.stringify(RSTORE)); } catch {} window.dispatchEvent(new HashChangeEvent("hashchange")); });
 
 /* ---- collapsible event groups (Deliverables page + booking Deliverables tab) ---- */
 const SHUT = (() => { try { return new Set(JSON.parse(sessionStorage.getItem("kp_shut") || "[]")); } catch { return new Set(); } })();

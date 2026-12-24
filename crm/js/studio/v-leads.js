@@ -3,7 +3,7 @@ import { leadReminders, remRow, bindRows, isLate } from "./reminders.js";
 import { firstName } from "./names.js";
 import { callPlan } from "./call-plan.js";
 import { formModal } from "./v-book.js";
-import { openOnce, $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, donutSvg, areaChart, tripleRing, heatCal, toast, copyText, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, inRange, download } from "./ui.js";
+import { openOnce, $, $$, esc, inr, inrK, fdate, fshort, rel, daysTo, ymd, ic, pill, chip, sparkline, ringSvg, donutSvg, areaChart, tripleRing, heatCal, toast, copyText, overlay, confirmBox, pickOption, readForm, attachDates, ftime, initials, rangeSeg, customLabel, pickCustomRange, inRange, download } from "./ui.js";
 
 const STATUSES = ["New", "Contacted", "Follow-up", "Negotiation", "Booked", "Lost", "Not Interested"];
 
@@ -46,7 +46,7 @@ function callBox(plan) {
 </section>`;
 }
 register("overview", async () => {
-  const [o, bk, ws, rm] = await Promise.all([api.get("/overview?range=" + RANGE), api.get("/bookings"), api.get("/workspace").catch(() => ({ leads: [] })), api.get("/reminders").catch(() => ({ reminders: [] }))]);
+  const [o, bk, ws, rm] = await Promise.all([api.get("/overview?range=" + encodeURIComponent(RANGE)), api.get("/bookings"), api.get("/workspace").catch(() => ({ leads: [] })), api.get("/reminders").catch(() => ({ reminders: [] }))]);
   /* Reminders today: open ones due before tonight midnight (India), missed ones first in red */
   const eod = new Date(new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10) + "T23:59:59+05:30");
   const remToday = (rm.reminders || []).filter((r) => r.status === "open" && new Date(r.due) <= eod);
@@ -56,7 +56,7 @@ register("overview", async () => {
   const ACT = { send_quotation: "Quotation emailed", create_invoice: "Invoice created", send_invoice: "Invoice emailed", record_payment: "Payment recorded", delete_payment: "Payment removed", send_reminder: "Payment reminder sent", send_drive_link: "Drive link sent", bin_client: "Couple moved to recycle bin", bin_invoice: "Invoice moved to recycle bin", restore_bin: "Restored from recycle bin", purge_bin: "Deleted permanently", delete_lead: "Lead deleted", update_lead: "Lead updated", book_client: "Couple booked" };
   const rl = { today: "Today", month: "This month", all: "All time" };
   setHead(fdate(o.today), (hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening") + ", Kartheek",
-    `<div class="seg" id="rg">${["today", "month", "all"].map((x) => `<button class="${RANGE === x ? "on" : ""}" data-r="${x}">${rl[x]}</button>`).join("")}</div><button class="btn ghost s" id="rf">${ic("pulse")} Refresh</button>`);
+    `<div class="seg" id="rg">${["today", "month", "all"].map((x) => `<button class="${RANGE === x ? "on" : ""}" data-r="${x}">${rl[x]}</button>`).join("")}<button class="${RANGE.startsWith("c:") ? "on" : ""}" data-r="custom">${esc(customLabel(RANGE))}</button></div><button class="btn ghost s" id="rf">${ic("pulse")} Refresh</button>`);
   const tot = o.pipeline.reduce((s, p) => s + p.n, 0) || 0;
   const pl = ["New", "Contacted", "Follow-up", "Negotiation", "Booked", "Lost", "Not Interested"].map((s) => ({ s, n: o.pipeline.find((p) => p.status === s)?.n || 0 }));
   const conv = tot ? Math.round((pl.find((p) => p.s === "Booked").n / tot) * 100) : 0;
@@ -83,7 +83,7 @@ register("overview", async () => {
     <section class="gl pad rv"><div class="row sp"><h2>Money to collect</h2><span class="mo">by couple</span></div>${out.length ? `<div class="funnel" style="margin-top:12px">${out.map((x) => `<a href="#/bookings/${x.id}" style="text-decoration:none"><div class="row sp sm" style="margin-bottom:5px"><span>${esc(x.client_name)}</span><b class="amb">${inrK(x.total - x.paid)}</b></div><div class="stk" title="Paid ${inr(x.paid)} of ${inr(x.total)}"><i class="a" data-w="${x.paid / outMax * 100}"></i><i class="b" data-w="${(x.total - x.paid) / outMax * 100}"></i></div></a>`).join("")}<div class="legend"><span><i style="background:#e0a96d"></i>Paid</span><span><i style="background:rgba(224,169,109,.28)"></i>Due</span></div></div>` : `<div class="empty">Nothing outstanding.</div>`}</section>
     <section class="gl pad rv"><div class="row sp"><h2>Upcoming bookings</h2><a class="mo amb" href="#/bookings">View all</a></div>${live.length ? live.map((b) => `<a class="li" href="#/bookings/${b.id}" style="text-decoration:none"><span class="dot-ic">${ic("cam")}</span><div class="t"><b>${esc(b.client_name)}${b.partner_name ? " & " + esc(b.partner_name) : ""}</b><span>${b.next_event ? `${fshort(b.next_event)} · ${rel(b.next_event)}` : "No upcoming event"}</span></div><b class="${b.due ? "amb" : "mut"}" style="white-space:nowrap">${b.due ? inrK(b.due) + " due" : "Paid"}</b></a>`).join("") : `<div class="empty">No active bookings.</div>`}</section>
   </div>
-  <div class="sec"><h2>${rl[RANGE]}</h2><span class="mo">live from the database</span></div>
+  <div class="sec"><h2>${rl[RANGE] || customLabel(RANGE)}</h2><span class="mo">live from the database</span></div>
   <div class="grid4 st"><div class="gl kpi hv rv"><span class="mo">New leads</span><div class="v" data-count="${r.leads}" data-fmt="n">0</div><div class="s">enquiries received</div>${sparkline(Array.from({ length: 14 }, (_, i) => o.leads_daily.find((x) => x.d === dAdd(o.today, i - 13))?.n || 0))}</div>${kp("Quotations sent", r.quotes_sent, "emailed to clients", 'data-fmt="n"')}${kp("Couples booked", r.booked_n, inr(r.booked_v) + " value", 'data-fmt="n"')}${kp("Money received", r.received, r.invoices_n + " invoice" + (r.invoices_n === 1 ? "" : "s") + " raised", 'data-fmt="k"')}</div>
   <div class="split" style="margin-top:18px">
     <section class="gl pad rv"><div class="row sp"><h2>Lead funnel</h2><a class="mo amb" href="#/pipeline">Board</a></div><div class="row" style="gap:16px;margin:10px 0 6px;flex-wrap:nowrap">${ringSvg(conv, 84, 8)}<div><div class="num" style="font-size:22px">${tot}</div><div class="mo">total leads</div></div></div><div class="funnel">${pl.map((p) => `<div class="r"><span><i class="dotsw" style="background:${PCOL[p.s]}"></i>${p.s}</span><div class="t"><i style="background:${PCOL[p.s]}" data-w="${p.n / maxPl * 100}"></i></div><b class="mo" style="text-align:right">${p.n}</b></div>`).join("")}</div></section>
@@ -97,7 +97,7 @@ register("overview", async () => {
     <section class="gl pad rv"><div class="row sp"><h2>Shoots ahead</h2><span class="mo">per month</span></div>${o.events_by_month.length ? `<div class="funnel" style="margin-top:12px">${o.events_by_month.map((e) => `<div class="fr"><span class="mo" style="min-width:42px">${MON3[+e.month.slice(5) - 1]} ${e.month.slice(2, 4)}</span><div class="pbar" style="flex:1"><i data-w="${Math.max(8, e.n / evMax * 100)}"></i></div><b class="mo">${e.n}</b></div>`).join("")}</div>` : `<div class="empty">No events scheduled.</div>`}</section>
     <section class="gl pad rv"><div class="row sp"><h2>Recent activity</h2><a class="mo amb" href="#/emails">All</a></div>${o.recent.length ? o.recent.slice(0, 6).map((a) => `<div class="li"><span class="dot-ic">${ic("pulse")}</span><div class="t"><b>${esc(ACT[a.action] || a.action.replace(/_/g, " "))}</b><span>${ftime(a.at)}</span></div></div>`).join("") : `<div class="empty">Nothing yet.</div>`}</section>
   </div>`,
-    after(page) { const rg = $("#rg"); rg.onclick = (e) => { const b = e.target.closest("[data-r]"); if (b) { RANGE = b.dataset.r; window.dispatchEvent(new HashChangeEvent("hashchange")); } }; $("#rf").onclick = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
+    after(page) { const rg = $("#rg"); rg.onclick = (e) => { const b = e.target.closest("[data-r]"); if (!b) return; if (b.dataset.r === "custom") { pickCustomRange(RANGE).then((v) => { if (v) { RANGE = v; window.dispatchEvent(new HashChangeEvent("hashchange")); } }); return; } RANGE = b.dataset.r; window.dispatchEvent(new HashChangeEvent("hashchange")); }; $("#rf").onclick = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
       const mb = $("[data-cpmore]", page); if (mb) mb.onclick = () => { const m = $("#callbox .cp-more", page); m.hidden = false; $$(".rv", m).forEach((e) => e.classList.add("shown")); mb.remove(); };
       const ab = $("[data-attmore]", page); if (ab) ab.onclick = () => { $("[data-attmore-box]", page).hidden = false; ab.remove(); };
       const rb = $("#rembox", page); if (rb) bindRows(rb, () => remToday, () => route(true, true)); } };

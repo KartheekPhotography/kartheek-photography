@@ -22,4 +22,10 @@ d = await call("GET", "bookings/b"); ok("removing every component leaves it empt
 await db.prepare(`INSERT INTO bookings (id,client_id,title,agreed_total) VALUES ('old','c','y',1)`).run();
 for (const [k, l] of [["albums", "Albums"], ["live", "Live"], ["led_screens", "LED Screens"]]) await db.prepare(`INSERT INTO booking_costs (id,booking_id,component,label,planned_amount) VALUES (?,?,?,?,0)`).bind("o" + k, "old", k, l).run();
 d = await call("GET", "bookings/old"); ok("existing booking keeps its rows as they are", d.costs.map((c) => c.component).join() === "albums,live,led_screens", d.costs.map((c) => c.component).join());
+/* Bookings list: profit left and expenses to pay match each booking page */
+await call("POST", "bookings/b/costs", { component: "albums", planned_amount: 20000 }); const al = (await call("GET", "bookings/b")).costs[0];
+await call("PATCH", `bookings/b/costs/${al.id}`, { paid_amount: 5000 }); await db.prepare(`INSERT INTO payments (id,booking_id,amount,received_on) VALUES ('px','b',50000,'2026-12-20')`).run();
+const page = (await call("GET", "bookings/b")).money, row = (await call("GET", "bookings")).bookings.find((x) => x.id === "b");
+ok("list profit left = booking page profit left", row.profit_left === page.profitLeft, JSON.stringify([row.profit_left, page.profitLeft]));
+ok("list expenses to pay = booking page", row.exp_pending === page.expensesPending, JSON.stringify([row.exp_pending, page.expensesPending]));
 console.log(`${n} checks. PASS booking costs`);
