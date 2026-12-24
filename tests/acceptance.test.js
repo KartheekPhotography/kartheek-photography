@@ -6,7 +6,7 @@ const P = require('../js/quote-pricing.js'), D = require('../js/quote-pdf.js');
 
 let pass = 0, fail = 0;
 const t = (n, ok, extra = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  #${n}  ${extra}`); };
-const client = { name: 'Test Client', phone: '9876543210', city: 'Hyderabad', email: 'test@example.com' };   // email is required on the form
+const client = { name: 'Test Client', phone: '9876543210', city: 'Hyderabad', email: 'test@example.com' };   // email is optional on the form
 const pdfText = sel => {
   const q = P.priceQuote(sel), f = path.join(os.tmpdir(), 'q_' + Math.random().toString(36).slice(2) + '.pdf');
   fs.writeFileSync(f, D.build({ client, quote: q, date: new Date(2026, 10, 25) }));
@@ -64,7 +64,8 @@ t(19, r.q.total === 140000 && /₹1,40,000/.test(r.txt) && /₹ 35,000/.test(r.t
 t('T', /non-refundable advance of 10%/.test(r.txt) && /Travel is included/.test(r.txt) && /delivered in 4K/.test(r.txt) && /pen drive/.test(r.txt) && /WEDDING QUOTATION/.test(r.txt) && /kartheek__photography/.test(r.txt) && /Thank you!/.test(r.txt) && /25\.11\.2026/.test(r.txt), 'Fixed terms, header, date DD.MM.YYYY, footer');
 // validation
 const v = P.validate({ name: '', phone: '', city: '' }, {});
-t('V1', v.length === 5, 'Empty form: name, phone, city, email, events errors');
+t('V1', v.length === 4 && !v.some(e => e.field === 'email'), 'Empty form: name, phone, city, events errors (email is optional)');
+t('V1b', P.validate({ ...client, email: '' }, { wedding: {} }).length === 0 && P.validate({ ...client, email: 'not-an-email' }, { wedding: {} }).some(e => e.field === 'email'), 'No email is fine; a wrong email is still caught');
 t('V2', P.validate(client, { engagement: {} }).length === 1 && P.validate(client, { albums: {} }).length === 1 && P.validate(client, pre(false, false)).length === 1 && P.validate(client, { haldi: {} }).length === 1, 'Choice / album / pre-wedding / haldi need a pick');
 t('V3', P.validate(client, { wedding: {} }).length === 0, 'Valid form passes');
 // pagination: all events -> 2 pages, header repeated, footer on last page

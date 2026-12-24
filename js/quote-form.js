@@ -15,9 +15,10 @@
   /* ---------- render the event chips and option panels from the config ---------- */
   evBox.innerHTML =
     `<label>Which events should we cover?<i class="req" aria-hidden="true">*</i></label>` +
-    `<div class="opts">${CFG.EVENTS.map(ev =>
+    `<div class="opts">${CFG.EVENTS.filter(ev => ev.key !== 'albums').map(ev =>
       `<label class="opt"><input type="checkbox" data-ev="${ev.key}"><span>${esc(ev.label)}</span></label>`).join('')}</div>` +
-    `<p class="note">${esc(CFG.COPY.eventsNote)}</p>`;
+    `<p class="note">${esc(CFG.COPY.eventsNote)}</p>` +
+    `<input type="checkbox" data-ev="albums" hidden tabindex="-1" aria-hidden="true">`;   // Albums has its own card in step 2
 
   const radio = (name, value, label, extra = '') =>
     `<label class="opt${extra}"><input type="radio" name="${name}" value="${value}"${extra ? ' checked tabindex="-1"' : ''}><span>${esc(label)}</span></label>`;
@@ -49,10 +50,20 @@
       body = `<div class="opts">${ev.options.map(o => `<label class="opt"><input type="checkbox" data-opt="${o.id}"><span>${esc(o.label)}</span></label>`).join('')}</div>` +
         `<div data-haldi-notes></div>`;
     }
-    return `<div class="panel" data-ev="${ev.key}" hidden><div class="panel-head"><h4>${esc(title)}</h4><button type="button" class="event-remove" data-remove-event="${ev.key}" aria-label="Remove ${esc(ev.label)}" title="Remove event">&times;</button></div>${body}</div>`;
+    const rm = ev.key === 'albums' ? '' : `<button type="button" class="event-remove" data-remove-event="${ev.key}" aria-label="Remove ${esc(ev.label)}" title="Remove event">&times;</button>`;
+    return `<div class="panel" data-ev="${ev.key}" hidden><div class="panel-head"><h4>${esc(title)}</h4>${rm}</div>${body}</div>`;
   }).join('');
 
   const chip = k => evBox.querySelector(`input[data-ev="${k}"]`);
+  /* Albums: 0 = No album, 1 to 4. The hidden albums box is on when 1 or more. */
+  const albumRadios = () => [...panelsBox.querySelectorAll('.panel[data-ev="albums"] input[type=radio]')];
+  const albumCount = () => (chip('albums').checked ? albumRadios().findIndex(r => r.checked) + 1 : 0);
+  function setAlbums(n) {
+    const rs = albumRadios(); n = Math.max(0, Math.min(rs.length, n));
+    rs.forEach((r, i) => { r.checked = i === n - 1; });
+    chip('albums').checked = n > 0;
+    F.dispatchEvent(new Event('change', { bubbles: true }));
+  }
   const panel = k => panelsBox.querySelector(`.panel[data-ev="${k}"]`);
   const evOf = k => CFG.EVENTS.find(e => e.key === k);
 
@@ -71,8 +82,7 @@
   // top is the single source of truth, so unchecking it also hides this panel.
   panelsBox.addEventListener('click', e => {
     const step = e.target.closest('[data-alb]');   // Albums − / +
-    if (step) { const rs = [...step.closest('.panel').querySelectorAll('input[type=radio]')], k = Math.max(0, rs.findIndex((r) => r.checked)), n = Math.min(rs.length - 1, Math.max(0, k + +step.dataset.alb));
-      if (n !== k) { rs[n].checked = true; rs[n].dispatchEvent(new Event('change', { bubbles: true })); } return; }
+    if (step) { setAlbums(albumCount() + +step.dataset.alb); return; }
     const remove = e.target.closest('[data-remove-event]');
     if (!remove) return;
     const key = remove.dataset.removeEvent;
@@ -227,18 +237,17 @@
   function sync() {
     for (const ev of CFG.EVENTS) {
       const on = chip(ev.key).checked, p = panel(ev.key);
-      p.hidden = !on;
-      if (!on) continue;
-      if (ev.messages) {                          // message under the chosen coverage (form only)
+      p.hidden = !on && !ev.stepper;               // the Albums card is always shown in step 2
+      if (!on && !ev.stepper) continue;
+      if (ev.messages && on) {                    // message under the chosen coverage (form only)
         const r = p.querySelector('input[type=radio]:checked'), m = p.querySelector('[data-msg]');
         m.hidden = !r; const mv = r ? ev.messages[r.value] : null;   // the points for the chosen option (Essential / Signature, album size)
         m.innerHTML = ptsHtml(mv);
       }
-      if (ev.stepper) {                           // Albums: start at 1, show the count, stop at 1 and 4
-        const rs = [...p.querySelectorAll('input[type=radio]')]; let k = rs.findIndex((r) => r.checked);
-        if (k < 0) { k = 0; rs[0].checked = true; }
-        p.querySelector('[data-alb-n]').textContent = ev.options[k].label;
-        p.querySelector('[data-alb="-1"]').disabled = k === 0; p.querySelector('[data-alb="1"]').disabled = k === rs.length - 1;
+      if (ev.stepper) {                           // Albums: No album, then 1 to 4
+        const n = albumCount();
+        p.querySelector('[data-alb-n]').textContent = n ? ev.options[n - 1].label : 'No album';
+        p.querySelector('[data-alb="-1"]').disabled = n === 0; p.querySelector('[data-alb="1"]').disabled = n === ev.options.length;
       }
       if (ev.kind === 'multi' && ev.points) {     // Pre-Wedding: points for Photos, Video, or both
         const r = p.querySelector('input[data-pick]:checked'), m = p.querySelector('[data-msg]');
@@ -298,7 +307,16 @@
   }
 
   F.addEventListener('input', () => { sync(); clearErrors(); });
+  /* The usual choice is picked when an event is ticked; the couple can change it. */
+  const USUAL = { engagement: '4', reception: '4', haldi: 'couple', prewedding: 'both' };
+  function presetUsual(k) {
+    const p = panel(k), u = USUAL[k]; if (!u || !p) return;
+    if (k === 'haldi') { if (!p.querySelector('input[data-opt]:checked')) p.querySelector('[data-opt=couple]').checked = true; return; }
+    if (p.querySelector('input[type=radio]:checked')) return;
+    const r = p.querySelector(`input[type=radio][value="${u}"]`); if (r) r.checked = true;
+  }
   F.addEventListener('change', e => {
+    if (e.target.matches('#evBox input[data-ev]') && e.target.checked) presetUsual(e.target.dataset.ev);
     // Haldi smart switching: Bride and Groom can be chosen together; Couple replaces them, and either of them replaces Couple.
     if (e.target.matches('[data-opt=couple]') && e.target.checked) {
       panel('haldi').querySelectorAll('[data-opt=bride],[data-opt=groom]').forEach(i => { i.checked = false; });
@@ -309,6 +327,54 @@
     sync(); clearErrors();
   });
   sync();
+
+  /* ---------- 3 steps: Events → Your choices → Your details ---------- */
+  const STEP_OF = { dateBtn: 1, events: 1, budget: 2, name: 3, city: 3, phone: 3, email: 3, consent: 3 };
+  const stepOf = field => STEP_OF[field] || 2;            // every event and albums: step 2
+  let step = 1, albumAsked = false;
+  function goStep(n, scroll = true) {
+    step = n;
+    F.querySelectorAll('.qstep').forEach(el => { el.hidden = +el.dataset.step !== n; });
+    $('#qsteps').querySelectorAll(':scope > div').forEach((d, i) => {
+      d.classList.toggle('dn', i < n - 1); d.classList.toggle('on', i === n - 1);
+      if (i === n - 1) d.setAttribute('aria-current', 'step'); else d.removeAttribute('aria-current');
+    });
+    if (scroll) { const top = $('#qsteps').getBoundingClientRect().top + scrollY - 96; scrollTo({ top: Math.max(0, top), behavior: 'smooth' }); }
+  }
+  const realEvents = sel => Object.keys(sel).filter(k => k !== 'albums');
+  function allErrors() {
+    const client = getClient(), sel = getSelection();
+    const errs = Pricing.validate(client, sel).filter(e => e.field !== 'events');
+    if (!realEvents(sel).length) errs.push({ field: 'events', msg: 'Please include at least one event to build your quotation.' });
+    if (!$('#date').value) errs.push({ field: 'dateBtn', msg: 'Please select your wedding or event date.' });
+    if (budgetShown() && !getBudget()) errs.push({ field: 'budget', msg: 'Please choose your planned budget, or "Not decided yet".' });
+    if (!$('#consent').checked) errs.push({ field: 'consent', msg: 'Please tick the box so we can contact you about your quotation.' });
+    return errs;
+  }
+  /* Checks this step and the ones before it. On a problem, opens that step and shows the message. */
+  function checkUpTo(n) {
+    clearErrors();
+    const errs = allErrors().filter(e => stepOf(e.field) <= n);
+    if (!errs.length) return true;
+    const first = Math.min(...errs.map(e => stepOf(e.field)));
+    if (first !== step) goStep(first, false);
+    showErrors(errs.filter(e => stepOf(e.field) === first));
+    return false;
+  }
+  const albAsk = $('#albAsk');
+  const openAlbAsk = () => { albAsk.classList.add('open'); document.documentElement.style.overflow = 'hidden'; $('#albYes').focus(); };
+  const closeAlbAsk = () => { albAsk.classList.remove('open'); document.documentElement.style.overflow = ''; albumAsked = true; };
+  $('#albYes').onclick = () => { closeAlbAsk(); setAlbums(1); if (checkUpTo(2)) goStep(3); };   // the album can bring the total to 1 lakh: then the budget is asked first
+  $('#albNo').onclick = () => { closeAlbAsk(); goStep(3); };
+  F.addEventListener('click', e => {
+    const nx = e.target.closest('[data-next]'), bk = e.target.closest('[data-back]');
+    if (bk) { clearErrors(); goStep(+bk.dataset.back); return; }
+    if (!nx) return;
+    const to = +nx.dataset.next;
+    if (!checkUpTo(to - 1)) return;
+    if (to === 3 && !albumCount() && !albumAsked) { openAlbAsk(); return; }
+    goStep(to);
+  });
 
   /* ---------- Compare popup (closes by X or Escape; tapping outside does nothing) ---------- */
   const cb = $('#cb');
@@ -375,7 +441,7 @@
   function closeQuote(toForm) {
     qb.classList.remove('open'); document.documentElement.style.overflow = '';
     renderToken++;
-    if (toForm) { const t = chip(CFG.EVENTS[0].key); $('#enquire').scrollIntoView({ block: 'start' }); t.focus({ preventScroll: true }); }
+    if (toForm) { goStep(2, false); $('#enquire').scrollIntoView({ block: 'start' }); const t = panelsBox.querySelector('.panel:not([hidden]) input'); if (t) t.focus({ preventScroll: true }); }
     else sendBtn.focus({ preventScroll: true });
   }
   $('#qedit').onclick = () => closeQuote(true);
@@ -424,7 +490,7 @@
     F.querySelectorAll('input[type=radio]').forEach(i => { i.disabled = false; });
     $('#date').value = '';
     if (window.QuoteDatePickerReset) window.QuoteDatePickerReset();
-    clearErrors(); sync();
+    clearErrors(); sync(); albumAsked = false; goStep(1, false);
     savedQuote = null; leadEmailSent = false; last = null;
     if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
     qview.innerHTML = '';
@@ -474,13 +540,9 @@
   F.addEventListener('submit', async e => {
     e.preventDefault();
     if (building) return;
-    clearErrors();
+    if (step < 3) { const nx = F.querySelector(`.qstep[data-step="${step}"] [data-next]`); if (nx) nx.click(); return; }
+    if (!checkUpTo(3)) return;
     const client = getClient(), sel = getSelection();
-    const errs = Pricing.validate(client, sel);
-    if (!$('#date').value) errs.push({ field: 'dateBtn', msg: 'Please select your wedding or event date.' });
-    if (budgetShown() && !getBudget()) errs.push({ field: 'budget', msg: 'Please choose your planned budget, or "Not decided yet".' });
-    if (!$('#consent').checked) errs.push({ field: 'consent', msg: 'Please tick the box so we can contact you about your quotation.' });
-    if (errs.length) { showErrors(errs); return; }
 
     building = true; sendBtn.disabled = true; sendBtn.textContent = CFG.COPY.building;
     let job;
@@ -525,5 +587,5 @@
     building = false; sendBtn.disabled = false; sendBtn.textContent = 'Build Quotation';
   });
 
-  window.QuoteForm = { getSelection, getClient };   // exposed for tests
+  window.QuoteForm = { getSelection, getClient, goStep: n => goStep(n, false) };   // exposed for tests
 })();

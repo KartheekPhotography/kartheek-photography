@@ -2122,3 +2122,27 @@ input[aria-invalid="true"], button[aria-invalid="true"] {
 .panel .alb-btn:disabled{opacity:.3;cursor:default}
 .panel .alb-n{min-width:96px;text-align:center;font-size:16px;color:var(--fg)}
 .panel .opts[hidden]{display:none}
+
+/* ---------- Quote builder: 3 steps (Events → Your choices → Your details) ---------- */
+.qsteps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:18px 0 24px}
+.qsteps div{font-size:13px;color:var(--mut);transition:color .4s}
+.qsteps i{position:relative;display:block;height:4px;border-radius:4px;background:rgba(224,169,109,.14);margin-bottom:10px;overflow:hidden}
+.qsteps i::after{content:"";position:absolute;inset:0;width:0;border-radius:4px;background:linear-gradient(90deg,#a87644,var(--amber) 60%,#f2d6a8);transition:width .7s cubic-bezier(.22,.8,.18,1)}
+.qsteps .on i,.qsteps .dn i{overflow:visible}
+.qsteps .on i::after,.qsteps .dn i::after{width:100%}
+.qsteps .on i::after{box-shadow:0 0 12px rgba(224,169,109,.55)}
+.qsteps .on i::before{content:"";position:absolute;right:-1px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:#f2d6a8;box-shadow:0 0 10px 2px rgba(242,214,168,.7);z-index:1}
+.qsteps .on{color:var(--fg)}.qsteps .dn{color:var(--amber)}
+.qsteps .dn span::before{content:"✓ "}
+.qstep[hidden]{display:none}
+.qstep{animation:qstepIn .45s cubic-bezier(.22,.8,.18,1)}
+@keyframes qstepIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.qs-intro{margin:0 0 18px}
+.qnav{display:flex;gap:10px;margin-top:8px}
+.qnav .btn{flex:1;margin-top:0;min-height:50px}
+.qnav .btn.ghost{flex:0 0 auto;min-width:96px;padding-left:22px;padding-right:22px}
+.opt-l{color:var(--mut);font-weight:400;font-size:.9em}
+#panels .panel[data-ev=albums]{border-color:rgba(224,169,109,.5)}
+.alb-ask-p{margin:0;padding:18px 22px 4px;color:var(--mut);line-height:1.6}
+.alb-ask .qnav{padding:14px 22px 22px}
+@media (prefers-reduced-motion:reduce){.qstep{animation:none}.qsteps i::after{transition:none}}

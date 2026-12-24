@@ -129,8 +129,7 @@
     else if (!isMobile(client.phone)) errs.push({ field: 'phone', msg: looksForeign(client.phone) ? 'Please check the number, including the country code (for example +1 617 513 6465).' : 'Please check your mobile number: 10 digits for India. Outside India? Start with + and your country code.' });
     if (!String(client.city || '').trim()) errs.push({ field: 'city', msg: 'Please enter your city or venue.' });
     else if (!/^[\p{L}\p{M}][\p{L}\p{M} .,’'-]*$/u.test(String(client.city).trim())) errs.push({ field: 'city', msg: 'Please enter the city or venue using letters only.' });
-    if (!String(client.email || '').trim()) errs.push({ field: 'email', msg: 'Please enter your email address.' });
-    else if (!isValidEmail(client.email)) errs.push({ field: 'email', msg: 'Please enter a valid email address, for example name@gmail.com.' });
+    if (String(client.email || '').trim() && !isValidEmail(client.email)) errs.push({ field: 'email', msg: 'Please enter a valid email address, for example name@gmail.com.' });
     if (!Object.keys(sel).length) errs.push({ field: 'events', msg: 'Please include at least one event to build your quotation.' });
     for (const ev of CFG.EVENTS) {
       const s = sel[ev.key];

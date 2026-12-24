@@ -39,8 +39,8 @@ export async function onRequestPost({ request, env }) {
       }
     }
 
-    // Validate required fields (now includes email)
-    const requiredFields = ["name", "city", "phone", "date", "email"];
+    // Validate required fields (email is optional)
+    const requiredFields = ["name", "city", "phone", "date"];
 
     for (const field of requiredFields) {
       if (!details[field]) {
@@ -54,7 +54,7 @@ export async function onRequestPost({ request, env }) {
     // Email validation
     const email = String(details.email || "").trim().toLowerCase();
     const EMAIL_RE = /^(?!\.)(?!.*\.\.)[a-z0-9._%+-]{1,64}(?<!\.)@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/;
-    if (email.length > 254 || !EMAIL_RE.test(email)) {
+    if (email && (email.length > 254 || !EMAIL_RE.test(email))) {
       return response(400, {
         success: false,
         message: "Please enter a valid email address, for example name@gmail.com.",
