@@ -170,6 +170,7 @@ function openFilters(onApply) { if (document.querySelector('[data-okey="filters"
 function redrawLeads() { const lt = $("#lt"); if (!lt) return; lt.innerHTML = leadTable(); const fb = $("#lfb"), ac = $("#lac"); if (fb) fb.innerHTML = fbarHtml(); if (ac) ac.innerHTML = achipsHtml(); }
 const loadLeads = async () => { const w = await api.get("/workspace"); L.rows = (w.leads || []).filter((x) => inRange("leads", x.last_activity_at || x.first_seen_at)); L.quotes = w.quotes || []; L.revisions = w.revisions || []; };
 register("leads", async ({ q }) => {
+  if (S.fromId && S.fromId !== "leads") L.q = "";   /* search clears after visiting another tab (Dec 2026) */
   setHead("Enquiries", "Leads", rangeSeg("leads") + `<button type="button" class="btn ghost s lh-act" data-lnew>${ic("plus")} New enquiry</button><button type="button" class="btn ghost s lh-act" data-lexp title="Download every lead as a file that opens in Google Sheets or Excel">${ic("down")} Export</button>`);
   await loadLeads();
   return { html: `<div class="lacts rv"><button type="button" class="btn ghost" data-lnew>${ic("plus")} New enquiry</button><button type="button" class="btn ghost" data-lexp>${ic("down")} Export</button></div><div class="bar rv"><div class="sfield grow">${ic("search")}<input class="in" id="lq" placeholder="Search name, phone, email, location…" value="${esc(L.q)}"></div><div class="fbar" id="lfb">${fbarHtml()}</div></div>

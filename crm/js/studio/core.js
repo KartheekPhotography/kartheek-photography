@@ -107,6 +107,7 @@ export async function route(silent, afterSave = false) {   /* afterSave: always 
   const token = (S.route = Symbol()); S.live = null; if (!silent) S.dirty = false;   /* opening a screen starts clean */   /* a view that can update in place sets S.live again after it renders */
   if (!silent) view.innerHTML = `<div class="page"><div class="grid4">${'<div class="gl kpi" style="height:120px;opacity:.5"></div>'.repeat(4)}</div></div>`;
   if (!silent) scrollTo(0, 0);
+  if (!silent) { S.fromId = S.curId; S.curId = r.id; }   /* which screen we came from (Dec 2026): the Leads search clears when you come back from another tab */
   try { const html = await views[r.id]({ parts: parts.slice(1), q: new URLSearchParams(qs || ""), token }); if (S.route !== token) return; if (html === undefined) return;
     const markup = html.html || html;
     if (silent && !afterSave && markup === S.lastHtml && view.firstElementChild) { S.live = S.keepLive; return; }   /* background refresh found nothing new: leave the screen exactly as it is */
