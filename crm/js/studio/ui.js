@@ -104,7 +104,7 @@ export function enhanceSelects(root = document) {
     if (sel.dataset.cs) return; sel.dataset.cs = 1; sel.classList.add("cs-native");
     const btn = document.createElement("button"); btn.type = "button"; btn.className = "in cs-btn"; btn.setAttribute("aria-haspopup", "listbox");
     const sync = () => { btn.innerHTML = `<span>${esc(sel.selectedOptions[0]?.textContent || "")}</span>`; };
-    sel.after(btn); sync(); sel.addEventListener("change", sync);
+    sel.after(btn); sync(); sel.addEventListener("change", sync); sel.csSync = sync;   /* call after setting .value in code, so the shown choice follows */
     const open = () => {
       $(".cs-pop")?.remove(); const pop = document.createElement("div"); pop.className = "cs-pop gl"; pop.setAttribute("role", "listbox");
       pop.innerHTML = [...sel.options].map((o, i) => `<button type="button" role="option" data-i="${i}" class="${o.selected ? "on" : ""}">${esc(o.textContent)}${o.selected ? ic("check") : ""}</button>`).join(""); document.body.append(pop);
