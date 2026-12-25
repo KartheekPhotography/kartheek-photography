@@ -670,3 +670,6 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 #ttl.ttl-link{cursor:pointer;text-decoration:underline;text-decoration-color:rgba(224,169,109,.5);text-underline-offset:6px;text-decoration-thickness:1px}
 /* dashboard Refresh (Dec 2026): icon-only round button on phones so it fits beside Today / This month / All time / Custom */
 @media (max-width:640px){.rfb{width:44px;height:44px;padding:0;justify-content:center;flex:none;border-radius:50%}.rfb .rft{display:none}}
+
+#callbox .cpr{cursor:pointer;-webkit-tap-highlight-color:transparent}
+#callbox .cpr:active{background:rgba(224,169,109,.05)}

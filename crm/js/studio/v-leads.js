@@ -99,7 +99,8 @@ register("overview", async () => {
   </div>`,
     after(page) {
       /* Dec 2026: a lead tapped on the dashboard opens right here, on top of the dashboard – no jump to the Leads tab (that flicker showed its date filter) */
-      page.addEventListener("click", async (e) => { const a = e.target.closest?.('a[href^="#/leads?from=overview&open="]'); if (!a || e.target.closest("[href^='tel:'], [href*='wa.me']")) return;
+      page.addEventListener("click", async (e) => { const a = e.target.closest?.('a[href^="#/leads?from=overview&open="]') || e.target.closest?.(".cpr")?.querySelector('a.t');   /* Call today: the whole row opens the lead, not only the name */
+        if (!a || e.target.closest("[href^='tel:'], [href*='wa.me']")) return;
         e.preventDefault(); const u = new URLSearchParams(a.getAttribute("href").split("?")[1]); await loadLeads(true); openLead(u.get("open"), "/overview", u.get("rem") || ""); });
       const rg = $("#rg"); rg.onclick = (e) => { const b = e.target.closest("[data-r]"); if (!b) return; if (b.dataset.r === "custom") { pickCustomRange(RANGE).then((v) => { if (v) { RANGE = v; window.dispatchEvent(new HashChangeEvent("hashchange")); } }); return; } RANGE = b.dataset.r; window.dispatchEvent(new HashChangeEvent("hashchange")); }; $("#rf").onclick = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
       const mb = $("[data-cpmore]", page); if (mb) mb.onclick = () => { const m = $("#callbox .cp-more", page); m.hidden = false; $$(".rv", m).forEach((e) => e.classList.add("shown")); mb.remove(); };
