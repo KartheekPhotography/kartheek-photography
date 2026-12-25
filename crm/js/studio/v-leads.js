@@ -363,6 +363,7 @@ function nextMsg(l) {
     if (/Built again from another browser/.test(line)) return spoke ? "call" : "again";
     if (/: Met in person/.test(line)) return "met";   // met them: the thank-you comes first   // came back and built the quote again, not contacted since
     const m = line.match(/WhatsApp – (Quote received|Quote built again|Confirm your date \(advance\)|Nice meeting you|Follow-up after meeting|Follow-up 1|Follow-up 2|Follow-up 3 \(final\)|After a call)/);
+    if (m && spoke && m[1] === "Follow-up 3 (final)") return "call";   /* Dec 2026: follow-ups were done, then you spoke: thank them ("After a call"), then Follow-up 1, 2, 3 start again */
     if (m) return afterMeet({ "Quote received": "f1", "Quote built again": "f1", "Confirm your date (advance)": "f1", "Nice meeting you": "metf", "Follow-up after meeting": "f2", "Follow-up 1": "f2", "Follow-up 2": "f3", "After a call": "f1" }[m[1]] || null);   /* after meeting counts as follow-up 1, so Follow-up 2 comes next */
   }
   return "first";
@@ -370,7 +371,9 @@ function nextMsg(l) {
 /* Spoke on call: you actually talked on the phone (older notes say "Spoke / replied"). Moves the lead to
    Negotiation, records today as last contacted and pushes the next reminder 3 days out,
    so no follow-up message is suggested while the conversation is going on. */
-function quickSpoke(l, after) { logContact(l, "Note", "Spoke on call", 2, "Negotiation").then((ok) => ok && after && after()); }
+/* Follow-ups finished: the newest sequence message sent is Follow-up 3 (final). A call after that starts them again, so the count goes back to 0. */
+const seqDone = (l) => { const m = String(l.follow_up_notes || "").split("\n").map((x) => x.match(/WhatsApp – (Quote received|Quote built again|Confirm your date \(advance\)|Nice meeting you|Follow-up after meeting|Follow-up 3 \(final\)|Follow-up \d|After a call)/)).find(Boolean); return !!m && m[1] === "Follow-up 3 (final)"; };
+function quickSpoke(l, after) { logContact(l, "Note", "Spoke on call", 2, "Negotiation", seqDone(l)).then((ok) => ok && after && after()); }
 function quickWhatsApp(l, after) {
   if (!ph(l)) return toast("No phone number for this lead yet. Add one under Contacts.", true);
   const o = overlay({ kicker: "WhatsApp " + fmtPh(ph(l)), title: esc(l.customer_name || "Lead"),

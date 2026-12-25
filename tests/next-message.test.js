@@ -15,6 +15,18 @@ t("met, then a call → Follow-up after meeting", nextMsg(L("Negotiation", ["22 
 t("after-meeting follow-up sent, still quiet → Follow-up 2", nextMsg(L("Negotiation", ["24 Dec: WhatsApp – Follow-up after meeting", "21 Dec: WhatsApp – Nice meeting you", "21 Dec: Met in person", ...old], 1)), "f2");
 t("after-meeting follow-up sent, then advance → Follow-up 1 again", nextMsg(L("Negotiation", ["26 Dec: WhatsApp – Confirm your date (advance)", "24 Dec: WhatsApp – Follow-up after meeting", "21 Dec: Met in person", ...old], 1)), "f1");
 t("Follow-up 2 → final", nextMsg(L("Follow-up", ["28 Dec: WhatsApp – Follow-up 2", "24 Dec: WhatsApp – Follow-up after meeting", "21 Dec: Met in person"], 2)), "f3");
+/* Dec 2026: follow-ups done (Follow-up 3), then a call or a meeting: they start again */
+const done = ["24 Dec: WhatsApp – Follow-up 3 (final)", "22 Dec: WhatsApp – Follow-up 2", ...old];
+t("follow-ups done, then spoke on call → After a call", nextMsg(L("Negotiation", ["25 Dec: Note – Spoke on call", ...done], 0)), "call");
+t("…After a call sent → Follow-up 1 again", nextMsg(L("Negotiation", ["25 Dec: WhatsApp – After a call", "25 Dec: Note – Spoke on call", ...done], 0)), "f1");
+t("…then Follow-up 1 → Follow-up 2", nextMsg(L("Follow-up", ["27 Dec: WhatsApp – Follow-up 1", "25 Dec: WhatsApp – After a call", "25 Dec: Note – Spoke on call", ...done], 1)), "f2");
+t("follow-ups done, then met → Nice meeting you", nextMsg(L("Negotiation", ["25 Dec: Met in person", ...done], 0)), "met");
+t("mid-sequence call still only delays (Follow-up 1 sent, spoke → Follow-up 2)", nextMsg(L("Negotiation", ["25 Dec: Note – Spoke on call", "24 Dec: WhatsApp – Follow-up 1", "22 Dec: WhatsApp – Quote received"], 1)), "f2");
+t("Follow-up 3 sent, no contact since → nothing", nextMsg(L("Follow-up", done, 3)), null);
+{ const b2 = src.slice(src.indexOf("const seqDone"), src.indexOf("function quickSpoke")); const seqDone = new Function(b2 + "; return seqDone;")();
+  t("seqDone: after Follow-up 3", seqDone(L("Follow-up", done)), true);
+  t("seqDone: mid-sequence", seqDone(L("Follow-up", old)), false);
+  t("seqDone: restarted (After a call after Follow-up 3)", seqDone(L("Negotiation", ["25 Dec: WhatsApp – After a call", "25 Dec: Note – Spoke on call", ...done])), false); }
 /* counting: Follow-up after meeting counts as a follow-up; the meeting resets the count */
 assert.ok(/follow_up_count: 0,\s*\/\* the meeting is a fresh start/.test(src), "meeting resets count"); n++;
 assert.ok(src.includes("/^Follow-up (\\d|after meeting)/.test(label)"), "after-meeting message is counted"); n++;
