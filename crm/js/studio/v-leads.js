@@ -373,11 +373,19 @@ function nextMsg(l) {
    so no follow-up message is suggested while the conversation is going on. */
 /* Follow-ups finished: the newest sequence message sent is Follow-up 3 (final). A call after that starts them again, so the count goes back to 0. */
 const seqDone = (l) => { const m = String(l.follow_up_notes || "").split("\n").map((x) => x.match(/WhatsApp – (Quote received|Quote built again|Confirm your date \(advance\)|Nice meeting you|Follow-up after meeting|Follow-up 3 \(final\)|Follow-up \d|After a call)/)).find(Boolean); return !!m && m[1] === "Follow-up 3 (final)"; };
+/* From the dashboard you send follow-ups, not "After a call" (you may have skipped it): the follow-up that would come next is highlighted instead. */
+function nextFollowup(l) {
+  const nx = nextMsg(l); if (nx !== "call") return nx;
+  const notes = String(l.follow_up_notes || "");
+  if (seqDone(l)) return nextMsg({ ...l, follow_up_notes: "x: WhatsApp – After a call\n" + notes }) || "f1";   // follow-ups were done, then you spoke: Follow-up 1 starts again
+  const rest = notes.split("\n").filter((x) => !/Call – Called|Spoke on call|Spoke \/ replied/.test(x)).join("\n");   // mid-sequence call: carry on where it was
+  const r = nextMsg({ ...l, follow_up_notes: rest }); return r === "call" ? "f1" : r;
+}
 function quickSpoke(l, after) { logContact(l, "Note", "Spoke on call", 2, "Negotiation", seqDone(l)).then((ok) => ok && after && after()); }
-function quickWhatsApp(l, after) {
+function quickWhatsApp(l, after, dash = false) {   /* dash: opened from the dashboard, so a follow-up is highlighted, never "After a call" */
   if (!ph(l)) return toast("No phone number for this lead yet. Add one under Contacts.", true);
   const o = overlay({ kicker: "WhatsApp " + fmtPh(ph(l)), title: esc(l.customer_name || "Lead"),
-    body: `<p class="mut sm">Pick a message. WhatsApp opens with it filled in, you check it and press Send. Choose <b>WhatsApp Business</b> if your phone asks which app.</p><div class="stack gap-s" style="margin-top:14px">${(() => { const nx = nextMsg(l); return QT.filter((t) => !t.only || t.only(l)).sort((a, b) => (b.id === nx) - (a.id === nx)); })().map((t, i) => `<a class="opt ${t.id === nextMsg(l) ? "pri" : ""}" data-t="${t.id}" target="_blank" rel="noopener" href="${esc(waLink(l, t.text(l)))}" style="text-decoration:none"><b>${t.label}</b><span>${t.hint}${t.noLog ? "" : (t.days == null ? " · no further follow-up" : ` · next follow-up in ${t.days} days`)}</span></a>`).join("")}</div>` });
+    body: `<p class="mut sm">Pick a message. WhatsApp opens with it filled in, you check it and press Send. Choose <b>WhatsApp Business</b> if your phone asks which app.</p><div class="stack gap-s" style="margin-top:14px">${(() => { const nx = dash ? nextFollowup(l) : nextMsg(l); return QT.filter((t) => !t.only || t.only(l)).sort((a, b) => (b.id === nx) - (a.id === nx)).map((t) => [t, t.id === nx]); })().map(([t, on]) => `<a class="opt ${on ? "pri" : ""}" data-t="${t.id}" target="_blank" rel="noopener" href="${esc(waLink(l, t.text(l)))}" style="text-decoration:none"><b>${t.label}</b><span>${t.hint}${t.noLog ? "" : (t.days == null ? " · no further follow-up" : ` · next follow-up in ${t.days} days`)}</span></a>`).join("")}</div>` });
   /* the advance message needs the negotiated quotation and payment details: fetched now, the link is updated when they arrive */
   loadAdv(l).then(() => { const a = o.box.querySelector('[data-t="advance"]'); if (!a) return; const t = QT.find((x) => x.id === "advance"); a.href = waLink(l, t.text(l)); const h = a.querySelector("span"); if (h) h.textContent = `Advance ${inr(advInfo(l).adv)} · asks for it with your payment details · status Negotiation · next follow-up in 2 days`; }).catch(() => {});
   o.box.addEventListener("click", (e) => { const a = e.target.closest("[data-t]"); if (!a) return; const t = QT.find((x) => x.id === a.dataset.t); setTimeout(() => o.close(), 50); if (t.noLog) return; logContact(l, "WhatsApp", t.label, t.days, t.stage, t.reset).then((ok) => ok && after && after()); });
@@ -614,7 +622,7 @@ async function openLead0(sid, back = "", remId = "") {
     if (!v || v === l.channel) return;
     try { await api.patch("/leads/" + encodeURIComponent(sid), { channel: v }); const was = CH[l.channel]; l.channel = v; if (was) l.follow_up_notes = String(l.follow_up_notes || "").replace("Enquiry – " + was, "Enquiry – " + CH[v]);
       $("#d-ch", o.box).innerHTML = chTag(l); const ab = $("#d-act", o.box); if (ab) ab.innerHTML = actHtml(l); redrawLeads(); toast("Now shown as " + CH[v]); } catch (er) { toast(errMsg(er), true); } });
-  $("#d-wa", o.box)?.addEventListener("click", () => quickWhatsApp(l, doneContact));
+  $("#d-wa", o.box)?.addEventListener("click", () => quickWhatsApp(l, doneContact, back === "/overview"));
   $("#d-ct", o.box)?.addEventListener("click", () => openContacts(l, () => { o.close(); redrawLeads(); setTimeout(() => openLead(sid), 320); }));
   /* The number only opens the phone's dialer; nothing is logged or sent to Meta. */
   /* ⏰ beside the name: this lead's call reminders. The icon glows while one is open; opened from a reminder notification, its note shows on top. */
