@@ -373,14 +373,9 @@ function nextMsg(l) {
    so no follow-up message is suggested while the conversation is going on. */
 /* Follow-ups finished: the newest sequence message sent is Follow-up 3 (final). A call after that starts them again, so the count goes back to 0. */
 const seqDone = (l) => { const m = String(l.follow_up_notes || "").split("\n").map((x) => x.match(/WhatsApp – (Quote received|Quote built again|Confirm your date \(advance\)|Nice meeting you|Follow-up after meeting|Follow-up 3 \(final\)|Follow-up \d|After a call)/)).find(Boolean); return !!m && m[1] === "Follow-up 3 (final)"; };
-/* From the dashboard you send follow-ups, not "After a call" (you may have skipped it): the follow-up that would come next is highlighted instead. */
-function nextFollowup(l) {
-  const nx = nextMsg(l); if (nx !== "call") return nx;
-  const notes = String(l.follow_up_notes || "");
-  if (seqDone(l)) return nextMsg({ ...l, follow_up_notes: "x: WhatsApp – After a call\n" + notes }) || "f1";   // follow-ups were done, then you spoke: Follow-up 1 starts again
-  const rest = notes.split("\n").filter((x) => !/Call – Called|Spoke on call|Spoke \/ replied/.test(x)).join("\n");   // mid-sequence call: carry on where it was
-  const r = nextMsg({ ...l, follow_up_notes: rest }); return r === "call" ? "f1" : r;
-}
+/* From the dashboard only the follow-up messages are highlighted, picked by "Follow-ups made":
+   0 → Follow-up 1, 1 → Follow-up 2, 2 → Follow-up 3 (final), 3 or more → none. Never "After a call" or the meeting messages (you may skip those). */
+function nextFollowup(l) { const n = +l.follow_up_count || 0; return n <= 0 ? "f1" : n === 1 ? "f2" : n === 2 ? "f3" : null; }
 function quickSpoke(l, after) { logContact(l, "Note", "Spoke on call", 2, "Negotiation", seqDone(l)).then((ok) => ok && after && after()); }
 function quickWhatsApp(l, after, dash = false) {   /* dash: opened from the dashboard, so a follow-up is highlighted, never "After a call" */
   if (!ph(l)) return toast("No phone number for this lead yet. Add one under Contacts.", true);

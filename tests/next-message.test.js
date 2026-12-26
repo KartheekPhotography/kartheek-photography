@@ -27,12 +27,12 @@ t("Follow-up 3 sent, no contact since → nothing", nextMsg(L("Follow-up", done,
   t("seqDone: after Follow-up 3", seqDone(L("Follow-up", done)), true);
   t("seqDone: mid-sequence", seqDone(L("Follow-up", old)), false);
   t("seqDone: restarted (After a call after Follow-up 3)", seqDone(L("Negotiation", ["25 Dec: WhatsApp – After a call", "25 Dec: Note – Spoke on call", ...done])), false); }
-/* Dec 2026: opened from the dashboard → a follow-up is highlighted, never "After a call" */
-{ const b3 = src.slice(src.indexOf("const seqDone"), src.indexOf("function quickSpoke")); const nextFollowup = new Function("nextMsg", b3 + "; return nextFollowup;")(nextMsg);
-  t("dashboard: done, then spoke → Follow-up 1 (not After a call)", nextFollowup(L("Negotiation", ["25 Dec: Note – Spoke on call", ...done], 0)), "f1");
-  t("dashboard: mid-sequence call (Follow-up 1 sent, then called) → Follow-up 2", nextFollowup(L("Follow-up", ["25 Dec: Call – Called", "24 Dec: WhatsApp – Follow-up 1", "22 Dec: WhatsApp – Quote received"], 1)), "f2");
-  t("dashboard: met after Follow-up 3, thank-you sent → Follow-up after meeting", nextFollowup(L("Negotiation", ["25 Dec: WhatsApp – Nice meeting you", "25 Dec: Met in person", ...done], 0)), "metf");
-  t("dashboard: plain case unchanged (Follow-up 1 sent → Follow-up 2)", nextFollowup(L("Follow-up", old, 1)), "f2"); }
+/* Dec 2026: opened from the dashboard → only Follow-up 1 / 2 / 3, by the follow-ups count */
+{ const b3 = src.slice(src.indexOf("function nextFollowup"), src.indexOf("function quickSpoke")); const nextFollowup = new Function(b3 + "; return nextFollowup;")();
+  t("dashboard: count 0 → Follow-up 1 (even right after a call or meeting)", nextFollowup(L("Negotiation", ["25 Dec: Met in person", ...done], 0)), "f1");
+  t("dashboard: count 1 → Follow-up 2", nextFollowup(L("Follow-up", old, 1)), "f2");
+  t("dashboard: count 2 → Follow-up 3", nextFollowup(L("Follow-up", old, 2)), "f3");
+  t("dashboard: count 3 → nothing highlighted", nextFollowup(L("Follow-up", done, 3)), null); }
 /* counting: Follow-up after meeting counts as a follow-up; the meeting resets the count */
 assert.ok(/follow_up_count: 0,\s*\/\* the meeting is a fresh start/.test(src), "meeting resets count"); n++;
 assert.ok(src.includes("/^Follow-up (\\d|after meeting)/.test(label)"), "after-meeting message is counted"); n++;
