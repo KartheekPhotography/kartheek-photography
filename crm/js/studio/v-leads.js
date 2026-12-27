@@ -101,8 +101,8 @@ register("overview", async () => {
       /* Dec 2026: a lead tapped on the dashboard opens right here, on top of the dashboard – no jump to the Leads tab (that flicker showed its date filter) */
       page.addEventListener("click", async (e) => { const a = e.target.closest?.('a[href^="#/leads?from=overview&open="]') || e.target.closest?.(".cpr")?.querySelector('a.t');   /* Call today: the whole row opens the lead, not only the name */
         if (!a || e.target.closest("[href^='tel:'], [href*='wa.me']")) return;
-        e.preventDefault(); const u = new URLSearchParams(a.getAttribute("href").split("?")[1]); await loadLeads(true); openLead(u.get("open"), "/overview", u.get("rem") || ""); });
-      const rg = $("#rg"); rg.onclick = (e) => { const b = e.target.closest("[data-r]"); if (!b) return; if (b.dataset.r === "custom") { pickCustomRange(RANGE).then((v) => { if (v) { RANGE = v; window.dispatchEvent(new HashChangeEvent("hashchange")); } }); return; } RANGE = b.dataset.r; window.dispatchEvent(new HashChangeEvent("hashchange")); }; $("#rf").onclick = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
+        e.preventDefault(); const u = new URLSearchParams(a.getAttribute("href").split("?")[1]); await loadLeads(true, 180000); openLead(u.get("open"), "/overview", u.get("rem") || ""); });   /* uses what the dashboard just loaded: opens at once */
+      const rg = $("#rg"); rg.onclick = (e) => { const b = e.target.closest("[data-r]"); if (!b) return; if (b.dataset.r === "custom") { pickCustomRange(RANGE).then((v) => { if (v) { RANGE = v; window.dispatchEvent(new HashChangeEvent("hashchange")); } }); return; } RANGE = b.dataset.r; window.dispatchEvent(new HashChangeEvent("hashchange")); }; $("#rf").onclick = () => { api.clearCache?.(); window.dispatchEvent(new HashChangeEvent("hashchange")); };
       const mb = $("[data-cpmore]", page); if (mb) mb.onclick = () => { const m = $("#callbox .cp-more", page); m.hidden = false; $$(".rv", m).forEach((e) => e.classList.add("shown")); mb.remove(); };
       const ab = $("[data-attmore]", page); if (ab) ab.onclick = () => { $("[data-attmore-box]", page).hidden = false; ab.remove(); };
       const rb = $("#rembox", page); if (rb) bindRows(rb, () => remToday, () => route(true, true)); } };
@@ -173,7 +173,7 @@ function openFilters(onApply) { if (document.querySelector('[data-okey="filters"
 /* Filter chips with their counts (New 2, Contacted 4… / Hot, Warm…), built from the current rows so they can be redrawn after any change. */
 /* Redraw the table AND the counts, so a WhatsApp / Call / status change shows at once, without refreshing the page. */
 function redrawLeads() { const lt = $("#lt"); if (!lt) return; lt.innerHTML = leadTable(); const fb = $("#lfb"), ac = $("#lac"); if (fb) fb.innerHTML = fbarHtml(); if (ac) ac.innerHTML = achipsHtml(); }
-const loadLeads = async (every = false) => { const w = await api.get("/workspace"); L.rows = (w.leads || []).filter((x) => every || inRange("leads", x.last_activity_at || x.first_seen_at)); L.quotes = w.quotes || []; L.revisions = w.revisions || []; };
+const loadLeads = async (every = false, maxAge) => { const w = await api.get("/workspace", maxAge); L.rows = (w.leads || []).filter((x) => every || inRange("leads", x.last_activity_at || x.first_seen_at)); L.quotes = w.quotes || []; L.revisions = w.revisions || []; };
 register("leads", async ({ q }) => {
   if (S.fromId && S.fromId !== "leads") L.q = "";   /* search clears after visiting another tab (Dec 2026) */
   setHead("Enquiries", "Leads", rangeSeg("leads") + `<button type="button" class="btn ghost s lh-act" data-lnew>${ic("plus")} New enquiry</button><button type="button" class="btn ghost s lh-act" data-lexp title="Download every lead as a file that opens in Google Sheets or Excel">${ic("down")} Export</button>`);

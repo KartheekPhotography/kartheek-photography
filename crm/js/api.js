@@ -35,12 +35,27 @@ async function request(method, path, body) {
   return data;
 }
 
+/* Dec 2026 speed: the same read asked again within a few seconds (dashboard → tap a lead) reuses the answer
+   instead of downloading everything again; two screens asking at once share one request.
+   Any save (POST / PATCH / PUT / DELETE) clears it, so a change always shows straight away. */
+const GET_TTL = 20000, gets = new Map();
+function cachedGet(path, maxAge = GET_TTL) {   // maxAge: how old a kept answer may be (a dashboard tap allows 3 minutes)
+  const hit = gets.get(path), now = Date.now();
+  if (hit && now - hit.t < maxAge) return hit.p;
+  const p = request('GET', path);
+  gets.set(path, { t: now, p });
+  p.catch(() => { if (gets.get(path)?.p === p) gets.delete(path); });   // a failed read is not kept
+  return p;
+}
+const write = (method) => (path, body) => { gets.clear(); return request(method, path, body).finally(() => gets.clear()); };
 export const api = {
-  get: (path) => request('GET', path),
-  post: (path, body) => request('POST', path, body),
-  patch: (path, body) => request('PATCH', path, body),
-  put: (path, body) => request('PUT', path, body),
-  delete: (path, body) => request('DELETE', path, body),
+  get: cachedGet,
+  fresh: (path) => { gets.delete(path); return cachedGet(path); },   // skip the reuse
+  clearCache: () => gets.clear(),   // Refresh button: everything is read again
+  post: write('POST'),
+  patch: write('PATCH'),
+  put: write('PUT'),
+  delete: write('DELETE'),
 
   // Auth
   auth: {

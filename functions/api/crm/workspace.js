@@ -29,13 +29,16 @@ const LEADS_SQL = `SELECT
 const LEADS_SQL_NO_SOURCE = LEADS_SQL.replace(", lc.lead_source", "");
 const LEADS_SQL_NO_INTEREST = LEADS_SQL_NO_SOURCE.replace(", lc.interest, lc.interest_note", "");
 
+let onceDone = false;
 export const onRequestGet = fresh(async function (context) {
   const { env } = context;
   syncInBackground(context);   /* Meta ads: leads that reached Negotiation / Booked (background) */
   try {
     await runWordingUpdate(env).catch((e) => console.error("wording update", e));   /* one-time: old quotations get the new wording */
-    await repairMainContacts(env).catch((e) => console.error("main contacts repair", e));   /* one-time: couple records follow the main number / email */
-    await cleanAdPlaceholderNotes(env).catch((e) => console.error("ad note cleanup", e));   /* one-time: drop unfilled {{campaign.name}} lines */
+    /* one-time jobs: once done here, not checked again on every load (each check was a trip to the database) */
+    if (!onceDone) { await repairMainContacts(env).catch((e) => console.error("main contacts repair", e));   /* couple records follow the main number / email */
+      await cleanAdPlaceholderNotes(env).catch((e) => console.error("ad note cleanup", e));   /* drop unfilled {{campaign.name}} lines */
+      onceDone = true; }
     const [sessions, quotes, events, revisions, crmQuotes, contactInfo, contactRows, binned] = await Promise.all([
       env.DB.prepare(LEADS_SQL).all().catch(async (e) => {
         /* Migration 0014 (lead_source) or 0012 (interest columns) not applied yet: still return the leads, just without those fields. */
