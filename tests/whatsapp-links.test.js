@@ -12,7 +12,7 @@ await db.prepare(`INSERT INTO quote_sessions (session_id, customer_name, custome
 await db.prepare(`INSERT INTO quotes (id, access_token_hash, session_id, customer_name, customer_phone, customer_email, event_location, event_date, selection_json, quote_json, expires_at, updated_at) VALUES ('w', 'h', 'R', 'Renu Sri', '9014475877', 'r@example.com', 'Nuzvid', '2027-02-10', '{}', ?, '9999-12-31 00:00:00', '2026-12-08 15:00:00')`).bind(JSON.stringify({ total: 160000, lines: [L("prewedding", "Pre-Wedding", 50000), L("engagement", "Engagement", 40000), L("wedding", "Wedding", 70000)] })).run();
 const qid = (await call("POST", "quotes", { session_id: "R" })).id;
 await call("PATCH", "quotes/" + qid, { discount_type: "flat", discount_value: 10000, event_date: "2027-02-10" });
-let r = await call("POST", "wa", { kind: "quote", id: qid }); console.log(r.text); assert.ok(r.success && r.phone === "9014475877" && /Hi Renu/.test(r.text) && /₹1,50,000/.test(r.text));
+let r = await call("POST", "wa", { kind: "quote", id: qid }); console.log(r.text); assert.ok(r.success && r.phone === "9014475877" && /Hi Renu/.test(r.text) && !/₹|Total/.test(r.text));   /* Dec 2026: no amount in the quotation message, the PDF has it */
 /* messages carry the short link (Dec 2026); a person tapping it is sent on to the signed /doc/ link */
 const tokOf = async (text) => { const code = text.match(/https:\/\/kartheekphotography\.com\/d\/([A-Z2-9]{6})(?=\s|$)/)[1];
   const res = await shortGet({ params: { code }, env, request: new Request("https://kartheekphotography.com/d/" + code, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/131" } }) });
@@ -107,6 +107,13 @@ console.log("ok - quotation link: latest sent version, never an unsent draft");
   const lst = await call("GET", "quotes?session_id=" + encodeURIComponent(sidL));
   assert.ok(lst.quotes.some((x) => x.id === cp2), "hidden draft now listed for the lead");
   console.log("ok - untouched copies removed safely; every quotation of the couple listed"); }
+/* a revised quotation's PDF says it replaces the earlier one */
+{ const { execFileSync } = await import("node:child_process"); const fs = await import("node:fs");
+  const txt = async (id) => { fs.writeFileSync("/tmp/q.pdf", Buffer.from(await (await raw("GET", "quotes/" + id + "/pdf")).arrayBuffer()));   /* this version itself (a link would jump to the latest) */ return execFileSync("pdftotext", ["/tmp/q.pdf", "-"]).toString(); };
+  const first = (await db.prepare(`SELECT id FROM crm_quotes WHERE client_id=(SELECT client_id FROM crm_quotes WHERE id=?) AND sent_at IS NOT NULL ORDER BY sent_at LIMIT 1`).bind(v2).first()).id;
+  assert.ok(!/Updated quotation/.test(await txt(first)), "the first quotation has no note");
+  const t2 = await txt(v2); assert.ok(/Updated quotation · replaces the one sent on 20 Dec 2026/.test(t2.replace(/\s+/g, " ")), t2.slice(0, 300));
+  console.log("ok - revised PDF: Updated quotation · replaces the one sent on …"); }
 // editing the Final stage itself moves nothing else
 d = await call("GET", "bookings/" + bk); const before = d.milestones.map((m) => m.amount), fin = d.milestones.at(-1);
 await call("PATCH", `bookings/${bk}/milestones/${fin.id}`, { amount: fin.amount + 1000 }); d = await call("GET", "bookings/" + bk);

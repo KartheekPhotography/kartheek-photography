@@ -130,6 +130,8 @@ function layoutQuotation(client, quote, date) {
   p.text(`${String(client.phone || '').trim() ? String(client.phone).trim() + '  |  ' : ''}${fmtDate(date, '.')}${emailLine}`, M, top + 11, 'regular', 11.5, C.grey);
   top += 19;
   wrap('regular', client.city.trim(), 11.5, contentW).forEach(l => { p.text(l, M, top + 11, 'regular', 11.5, C.grey); top += 16; });
+  /* a revised quotation says so, so a couple opening an old link knows this one is the latest */
+  if (quote.updated_note) wrap('medium', quote.updated_note, 11, contentW).forEach(l => { p.text(l, M, top + 13, 'medium', 11, C.accent); top += 17; });
   top += 14;
 
   /* table */

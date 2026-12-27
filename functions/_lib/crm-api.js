@@ -789,9 +789,14 @@ function quoteForPdf(q) {
     discount_label: q.discount_type === "percent" ? `${q.discount_value}%` : "", installments: q.installments };
 }
 
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 async function quotePdfBytes(env, q) {
   const c = q.client || {};
-  return pdf.buildQuotationPdf({ client: { name: c.name || "Client", phone: c.phone || "", city: c.city || "", email: c.email || "" }, quote: quoteForPdf(q), date: new Date(q.created_at.replace(" ", "T") + "Z") });
+  /* Dec 2026: a quotation that replaces one sent earlier says "Updated quotation · replaces the one sent on 25 Dec 2026" */
+  const prev = q.client_id ? await one(env, `SELECT sent_at FROM crm_quotes WHERE client_id=? AND id!=? AND sent_at IS NOT NULL AND sent_at < ? ORDER BY sent_at DESC LIMIT 1`, q.client_id, q.id, q.sent_at || "9999").catch(() => null) : null;
+  const d = prev?.sent_at ? new Date(String(prev.sent_at).replace(" ", "T") + "Z") : null;
+  const note = d && !isNaN(d) ? (() => { const ist = new Date(d.getTime() + 330 * 60000); return `Updated quotation · replaces the one sent on ${ist.getUTCDate()} ${MON[ist.getUTCMonth()]} ${ist.getUTCFullYear()}`; })() : "";
+  return pdf.buildQuotationPdf({ client: { name: c.name || "Client", phone: c.phone || "", city: c.city || "", email: c.email || "" }, quote: { ...quoteForPdf(q), updated_note: note }, date: new Date(q.created_at.replace(" ", "T") + "Z") });
 }
 
 async function mail(env, { to, kind, relatedType, relatedId, tpl, attachments }) {

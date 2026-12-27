@@ -132,6 +132,8 @@
     p.text(`${client.phone.trim()}  |  ${fmtDate(date, '.')}`, M, top + 11, 'regular', 11.5, C.grey);
     top += 19;
     wrap('regular', client.city.trim(), 11.5, contentW).forEach(l => { p.text(l, M, top + 11, 'regular', 11.5, C.grey); top += 16; });
+    /* a revised quotation says so (CRM only; same as functions/_lib/pdf.js) */
+    if (quote.updated_note) wrap('medium', quote.updated_note, 11, contentW).forEach(l => { p.text(l, M, top + 13, 'medium', 11, C.accent); top += 17; });
     top += 14;
 
     /* table */

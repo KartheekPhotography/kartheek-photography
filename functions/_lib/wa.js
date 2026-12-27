@@ -71,8 +71,7 @@ const join = (...parts) => parts.filter(Boolean).join("\n\n");
 export function quoteText({ name, event, date, total, discount, link }) {
   return join(`Hi ${firstName(name)} 😊`,
     `Thank you for considering Kartheek Photography for your ${ev(event)}${date ? ` on ${niceDate(date)}` : ""}. Here is your quotation:`,
-    `📄 ${link}`,
-    `*Total: ${inr(total)}*${discount > 0 ? ` (includes a special discount of ${inr(discount)})` : ""}`,
+    `📄 ${link}`,   /* Dec 2026: no total here. The PDF lists every event with its price, so the message and the PDF can never disagree */
     "If you'd like to change anything or have any questions, just reply here. I'd be happy to help.", SIGN);
 }
 export function invoiceText({ name, event, stage, number, amount, due, balance, paid, settings, link, first, stageName }) {
