@@ -673,3 +673,14 @@ button.swb.on{background:linear-gradient(135deg,rgba(224,169,109,.30),rgba(224,1
 
 #callbox .cpr{cursor:pointer;-webkit-tap-highlight-color:transparent}
 #callbox .cpr:active{background:rgba(224,169,109,.05)}
+
+/* lead: quotation groups (Dec 2026) */
+.tg-sees{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;border:1px solid rgba(224,169,109,.55);color:var(--amber);font:600 10.5px/1.5 var(--bd,inherit);letter-spacing:.04em;vertical-align:middle;white-space:nowrap}
+.q-old{opacity:.55}
+.drf-tog{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:6px;padding:6px 2px;background:none;border:0;color:var(--amber);font:600 14px var(--bd,inherit);cursor:pointer}
+.drf-tog i{font-style:normal;font-size:12px;transition:transform .35s cubic-bezier(.22,.8,.18,1)}
+.drf-tog[aria-expanded=true] i{transform:rotate(180deg)}
+.drf{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s cubic-bezier(.22,.8,.18,1)}
+.drf>div{overflow:hidden;min-height:0}
+.drf.open{grid-template-rows:1fr}
+@media (prefers-reduced-motion:reduce){.drf,.drf-tog i{transition:none}}

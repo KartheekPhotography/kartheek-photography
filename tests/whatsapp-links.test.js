@@ -5,7 +5,7 @@ import { onRequestGet } from "../functions/doc/[token].js";
 import { onRequestGet as shortGet } from "../functions/d/[code].js";
 const db = makeDb(new URL("../migrations", import.meta.url).pathname);
 const env = { DB: db, RESEND_API_KEY: "test", OTP_PEPPER: "pep" };
-const raw = async (method, path, body) => handle({ request: new Request("https://crm.test/api/crm/" + path, { method, body: body ? JSON.stringify(body) : undefined }), env, params: { path: path.split("/") } });
+const raw = async (method, path, body) => handle({ request: new Request("https://crm.test/api/crm/" + path, { method, body: body ? JSON.stringify(body) : undefined }), env, params: { path: path.split("?")[0].split("/") } });   /* like Pages: the query is not part of the path */
 const call = async (m, p, b) => { const r = await raw(m, p, b); return { status: r.status, ...(await r.json()) }; };
 const L = (key, name, amount) => ({ key, name, services: ["x"], amount });
 await db.prepare(`INSERT INTO quote_sessions (session_id, customer_name, customer_phone, customer_email, event_location) VALUES ('R', 'Renu Sri', '9014475877', 'r@example.com', 'Nuzvid')`).run();
@@ -91,6 +91,22 @@ assert.equal(await size("q", qid), ownV1, "old link does NOT show an unsent draf
 await db.prepare(`UPDATE crm_quotes SET sent_at=?, status='sent' WHERE id=?`).bind("2026-12-21 10:00:00", v2).run();
 assert.notEqual(await size("q", v2), ownV1, "the two versions differ"); assert.equal(await size("q", qid), await size("q", v2), "once the newer one is sent, the old link shows it");
 console.log("ok - quotation link: latest sent version, never an unsent draft");
+/* untouched copy: removed on leaving; an edited one, a sent one, or one with nothing sent before stays */
+{ const cl2 = (await db.prepare(`SELECT client_id c FROM crm_quotes WHERE id=?`).bind(v2).first()).c;
+  const cp = (await call("POST", "quotes", { client_id: cl2, copy_from: v2 })).id;
+  const r1 = await call("DELETE", "quotes/" + cp + "?untouched=1"); assert.equal(r1.removed, true, "untouched copy removed");
+  assert.equal(await db.prepare(`SELECT id FROM crm_quotes WHERE id=?`).bind(cp).first(), null);
+  const cp2 = (await call("POST", "quotes", { client_id: cl2, copy_from: v2 })).id;
+  await db.prepare(`UPDATE crm_quotes SET updated_at='2099-01-01 00:00:00' WHERE id=?`).bind(cp2).run();   /* edited */
+  assert.equal((await call("DELETE", "quotes/" + cp2 + "?untouched=1")).removed, false, "edited draft kept");
+  assert.equal((await call("DELETE", "quotes/" + v2 + "?untouched=1")).removed, false, "sent quotation kept");
+  /* the lead's list includes a quotation saved under the couple record without the lead's id */
+  const sidL = (await db.prepare(`SELECT source_session_id s FROM clients WHERE id=?`).bind(cl2).first()).s || "S-LINKTEST";
+  await db.prepare(`UPDATE clients SET source_session_id=? WHERE id=?`).bind(sidL, cl2).run();
+  await db.prepare(`UPDATE crm_quotes SET session_id=NULL WHERE id=?`).bind(cp2).run();
+  const lst = await call("GET", "quotes?session_id=" + encodeURIComponent(sidL));
+  assert.ok(lst.quotes.some((x) => x.id === cp2), "hidden draft now listed for the lead");
+  console.log("ok - untouched copies removed safely; every quotation of the couple listed"); }
 // editing the Final stage itself moves nothing else
 d = await call("GET", "bookings/" + bk); const before = d.milestones.map((m) => m.amount), fin = d.milestones.at(-1);
 await call("PATCH", `bookings/${bk}/milestones/${fin.id}`, { amount: fin.amount + 1000 }); d = await call("GET", "bookings/" + bk);

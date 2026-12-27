@@ -730,7 +730,7 @@ async function createQuote(env, body) {
   const price = priceQuote(lines, discount.type, discount.value), id = uid();
   await run(env, `INSERT INTO crm_quotes (id, client_id, session_id, source_quote_id, version, status, event_date, lines_json, subtotal, discount_type, discount_value, discount_amount, discount_reason, total, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    id, client.id, client.source_session_id || null, sourceId, (count?.c || 0) + 1, eventDate, JSON.stringify({ lines, terms, installments, ...(schedule ? { schedule } : {}) }), price.subtotal, price.discount_type, price.discount_value, price.discount_amount, discount.reason, price.total, nowText(), nowText());
+    id, client.id, client.source_session_id || null, sourceId, (count?.c || 0) + 1, eventDate, JSON.stringify({ lines, terms, installments, ...(schedule ? { schedule } : {}) }), price.subtotal, price.discount_type, price.discount_value, price.discount_amount, discount.reason, price.total, ...(() => { const t = nowText(); return [t, t]; })()   /* same moment: an untouched copy is spotted by updated_at = created_at */);
   return ok({ id, client_id: client.id });
 }
 
@@ -1086,7 +1086,7 @@ export async function docBytes(env, kind, id) {
      last, not the highest version number. */
   if (kind === "q" || kind === "tq") { const cur = await one(env, `SELECT client_id FROM crm_quotes WHERE id=?`, id);
     if (!cur) return null;
-    if (cur.client_id) { const nw = await one(env, `SELECT id FROM crm_quotes WHERE client_id=? AND (sent_at IS NOT NULL OR id=?) AND status<>'superseded' ORDER BY COALESCE(sent_at, created_at) DESC, created_at DESC LIMIT 1`, cur.client_id, id); if (nw) id = nw.id; } }
+    if (cur.client_id) { const nw = await one(env, `SELECT id FROM crm_quotes WHERE client_id=? AND (sent_at IS NOT NULL OR id=?) AND status!='superseded' ORDER BY COALESCE(sent_at, created_at) DESC, created_at DESC, version DESC LIMIT 1`, cur.client_id, id); if (nw) id = nw.id; } }
   if (kind === "q") { const q = await getQuote(env, id); return q ? { bytes: await quotePdfBytes(env, q), filename: `Quotation_${safeName(q.client?.name)}.pdf` } : null; }
   if (kind === "i") { const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); return inv && inv.status !== "void" ? { bytes: await invoicePdfBytes(env, inv), filename: `Invoice_${inv.number}.pdf` } : null; }
   if (kind === "tb") { const t = await termSheetBytes(env, id); return t ? { bytes: t.bytes, filename: t.filename } : null; }
@@ -1756,7 +1756,13 @@ export async function handle(context) {
       if (!id) {
         if (m === "GET") {
           const u = new URL(request.url), cl = u.searchParams.get("client_id"), sid = u.searchParams.get("session_id");
-          const rows = await all(env, `SELECT q.id, q.client_id, q.booking_id, q.version, q.status, q.event_date, q.subtotal, q.discount_amount, q.total, q.sent_at, q.created_at, c.name AS client_name
+          const cols = `q.id, q.client_id, q.booking_id, q.version, q.status, q.event_date, q.subtotal, q.discount_amount, q.total, q.sent_at, q.created_at, q.updated_at, c.name AS client_name`;
+          if (sid && !cl) {   /* a lead: every quotation of that couple, also one saved under the couple record without the lead's id (a draft was hidden that way, Dec 2026) */
+            const ids = [...new Set([...(await all(env, `SELECT id FROM clients WHERE source_session_id=?`, sid)).map((r) => r.id), (await one(env, `SELECT client_id FROM lead_crm WHERE session_id=?`, sid).catch(() => null))?.client_id].filter(Boolean))];
+            const rows = await all(env, `SELECT ${cols} FROM crm_quotes q LEFT JOIN clients c ON c.id=q.client_id WHERE q.session_id=?${ids.length ? ` OR q.client_id IN (${ids.map(() => "?").join(",")})` : ""} ORDER BY q.created_at DESC LIMIT 500`, sid, ...ids);
+            return ok({ quotes: rows });
+          }
+          const rows = await all(env, `SELECT ${cols}
             FROM crm_quotes q LEFT JOIN clients c ON c.id=q.client_id WHERE (? IS NULL OR q.client_id=?) AND (? IS NULL OR q.session_id=?) ORDER BY q.created_at DESC LIMIT 500`, cl, cl, sid, sid);
           return ok({ quotes: rows });
         }
@@ -1764,6 +1770,13 @@ export async function handle(context) {
       } else if (!b) {
         if (m === "GET") { const q = await getQuote(env, id); return q ? ok({ quote: q }) : fail(404, "quote_not_found"); }
         if (m === "PATCH") return patchQuote(env, id, body);
+        /* An untouched copy (opened with "Quotation", nothing changed, never sent) is removed when you leave it, so drafts don't pile up.
+           Only a copy of a quotation that was already sent; the server checks all of it, so nothing you edited is ever removed this way. */
+        if (m === "DELETE" && new URL(request.url).searchParams.get("untouched") === "1") {
+          const q = await one(env, `SELECT id, client_id, status, sent_at, booking_id, created_at, updated_at FROM crm_quotes WHERE id=?`, id); if (!q) return ok({ removed: false });
+          const sentOther = q.client_id ? await one(env, `SELECT id FROM crm_quotes WHERE client_id=? AND id!=? AND sent_at IS NOT NULL LIMIT 1`, q.client_id, id) : null;
+          if (q.status !== "draft" || q.sent_at || q.booking_id || !sentOther || String(q.updated_at || "") !== String(q.created_at || "")) return ok({ removed: false });
+          await run(env, `DELETE FROM crm_quotes WHERE id=?`, id); await audit(env, "remove_untouched_copy", "quote", id, {}); return ok({ removed: true }); }
         if (m === "DELETE") { const q = await one(env, `SELECT q.id, q.total, q.version, q.booking_id, q.status, c.name FROM crm_quotes q LEFT JOIN clients c ON c.id=q.client_id WHERE q.id=?`, id); if (!q) return fail(404, "quote_not_found");
           if (q.booking_id) { const bk = await one(env, `SELECT final_quote_id FROM bookings WHERE id=?`, q.booking_id); if (bk && bk.final_quote_id === id) return fail(409, "quote_in_use", "This is the accepted quotation for a booking, so it can't be deleted. Delete the booking (or accept a newer version) first."); }
           await binSimple(env, "quotation", "crm_quotes", id, `${q.name || "Client"} · quotation v${q.version}`, "₹" + Math.round(q.total).toLocaleString("en-IN")); await audit(env, "delete_quote", "quote", id, { version: q.version }); return ok(); }

@@ -549,7 +549,18 @@ const changeBox = (qs) => {
   if (Math.round(a.quote_total || 0) !== Math.round(b.quote_total || 0)) ch.push(`Quote ${inr(a.quote_total || 0)} → ${inr(b.quote_total || 0)}`);
   return `<div class="infobox chg">${ic("edit")}<div><b>Latest build changed:</b> ${ch.length ? ch.join(" · ") : "nothing — same details as before"}</div></div>`;
 };
-const crmDetail = (q) => `<div class="li"><div class="t"><b>Quotation v${q.version} · ${inr(q.total)}</b><span>${inr(q.subtotal)} subtotal${q.discount_amount ? ` − ${inr(q.discount_amount)} discount` : ""}${q.sent_at ? " · sent " + fshort(q.sent_at) : ""}</span></div>${pill(q.status)}<a class="btn ghost s" href="#/quotes/${q.id}?from=lead">Open</a><button class="btn danger xs ico qdel" data-cqdel="${q.id}" aria-label="Delete quotation" title="Move to recycle bin">${ic("trash")}</button></div>`;
+/* Dec 2026: the couple's link shows the quotation sent last ("Client sees this"); earlier sent ones are greyed; unsent drafts sit folded under Drafts. */
+const isSent = (q) => !!q.sent_at || q.status === "accepted";
+function quoteGroups(list) {
+  const sent = list.filter(isSent).sort((a, b) => String(b.sent_at || b.updated_at || "").localeCompare(String(a.sent_at || a.updated_at || "")) || String(b.created_at || "").localeCompare(String(a.created_at || "")) || (b.version || 0) - (a.version || 0));   /* same order as the couple's link */
+  const drafts = list.filter((q) => !isSent(q)).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+  if (!list.length) return "";
+  return `<div class="row sp" style="margin-top:16px"><h3>Negotiated quotations</h3><span class="mo">${list.length}</span></div>`
+    + (sent[0] ? crmDetail(sent[0], "main") : `<p class="mut sm" style="margin:6px 0 2px">Not sent yet. The couple sees a quotation once you send it.</p>`)
+    + sent.slice(1).map((q) => crmDetail(q, "old")).join("")
+    + (drafts.length ? `<button type="button" class="drf-tog" aria-expanded="false"><span>Drafts (${drafts.length})</span><i aria-hidden="true">▾</i></button><div class="drf"><div>${drafts.map((q) => crmDetail(q, "draft")).join("")}<p class="mut sm" style="margin:6px 0 0">Drafts are only for you. A draft becomes the client's quotation when you send it.</p></div></div>` : "");
+}
+const crmDetail = (q, kind = "") => `<div class="li ${kind === "old" ? "q-old" : ""}"><div class="t"><b>Quotation v${q.version} · ${inr(q.total)}${kind === "main" ? ` <span class="tg-sees">Client sees this</span>` : ""}</b><span>${inr(q.subtotal)} subtotal${q.discount_amount ? ` − ${inr(q.discount_amount)} discount` : ""}${q.sent_at ? " · sent " + fshort(q.sent_at) : ""}</span></div>${pill(q.status)}<a class="btn ghost s" href="#/quotes/${q.id}?from=lead">Open</a><button class="btn danger xs ico qdel" data-cqdel="${q.id}" aria-label="Delete quotation" title="Move to recycle bin">${ic("trash")}</button></div>`;
 
 function openLead(sid, back = "", rem = "") { return openOnce("lead", () => openLead0(sid, back, rem)); }
 async function openLead0(sid, back = "", remId = "") {
@@ -578,9 +589,10 @@ async function openLead0(sid, back = "", remId = "") {
   <div class="row" style="margin-top:14px;gap:8px"><button type="button" class="btn ghost xs" data-copy="${esc(l.session_id)}">${ic("copy")} Session ID</button>${qs.length ? `<button type="button" class="btn ghost xs" data-copy="${esc(qs.map((q) => q.quote_id || q.id).join(", "))}">${ic("copy")} Quotation IDs</button>` : ""}</div><div class="mo" style="margin-top:14px">First seen ${ftime(l.first_seen_at)} · Last active ${ftime(l.last_activity_at)} · ${l.inactivity_count || 0} inactivity pings${l.latest_comments ? ` · “${esc(l.latest_comments)}”` : ""}</div>`,
     footer: `<button class="btn danger s" id="d-del" aria-label="Delete lead">${ic("trash")}</button><span style="flex:1"></span>${booked ? `<a class="btn ghost" href="#/bookings/${l.booking_id}">${ic("cam")} Open booking</a>` : `<button class="btn ghost" id="d-quote">${ic("file")} Quotation</button><button class="btn ghost" id="d-book">${ic("check")} Book couple</button>`}<button class="btn ghost" id="d-save">Save</button>` });
   let CQ = [];
-  const loadCQ = () => api.get("/quotes?session_id=" + encodeURIComponent(sid)).then((r) => { CQ = r.quotes || []; const el = $("#cq", o.box); if (el) el.innerHTML = CQ.length ? `<div class="row sp" style="margin-top:16px"><h3>Negotiated quotations</h3><span class="mo">${CQ.length}</span></div>` + CQ.map(crmDetail).join("") : ""; }).catch(() => {});
+  const loadCQ = () => api.get("/quotes?session_id=" + encodeURIComponent(sid)).then((r) => { CQ = r.quotes || []; const el = $("#cq", o.box); if (el) el.innerHTML = quoteGroups(CQ); }).catch(() => {});
   loadCQ();
   /* Delete works the same as on the Quotations page: it moves to the Recycle bin and can be restored there. */
+  o.box.addEventListener("click", (e) => { const t = e.target.closest(".drf-tog"); if (!t) return; const open = t.getAttribute("aria-expanded") !== "true"; t.setAttribute("aria-expanded", open ? "true" : "false"); t.nextElementSibling?.classList.toggle("open", open); });
   o.box.addEventListener("click", async (e) => { const dq = e.target.closest("[data-cqdel]"); if (!dq) return; e.stopPropagation(); const q = CQ.find((x) => x.id === dq.dataset.cqdel);
     if (!(await confirmBox({ title: "Delete this quotation?", message: `${esc(l.customer_name || "Client")} · v${q?.version} (${inr(q?.total || 0)}) moves to the Recycle bin. You can restore it from there.`, confirm: "Move to recycle bin", danger: true }))) return;
     try { await api.delete("/quotes/" + dq.dataset.cqdel); toast("Moved to the Recycle bin"); loadCQ(); } catch (er) { toast(errMsg(er), true); } });

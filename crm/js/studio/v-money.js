@@ -21,6 +21,9 @@ register("quotes", async ({ parts, q: qs }) => {
 
 async function quoteEditor(id, qs) {
   const { quote: q } = await api.get("/quotes/" + id); const c = q.client || {}; const locked = false;
+  /* Dec 2026: an untouched copy (nothing saved here, never sent) is removed when you leave, so drafts don't pile up. The server double-checks. */
+  let touched = false;
+  if (q.status === "draft" && !q.sent_at) { const leave = () => { if (location.hash.includes(id)) return; window.removeEventListener("hashchange", leave); if (!touched) api.delete("/quotes/" + id + "?untouched=1").catch(() => {}); }; window.addEventListener("hashchange", leave); }
   /* Dec 2026: opened from a lead → back returns to that lead (open); the couple's name opens their lead from any quotation */
   const sid = q.session_id || c.source_session_id || "", toLead = sid ? "#/leads?open=" + encodeURIComponent(sid) : "";
   setHead(`Quotation v${q.version} · ${q.status}`, c.name || "Quotation", `<a class="ib" href="${qs?.get("from") === "lead" && toLead ? toLead : "#/quotes"}" aria-label="Back">${ic("left")}</a>`);
@@ -138,7 +141,7 @@ async function quoteEditor(id, qs) {
         ${dis ? `<div class="ql"><span>Subtotal</span><span class="mo">${inr(sub)}</span></div><div class="ql"><span>Discount</span><span class="mo">− ${inr(dis)}</span></div>` : ""}<div class="ql"><b>Total</b><b class="amb">${inr(sub - dis)}</b></div></div>` }); };
     dt.onchange = dv.oninput = calc;
     const payload = () => ({ installments: +$("#ni", page).value || null, lines: lines.filter((l) => l.name.trim()), discount_type: dt.value, discount_value: +dv.value || 0, discount_reason: $("#dr", page).value, event_date: $("#ed", page).value || null, notes: $("#qn", page).value, ...(schedEdited ? { schedule: sched } : schedReset ? { schedule: null } : {}) });
-    const save = () => api.patch("/quotes/" + id, payload());
+    const save = () => { touched = true; return api.patch("/quotes/" + id, payload()); };
     const stageForm = (x, i) => formModal({ title: i == null ? "Add a stage" : "Edit stage", kicker: "Term sheet", submit: i == null ? "Add stage" : "Save stage",
       fields: [{ name: "label", label: "Stage", required: true, full: true, placeholder: "e.g. Advance Payment" }, { name: "pct", label: "% of total", type: "number", step: "0.01", max: "100", required: true }, { name: "amount", label: "Amount ₹", type: "number", step: "1", min: "0" }, { name: "terms", label: "Term sheet wording", type: "textarea", full: true }],
       values: (() => { const v = x ? { ...x } : { pct: Math.max(0, Math.round((100 - pctSum()) * 100) / 100) }; v.amount = Math.round(curTotal() * (+v.pct || 0) / 100); return v; })(),
