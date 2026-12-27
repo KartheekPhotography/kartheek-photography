@@ -82,8 +82,15 @@ r = await call("POST", "wa", { kind: "drive", id: bk, links: ["https://drive.goo
 // an old quotation link opens the newest quotation
 const v2 = (await call("POST", "quotes", { client_id: q.client_id, copy_from: qid })).id; await call("PATCH", "quotes/" + v2, { discount_type: "flat", discount_value: 20000 });
 const { docBytes } = await import("../functions/_lib/crm-api.js");
-const viaOld = await docBytes(env, "q", qid), direct = await docBytes(env, "q", v2);
-assert.equal(Buffer.from(viaOld.bytes).length, Buffer.from(direct.bytes).length, "old link shows the latest version");
+const size = async (k, id) => (await import("node:crypto")).createHash("sha1").update(Buffer.from((await docBytes(env, k, id)).bytes)).digest("hex");   /* the PDF itself, not just its length */
+await db.prepare(`UPDATE crm_quotes SET sent_at=?, status='sent' WHERE id=?`).bind("2026-12-20 10:00:00", qid).run();
+assert.equal(await size("q", qid), await size("q", qid), "same link, same PDF");
+const ownV1 = await size("q", qid);
+await db.prepare(`UPDATE crm_quotes SET sent_at=NULL, status='draft', version=9 WHERE id=?`).bind(v2).run();   /* an unsent draft with a higher version (Rajesh, Dec 2026) */
+assert.equal(await size("q", qid), ownV1, "old link does NOT show an unsent draft, even with a higher version");
+await db.prepare(`UPDATE crm_quotes SET sent_at=?, status='sent' WHERE id=?`).bind("2026-12-21 10:00:00", v2).run();
+assert.notEqual(await size("q", v2), ownV1, "the two versions differ"); assert.equal(await size("q", qid), await size("q", v2), "once the newer one is sent, the old link shows it");
+console.log("ok - quotation link: latest sent version, never an unsent draft");
 // editing the Final stage itself moves nothing else
 d = await call("GET", "bookings/" + bk); const before = d.milestones.map((m) => m.amount), fin = d.milestones.at(-1);
 await call("PATCH", `bookings/${bk}/milestones/${fin.id}`, { amount: fin.amount + 1000 }); d = await call("GET", "bookings/" + bk);

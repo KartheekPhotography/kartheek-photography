@@ -1081,10 +1081,12 @@ async function sendDriveLink(env, bookingId, body) {
 /* ------------------------------------------------------------------ */
 /* The PDF behind a WhatsApp link (kartheekphotography.com/doc/…): the same PDF the CRM downloads. */
 export async function docBytes(env, kind, id) {
-  /* A quotation or term-sheet link always opens the couple's LATEST quotation, so an old link never shows an old price. */
+  /* A quotation or term-sheet link opens the couple's latest SENT quotation, so an old link never shows an old price.
+     Dec 2026: an unsent draft is never shown (a link once opened a draft you had not sent), and "latest" is the one sent
+     last, not the highest version number. */
   if (kind === "q" || kind === "tq") { const cur = await one(env, `SELECT client_id FROM crm_quotes WHERE id=?`, id);
     if (!cur) return null;
-    if (cur.client_id) { const nw = await one(env, `SELECT id FROM crm_quotes WHERE client_id=? ORDER BY version DESC, created_at DESC LIMIT 1`, cur.client_id); if (nw) id = nw.id; } }
+    if (cur.client_id) { const nw = await one(env, `SELECT id FROM crm_quotes WHERE client_id=? AND (sent_at IS NOT NULL OR id=?) AND status<>'superseded' ORDER BY COALESCE(sent_at, created_at) DESC, created_at DESC LIMIT 1`, cur.client_id, id); if (nw) id = nw.id; } }
   if (kind === "q") { const q = await getQuote(env, id); return q ? { bytes: await quotePdfBytes(env, q), filename: `Quotation_${safeName(q.client?.name)}.pdf` } : null; }
   if (kind === "i") { const inv = await one(env, `SELECT * FROM invoices WHERE id=?`, id); return inv && inv.status !== "void" ? { bytes: await invoicePdfBytes(env, inv), filename: `Invoice_${inv.number}.pdf` } : null; }
   if (kind === "tb") { const t = await termSheetBytes(env, id); return t ? { bytes: t.bytes, filename: t.filename } : null; }
