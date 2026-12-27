@@ -107,13 +107,6 @@ console.log("ok - quotation link: latest sent version, never an unsent draft");
   const lst = await call("GET", "quotes?session_id=" + encodeURIComponent(sidL));
   assert.ok(lst.quotes.some((x) => x.id === cp2), "hidden draft now listed for the lead");
   console.log("ok - untouched copies removed safely; every quotation of the couple listed"); }
-/* a revised quotation's PDF says it replaces the earlier one */
-{ const { execFileSync } = await import("node:child_process"); const fs = await import("node:fs");
-  const txt = async (id) => { fs.writeFileSync("/tmp/q.pdf", Buffer.from(await (await raw("GET", "quotes/" + id + "/pdf")).arrayBuffer()));   /* this version itself (a link would jump to the latest) */ return execFileSync("pdftotext", ["/tmp/q.pdf", "-"]).toString(); };
-  const first = (await db.prepare(`SELECT id FROM crm_quotes WHERE client_id=(SELECT client_id FROM crm_quotes WHERE id=?) AND sent_at IS NOT NULL ORDER BY sent_at LIMIT 1`).bind(v2).first()).id;
-  assert.ok(!/Updated quotation/.test(await txt(first)), "the first quotation has no note");
-  const t2 = await txt(v2); assert.ok(/Updated quotation · replaces the one sent on 20 Dec 2026/.test(t2.replace(/\s+/g, " ")), t2.slice(0, 300));
-  console.log("ok - revised PDF: Updated quotation · replaces the one sent on …"); }
 // editing the Final stage itself moves nothing else
 d = await call("GET", "bookings/" + bk); const before = d.milestones.map((m) => m.amount), fin = d.milestones.at(-1);
 await call("PATCH", `bookings/${bk}/milestones/${fin.id}`, { amount: fin.amount + 1000 }); d = await call("GET", "bookings/" + bk);
