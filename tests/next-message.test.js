@@ -33,6 +33,10 @@ t("Follow-up 3 sent, no contact since → nothing", nextMsg(L("Follow-up", done,
   t("dashboard: count 1 → Follow-up 2", nextFollowup(L("Follow-up", old, 1)), "f2");
   t("dashboard: count 2 → Follow-up 3", nextFollowup(L("Follow-up", old, 2)), "f3");
   t("dashboard: count 3 → nothing highlighted", nextFollowup(L("Follow-up", done, 3)), null); }
+/* Dec 2026: built again before you sent anything → still "Quote received" first */
+t("built again, nothing sent yet → Quote received (first)", nextMsg(L("New", ["28 Dec: Built again from another browser"], 0)), "first");
+t("built again twice, nothing sent → first", nextMsg(L("New", ["28 Dec: Built again from another browser", "28 Dec: Built again from another browser"], 0)), "first");
+t("Quote received sent, then built again → Quote built again", nextMsg(L("Contacted", ["28 Dec: Built again from another browser", "27 Dec: WhatsApp – Quote received"], 0)), "again");
 /* counting: Follow-up after meeting counts as a follow-up; the meeting resets the count */
 assert.ok(/follow_up_count: 0,\s*\/\* the meeting is a fresh start/.test(src), "meeting resets count"); n++;
 assert.ok(src.includes("/^Follow-up (\\d|after meeting)/.test(label)"), "after-meeting message is counted"); n++;

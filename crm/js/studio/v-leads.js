@@ -357,10 +357,11 @@ function nextMsg(l) {
   /* A couple you met: until "Follow-up after meeting" has gone out since the newest meeting, that is the next follow-up (not Follow-up 1). */
   const metAt = lines.findIndex((x) => /: Met in person/.test(x)), afterMeetSent = metAt >= 0 && lines.slice(0, metAt).some((x) => /WhatsApp – Follow-up after meeting/.test(x));
   const afterMeet = (id) => metAt >= 0 && !afterMeetSent && id === "f1" ? "metf" : id;
-  for (const line of lines) {
+  for (const [i, line] of lines.entries()) {
     if (/Spoke \/ replied|Spoke on call/.test(line)) { spoke = true; continue; }   // a chat or call only delays the sequence, it never resets it
     if (/Call – Called/.test(line)) return "call";
-    if (/Built again from another browser/.test(line)) return spoke ? "call" : "again";
+    /* built again: "Quote built again" only once you had already sent them a message; before that, "Quote received" is still the first one (Dec 2026) */
+    if (/Built again from another browser/.test(line)) { if (!lines.slice(i + 1).some((x) => /WhatsApp – /.test(x))) continue; return spoke ? "call" : "again"; }
     if (/: Met in person/.test(line)) return "met";   // met them: the thank-you comes first   // came back and built the quote again, not contacted since
     const m = line.match(/WhatsApp – (Quote received|Quote built again|Confirm your date \(advance\)|Nice meeting you|Follow-up after meeting|Follow-up 1|Follow-up 2|Follow-up 3 \(final\)|After a call)/);
     if (m && spoke && m[1] === "Follow-up 3 (final)") return "call";   /* Dec 2026: follow-ups were done, then you spoke: thank them ("After a call"), then Follow-up 1, 2, 3 start again */
