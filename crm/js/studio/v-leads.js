@@ -374,14 +374,26 @@ function nextMsg(l) {
    so no follow-up message is suggested while the conversation is going on. */
 /* Follow-ups finished: the newest sequence message sent is Follow-up 3 (final). A call after that starts them again, so the count goes back to 0. */
 const seqDone = (l) => { const m = String(l.follow_up_notes || "").split("\n").map((x) => x.match(/WhatsApp – (Quote received|Quote built again|Confirm your date \(advance\)|Nice meeting you|Follow-up after meeting|Follow-up 3 \(final\)|Follow-up \d|After a call)/)).find(Boolean); return !!m && m[1] === "Follow-up 3 (final)"; };
-/* From the dashboard only the follow-up messages are highlighted, picked by "Follow-ups made":
-   0 → Follow-up 1, 1 → Follow-up 2, 2 → Follow-up 3 (final), 3 or more → none. Never "After a call" or the meeting messages (you may skip those). */
-function nextFollowup(l) { const n = +l.follow_up_count || 0; return n <= 0 ? "f1" : n === 1 ? "f2" : n === 2 ? "f3" : null; }
+/* From the dashboard only the follow-up messages are highlighted (never "After a call" or the meeting messages, you may skip those).
+   Picked by the last one actually sent (Dec 2026: a stale "Follow-ups made" count left nothing highlighted):
+   Follow-up 1 → 2, Follow-up 2 → 3, Follow-up after meeting → 2, Follow-up 3 → none, unless you spoke or met them after it → Follow-up 1 again.
+   Any other first message (Quote received, After a call…) → Follow-up 1. No history: by "Follow-ups made" (0 → 1, 1 → 2, 2 → 3). */
+function nextFollowup(l) {
+  let talked = false;
+  for (const line of String(l.follow_up_notes || "").split("\n")) {
+    if (/Spoke \/ replied|Spoke on call|: Met in person|Call – Called/.test(line)) { talked = true; continue; }
+    const m = line.match(/WhatsApp – (Follow-up 3 \(final\)|Follow-up 2|Follow-up 1|Follow-up after meeting|Quote received|Quote built again|Confirm your date \(advance\)|Nice meeting you|After a call)/);
+    if (!m) continue;
+    if (m[1] === "Follow-up 3 (final)") return talked ? "f1" : null;
+    return { "Follow-up 2": "f3", "Follow-up 1": "f2", "Follow-up after meeting": "f2" }[m[1]] || "f1";
+  }
+  const n = +l.follow_up_count || 0; return n <= 0 ? "f1" : n === 1 ? "f2" : n === 2 ? "f3" : null;
+}
 function quickSpoke(l, after) { logContact(l, "Note", "Spoke on call", 2, "Negotiation", seqDone(l)).then((ok) => ok && after && after()); }
 function quickWhatsApp(l, after, dash = false) {   /* dash: opened from the dashboard, so a follow-up is highlighted, never "After a call" */
   if (!ph(l)) return toast("No phone number for this lead yet. Add one under Contacts.", true);
   const o = overlay({ kicker: "WhatsApp " + fmtPh(ph(l)), title: esc(l.customer_name || "Lead"),
-    body: `<p class="mut sm">Pick a message. WhatsApp opens with it filled in, you check it and press Send. Choose <b>WhatsApp Business</b> if your phone asks which app.</p><div class="stack gap-s" style="margin-top:14px">${(() => { const nx = dash ? nextFollowup(l) : nextMsg(l); return QT.filter((t) => !t.only || t.only(l)).sort((a, b) => (b.id === nx) - (a.id === nx)).map((t) => [t, t.id === nx]); })().map(([t, on]) => `<a class="opt ${on ? "pri" : ""}" data-t="${t.id}" target="_blank" rel="noopener" href="${esc(waLink(l, t.text(l)))}" style="text-decoration:none"><b>${t.label}</b><span>${t.hint}${t.noLog ? "" : (t.days == null ? " · no further follow-up" : ` · next follow-up in ${t.days} days`)}</span></a>`).join("")}</div>` });
+    body: `<p class="mut sm">Pick a message. WhatsApp opens with it filled in, you check it and press Send. Choose <b>WhatsApp Business</b> if your phone asks which app.</p><div class="stack gap-s" style="margin-top:14px">${(() => { const nx = dash ? nextFollowup(l) : nextMsg(l); return QT.filter((t) => !t.only || t.only(l)).sort((a, b) => (b.id === nx) - (a.id === nx) || (dash ? (/^f[123]$/.test(b.id)) - (/^f[123]$/.test(a.id)) : 0)).map((t) => [t, t.id === nx]); })()   /* from the dashboard the follow-ups come first */.map(([t, on]) => `<a class="opt ${on ? "pri" : ""}" data-t="${t.id}" target="_blank" rel="noopener" href="${esc(waLink(l, t.text(l)))}" style="text-decoration:none"><b>${t.label}</b><span>${t.hint}${t.noLog ? "" : (t.days == null ? " · no further follow-up" : ` · next follow-up in ${t.days} days`)}</span></a>`).join("")}</div>` });
   /* the advance message needs the negotiated quotation and payment details: fetched now, the link is updated when they arrive */
   loadAdv(l).then(() => { const a = o.box.querySelector('[data-t="advance"]'); if (!a) return; const t = QT.find((x) => x.id === "advance"); a.href = waLink(l, t.text(l)); const h = a.querySelector("span"); if (h) h.textContent = `Advance ${inr(advInfo(l).adv)} · asks for it with your payment details · status Negotiation · next follow-up in 2 days`; }).catch(() => {});
   o.box.addEventListener("click", (e) => { const a = e.target.closest("[data-t]"); if (!a) return; const t = QT.find((x) => x.id === a.dataset.t); setTimeout(() => o.close(), 50); if (t.noLog) return; logContact(l, "WhatsApp", t.label, t.days, t.stage, t.reset).then((ok) => ok && after && after()); });
