@@ -375,19 +375,22 @@ function nextMsg(l) {
 /* Follow-ups finished: the newest sequence message sent is Follow-up 3 (final). A call after that starts them again, so the count goes back to 0. */
 const seqDone = (l) => { const m = String(l.follow_up_notes || "").split("\n").map((x) => x.match(/WhatsApp – (Quote received|Quote built again|Confirm your date \(advance\)|Nice meeting you|Follow-up after meeting|Follow-up 3 \(final\)|Follow-up \d|After a call)/)).find(Boolean); return !!m && m[1] === "Follow-up 3 (final)"; };
 /* From the dashboard only the follow-up messages are highlighted (never "After a call" or the meeting messages, you may skip those).
-   Picked by the last one actually sent (Dec 2026: a stale "Follow-ups made" count left nothing highlighted):
+   Picked by the newest FOLLOW-UP sent; other messages in between (Quote received, After a call, Nice meeting you…) never move it back
+   (Dec 2026: a "Quote received" sent after Follow-up 1 brought Follow-up 1 back):
    Follow-up 1 → 2, Follow-up 2 → 3, Follow-up after meeting → 2, Follow-up 3 → none, unless you spoke or met them after it → Follow-up 1 again.
-   Any other first message (Quote received, After a call…) → Follow-up 1. No history: by "Follow-ups made" (0 → 1, 1 → 2, 2 → 3). */
+   They built the quote again ("Quote built again" sent) or you met them, before any follow-up since → Follow-up 1. No follow-up yet → Follow-up 1. */
 function nextFollowup(l) {
   let talked = false;
   for (const line of String(l.follow_up_notes || "").split("\n")) {
-    if (/Spoke \/ replied|Spoke on call|: Met in person|Call – Called/.test(line)) { talked = true; continue; }
-    const m = line.match(/WhatsApp – (Follow-up 3 \(final\)|Follow-up 2|Follow-up 1|Follow-up after meeting|Quote received|Quote built again|Confirm your date \(advance\)|Nice meeting you|After a call)/);
+    if (/: Met in person/.test(line)) return "f1";   // a meeting starts the follow-ups again
+    if (/Spoke \/ replied|Spoke on call|Call – Called/.test(line)) { talked = true; continue; }
+    if (/WhatsApp – Quote built again/.test(line)) return "f1";
+    const m = line.match(/WhatsApp – (Follow-up 3 \(final\)|Follow-up 2|Follow-up 1|Follow-up after meeting)/);
     if (!m) continue;
     if (m[1] === "Follow-up 3 (final)") return talked ? "f1" : null;
-    return { "Follow-up 2": "f3", "Follow-up 1": "f2", "Follow-up after meeting": "f2" }[m[1]] || "f1";
+    return { "Follow-up 2": "f3", "Follow-up 1": "f2", "Follow-up after meeting": "f2" }[m[1]];
   }
-  const n = +l.follow_up_count || 0; return n <= 0 ? "f1" : n === 1 ? "f2" : n === 2 ? "f3" : null;
+  return "f1";
 }
 function quickSpoke(l, after) { logContact(l, "Note", "Spoke on call", 2, "Negotiation", seqDone(l)).then((ok) => ok && after && after()); }
 function quickWhatsApp(l, after, dash = false) {   /* dash: opened from the dashboard, so a follow-up is highlighted, never "After a call" */

@@ -29,8 +29,7 @@ t("Follow-up 3 sent, no contact since → nothing", nextMsg(L("Follow-up", done,
   t("seqDone: restarted (After a call after Follow-up 3)", seqDone(L("Negotiation", ["25 Dec: WhatsApp – After a call", "25 Dec: Note – Spoke on call", ...done])), false); }
 /* Dec 2026: opened from the dashboard → only Follow-up 1 / 2 / 3, by the last one sent (count only without history) */
 { const b3 = src.slice(src.indexOf("function nextFollowup"), src.indexOf("function quickSpoke")); const nextFollowup = new Function(b3 + "; return nextFollowup;")();
-  t("dashboard: no history, count 0 → Follow-up 1", nextFollowup(L("New", [], 0)), "f1");
-  t("dashboard: no history, count 2 → Follow-up 3", nextFollowup(L("Follow-up", [], 2)), "f3");
+  t("dashboard: no history → Follow-up 1", nextFollowup(L("New", [], 0)), "f1");
   t("dashboard: Quote received sent → Follow-up 1", nextFollowup(L("Contacted", ["22 Dec: WhatsApp – Quote received"], 0)), "f1");
   t("dashboard: Follow-up 1 sent → Follow-up 2", nextFollowup(L("Follow-up", old, 1)), "f2");
   t("dashboard: Follow-up 2 sent → Follow-up 3", nextFollowup(L("Follow-up", ["24 Dec: WhatsApp – Follow-up 2", ...old], 2)), "f3");
@@ -38,7 +37,10 @@ t("Follow-up 3 sent, no contact since → nothing", nextMsg(L("Follow-up", done,
   t("dashboard: Follow-up 3, then spoke → Follow-up 1", nextFollowup(L("Negotiation", ["25 Dec: Note – Spoke on call", ...done], 3)), "f1");
   t("dashboard: Harshith (F3, spoke, F1 sent, count 4) → Follow-up 2", nextFollowup(L("Follow-up", ["27 Dec: WhatsApp – Follow-up 1", "25 Dec: Note – Spoke on call", ...done], 4)), "f2");
   t("dashboard: met, After meeting sent → Follow-up 2", nextFollowup(L("Follow-up", ["26 Dec: WhatsApp – Follow-up after meeting", "25 Dec: WhatsApp – Nice meeting you", "25 Dec: Met in person", ...done], 1)), "f2");
-  t("dashboard: met, only thank-you sent → Follow-up 1", nextFollowup(L("Negotiation", ["25 Dec: WhatsApp – Nice meeting you", "25 Dec: Met in person", ...done], 0)), "f1"); }
+  t("dashboard: met, only thank-you sent → Follow-up 1", nextFollowup(L("Negotiation", ["25 Dec: WhatsApp – Nice meeting you", "25 Dec: Met in person", ...done], 0)), "f1");
+  t("dashboard: Harshith (F1, then Quote received by mistake) → Follow-up 2", nextFollowup(L("Contacted", ["29 Dec: WhatsApp – Quote received", "27 Dec: WhatsApp – Follow-up 1", "25 Dec: Note – Spoke on call", ...done], 5)), "f2");
+  t("dashboard: F1, then After a call → still Follow-up 2", nextFollowup(L("Negotiation", ["28 Dec: WhatsApp – After a call", "27 Dec: WhatsApp – Follow-up 1"], 1)), "f2");
+  t("dashboard: F2, they built again and you sent Quote built again → Follow-up 1", nextFollowup(L("Contacted", ["28 Dec: WhatsApp – Quote built again", "27 Dec: WhatsApp – Follow-up 2"], 0)), "f1"); }
 /* Dec 2026: built again before you sent anything → still "Quote received" first */
 t("built again, nothing sent yet → Quote received (first)", nextMsg(L("New", ["28 Dec: Built again from another browser"], 0)), "first");
 t("built again twice, nothing sent → first", nextMsg(L("New", ["28 Dec: Built again from another browser", "28 Dec: Built again from another browser"], 0)), "first");
