@@ -529,7 +529,9 @@ async function deleteLead(l) {
   if (!(await confirmBox({ title: `Delete ${l.customer_name || "this lead"}?`, message: "The enquiry, its website quotations and any linked couple records move to the Recycle bin. You can restore them there, or delete them permanently from the database.", confirm: "Move to recycle bin", danger: true }))) return false;
   /* The card goes away at once; the server moves it to the Recycle bin in the background. If that fails, the card comes back. */
   const sid = l.session_id, kept = L.rows; L.rows = L.rows.filter((x) => x !== l && x.session_id !== sid);
-  api.delete("/leads/" + encodeURIComponent(sid)).then(async () => { toast("Moved to the Recycle bin"); try { await loadLeads(); L.rows = L.rows.filter((x) => x.session_id !== sid); if ($("#lt") && !document.querySelector(".drawer, .modal")) redrawLeads(); } catch {} })
+  api.delete("/leads/" + encodeURIComponent(sid)).then(async () => { toast("Moved to the Recycle bin"); try { await loadLeads(); L.rows = L.rows.filter((x) => x.session_id !== sid); if ($("#lt") && !document.querySelector(".drawer, .modal")) redrawLeads(); } catch {}
+      /* Dec 2026: the dashboard may have reloaded while the delete was still running and kept the lead: draw it again now */
+      if (/^#\/overview/.test(location.hash) && !document.querySelector(".drawer, .modal")) window.dispatchEvent(new HashChangeEvent("hashchange")); })
     .catch((e) => { L.rows = kept; toast((e.message || "Couldn't delete. Please try again.") + " · the lead is back in the list", true); if ($("#lt")) redrawLeads(); });
   return true;
 }
@@ -577,7 +579,8 @@ const crmDetail = (q, kind = "") => `<div class="li ${kind === "old" ? "q-old" :
 
 function openLead(sid, back = "", rem = "") { return openOnce("lead", () => openLead0(sid, back, rem)); }
 async function openLead0(sid, back = "", remId = "") {
-  const l = L.rows.find((x) => x.session_id === sid); if (!l) return toast("Lead not found", true);
+  const l = L.rows.find((x) => x.session_id === sid);
+  if (!l) { toast("This lead was deleted", true); if (/^#\/overview/.test(location.hash)) { api.clearCache?.(); window.dispatchEvent(new HashChangeEvent("hashchange")); } return; }   /* a row left over from before a delete: the dashboard is drawn again without it */
   const qs = (L.quotes || []).filter((q) => q.session_id === sid);
   /* quotations of this lead: website versions and the ones you made in the CRM (an Instagram / WhatsApp / call lead has only the latter) */
   const revsHere = (L.revisions || []).filter((r) => r.session_id === sid), nVer = revsHere.length || qs.length;
