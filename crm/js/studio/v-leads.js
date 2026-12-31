@@ -335,8 +335,12 @@ async function logContact(l, via, label, days, stage, reset) {
   const old = String(l.follow_up_notes || "").split("\n"), again = old.includes(line), rest = old.filter((x) => x !== line).join("\n");
   const patch = { last_contacted_date: today, follow_up_count: reset ? 0 : (+l.follow_up_count || 0) + (/^Follow-up (\d|after meeting)/.test(label) && !again ? 1 : 0),   /* only the follow-up messages count as follow-ups; "Quote built again" starts them again from 1 */ next_follow_up: closed ? null : next, follow_up_notes: (line + (rest ? "\n" + rest : "")).slice(0, 4000), ...(lead_status !== st ? { lead_status } : {}) };
   const pk = "kp_pending_" + l.session_id; try { localStorage.setItem(pk, JSON.stringify(patch)); } catch {}   /* if the phone switches to WhatsApp before the save lands, it is retried next time the app is open */
+  /* Dec 2026: the lead changes at once (status, next message, filters), not when the save lands: on a phone the save
+     often finishes only after you come back from WhatsApp, and tapping the lead in between suggested the same message again.
+     If the save is still waiting, it is kept and retried (see flushPending); if the server says no, the lead goes back. */
+  const before = Object.fromEntries(Object.keys(patch).map((k) => [k, l[k]])); Object.assign(l, patch); redrawLeads();
   try { await api.patch("/leads/" + encodeURIComponent(l.session_id), patch); try { localStorage.removeItem(pk); } catch {} Object.assign(l, patch); redrawLeads(); toast(`Logged ${via === "Note" ? label.toLowerCase() : via.toLowerCase()} · ${next ? "next follow-up " + fshort(next) : "no more follow-ups planned"}`); return true; }
-  catch (e) { toast("Opened, but could not log it: " + e.message, true); return false; }
+  catch (e) { if (e && e.status >= 400 && e.status < 500) { Object.assign(l, before); redrawLeads(); try { localStorage.removeItem(pk); } catch {} } toast("Opened, but could not log it: " + e.message, true); return false; }
 }
 /* The message that comes next for this couple, from the newest action the CRM logged in the notes:
    a WhatsApp template moves the sequence on, a call suggests "After a call", and "Spoke / replied"
