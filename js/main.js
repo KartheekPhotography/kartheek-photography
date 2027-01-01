@@ -623,37 +623,50 @@ const FILMS = [
     folder: 'wedding-films',
     videos: [
       {
+        id: 'https://youtu.be/vuz5U2bhEFE',
+        n: 0,   // no picture of our own yet: the YouTube picture is used
+        title: 'Nagendra & Pavani',
+        tag: 'Hyderabad'
+      },
+      {
         id: 'https://youtu.be/Ec_4JnoCcRI',
+        n: 1,
         title: 'Santosh & Yanvita',
         tag: 'Visakhapatnam'
       },
       {
         id: 'https://youtu.be/RRbdhcJasiA',
+        n: 2,
         title: 'Vikram & Sri Lekha',
         tag: 'Hyderabad'
       },
       {
         id: 'https://youtu.be/Ra5dnigt2kQ',
+        n: 3,
         title: 'Jaikanth & Manasa',
         tag: 'Rajahmundry'
       },
       {
         id: 'https://youtu.be/oUmAgI-SpA4',
+        n: 4,
         title: 'Sravan & Renuka',
         tag: 'Annavaram'
       },
       {
         id: 'https://youtu.be/NWULlW78itM',
+        n: 5,
         title: 'Sai & Geetha',
         tag: 'Khammam'
       },
       {
         id: 'https://youtu.be/PqKYrMFVWmY',
+        n: 6,
         title: 'Charan & Priyanka',
         tag: 'Hyderabad'
       },
       {
         id: 'https://youtu.be/J1ZaP93LsHI',
+        n: 7,
         title: 'Harsha & Harika',
         tag: 'Hyderabad'
       }
@@ -733,12 +746,15 @@ const ytId = value => {
 
 function thumbList(category, video, i) {
   const id = ytId(video.id);
-  const number = String(i + 1).padStart(2, '0');
+  /* Jan 2027: a film's own picture is pinned with `n` (its file number), so adding a film at the start doesn't shift the pictures.
+     n: 0 = no picture of our own yet, the YouTube one is used. Films without `n` use their place in the list, as before. */
+  const n = video.n === undefined ? i + 1 : video.n;
+  const number = String(n).padStart(2, '0');
 
   return [
     ...(video.thumb ? [video.thumb] : []),
 
-    imageUrl(`src/films/${category.folder}/${number}.webp`),
+    ...(n ? [imageUrl(`src/films/${category.folder}/${number}.webp`)] : []),
 
     `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`,
     `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
