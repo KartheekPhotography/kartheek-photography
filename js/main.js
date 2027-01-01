@@ -46,7 +46,7 @@ const CATS = [
       'Vikram & Sri Lekha',
       'Kushal & Indu Priya',
       'Siva & Likitha',
-      'Mahender & Swathi',
+      'Mahender Reddy & Swathi',
       'Nagendra & Pavani',
       'Madhan & Hari Priya',
       'Ajay & Madhuri',
@@ -56,7 +56,7 @@ const CATS = [
     id: 'engagement',
     title: 'Engagement',
     subs: [
-      'Mahender & Swathi',
+      'Mahender Reddy & Swathi',
       'Sai & Geetha',
       'Santhosh & Yanvita',
       'Ajay & Leela',
